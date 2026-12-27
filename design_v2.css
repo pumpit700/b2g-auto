@@ -416,3 +416,6 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
 .notice-layout .bid-link{color:var(--text);text-decoration:none;}
 .notice-layout .bid-link:hover{text-decoration:underline;}
 @media(max-width:1024px){.notice-layout .notice-event td:not(.card-title){word-break:keep-all;}.notice-layout .notice-event td:is([data-label="공고일시"],[data-label="확인일시"]){white-space:nowrap!important;}}
+
+@media(min-width:1025px){.notice-layout table.card-table td.card-title .read-target{max-width:clamp(250px,27vw,570px);}.notice-history-btn{display:inline-block;white-space:nowrap;vertical-align:middle;}}
+@media(max-width:1024px){.notice-layout table.card-table td.card-title>.notice-history-btn{grid-column:4;grid-row:2;justify-self:end;white-space:nowrap;}}
