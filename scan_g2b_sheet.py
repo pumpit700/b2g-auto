@@ -1169,7 +1169,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
 def notice_changes_html(state, favorites, bids=None, awards=None):
     esc = lambda x: html.escape(str(x), quote=True)
     favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
-    events = sorted(state.get("notice_changes", {}).values(), key=lambda x: x["date"], reverse=True)
+    events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= (e.get("published") or e["date"])[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: x["date"], reverse=True)
     def index_rows(frame):
         result = {}
         if frame is not None:
@@ -1258,7 +1258,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     g2b_label = html.escape(iso_label(dashboard_state.get("last_complete")))
     koica_label = html.escape(iso_label(koica_state.get("last_complete")))
     cell_links = cell_links or {}
-    tabs_dict = {name: sorted_notice_frame(df, NOTICE_DATE_FIELDS.get(name, "")) for name, df in tabs_dict.items()}
+    # Restore the five-calendar-day display at the source, including home counts.
+    cutoff = today_date - datetime.timedelta(days=4)
+    def recent_display(name, df):
+        field = NOTICE_DATE_FIELDS.get(name, "")
+        if name == "5. 발굴대상 사업" or field not in df.columns:
+            return df
+        return df[df[field].map(lambda value: (lambda stamp: stamp is not None and cutoff <= stamp.date() <= today_date)(parse_datetime_safe(value)))].copy()
+    tabs_dict = {name: sorted_notice_frame(recent_display(name, df), NOTICE_DATE_FIELDS.get(name, "")) for name, df in tabs_dict.items()}
     source_names = ("1. 발주계획", "2. 사전규격", "3. 본규격")
     stage_rows = [(name, {k: clean_val(v) for k,v in r.to_dict().items()}) for name in source_names for _,r in tabs_dict.get(name,pd.DataFrame()).iterrows()]
     successors = stage_successors(stage_rows, extract_key_from_row)
