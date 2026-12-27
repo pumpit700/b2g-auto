@@ -1312,6 +1312,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     latest_records.sort(key=lambda x: date_sort_key(favorite_source_data(x[1], x[0])["등록일시"]), reverse=True)
     seen_latest = set()
     latest_records = [(n,r) for n,r in latest_records if not ((n,extract_key_from_row(r)) in seen_latest or seen_latest.add((n,extract_key_from_row(r))))]
+    new_list_keys = {(name, extract_key_from_row(row)) for name, row in latest_records}
     new_plan_cnt = sum(name == source_names[0] for name,_ in latest_records)
     new_pre_cnt = sum(name == source_names[1] for name,_ in latest_records)
     match_records = [(match_name, r.to_dict()) for _, r in df_track_tmp.iterrows()]
@@ -1442,17 +1443,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     star_note = ("☆ / ★는 발굴 등록 여부입니다. 관리자는 별표를 눌러 등록하거나 해제할 수 있습니다." if live else
                  "☆ / ★ 클릭 시 구글 시트의 발굴 등록 칸을 엽니다. 체크를 변경하고 다음 갱신 후 반영됩니다.")
     home_html = f'''
+    <div class="design-home-heading"><h2>홈</h2><p>오늘의 사업 발굴 현황</p></div>
     <div class="home-summary">
-      <button class="home-metric" onclick="jumpHomeSection('home-latest')"><div class="metric-label">신규 공고</div><div class="metric-value" id="newMetricValue">{new_plan_cnt+new_pre_cnt}<span>건</span></div><div class="metric-note" id="newMetricNote">현재 NEW · 발주 {new_plan_cnt} · 사전 {new_pre_cnt}<br>동일 사업 최신 단계만</div></button>
-      <button class="home-metric" id="favMetric" onclick="openViewByName('g2b', 4)"><div class="metric-label">발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
-      <button class="home-metric" id="dueMetric" onclick="jumpHomeSection('home-due')"><div class="metric-label">마감 임박</div><div class="metric-value">{len(due_records)}<span>건</span></div><div class="metric-note">발굴대상 · {today_date.strftime("%m/%d")}~{(today_date+datetime.timedelta(days=7)).strftime("%m/%d")} (D-7 이내)</div></button>
-      <button class="home-metric" onclick="openViewByName('koica')"><div class="metric-label">KOICA 발주</div><div class="metric-value">{len(df_koica) if df_koica is not None else 0}<span>건</span></div><div class="metric-note">2027년 발주계획 · 수집 목록<br>게시 {koica_posted_cnt}건</div></button>
-      <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label">키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
+      <button class="home-metric" onclick="openHomeList('new')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg>신규 공고</div><div class="metric-value" id="newMetricValue">{new_plan_cnt+new_pre_cnt}<span>건</span></div><div class="metric-note" id="newMetricNote">현재 NEW · 발주 {new_plan_cnt} · 사전 {new_pre_cnt}<br>동일 사업 최신 단계만</div></button>
+      <button class="home-metric" id="favMetric" onclick="openViewByName('g2b', 4)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
+      <button class="home-metric" id="dueMetric" onclick="openHomeList('due')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 6v6l4 2"/></svg>마감 임박</div><div class="metric-value">{len(due_records)}<span>건</span></div><div class="metric-note">발굴대상 · {today_date.strftime("%m/%d")}~{(today_date+datetime.timedelta(days=7)).strftime("%m/%d")} (D-7 이내)</div></button>
+      <button class="home-metric" onclick="openViewByName('koica')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg>KOICA 발주</div><div class="metric-value">{len(df_koica) if df_koica is not None else 0}<span>건</span></div><div class="metric-note">2027년 발주계획 · 수집 목록<br>게시 {koica_posted_cnt}건</div></button>
+      <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13m5.5 12 5 5"/></svg>키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
     </div>
     <div class="dashboard-home">
       <h2>01. 업무 현황</h2>
       <div class="dashboard-pair home-work">
-        <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><button class="link-btn" onclick="openViewByName('g2b', 0)">공고 목록 →</button></div><p class="market-sub">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</p>{latest_html}</section>
+        <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><button class="link-btn" onclick="openHomeList('new')">공고 목록 →</button></div><p class="market-sub">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</p>{latest_html}</section>
         <section class="home-widget" id="home-fav"><div class="widget-head"><h3>발굴대상 사업</h3><button class="link-btn" onclick="openViewByName('g2b', 4)">전체보기 →</button></div>{fav_home_html}</section>
         <section class="home-widget" id="home-due"><div class="widget-head"><h3>발굴사업 마감 임박 · 7일 이내</h3><button class="link-btn" onclick="openViewByName('calendar')">캘린더 →</button></div>{due_html}</section>
         <section class="home-widget home-koica"><div class="widget-head"><h3>KOICA 발주계획</h3><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button></div><p class="market-sub">2027년 수집 발주계획 · 게시 사업 우선, 발주예정월 순 · 최대 4건</p>{koica_hl_html}</section>
@@ -1539,7 +1541,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 tds.append(f'<td class="{cls}" data-label="{html.escape(c, quote=True)}"{sort_attr}>{fmt_cell(tab_name, row, c, val_to_fmt)}</td>')
             cat = html.escape(str(row.get("사업분야", ""))) if "사업분야" in df.columns else ""
             amt_attr = get_row_amount(row)
-            rows_html.append(f'<tr data-key="{html.escape(extract_key_from_row(row),quote=True)}" data-cat="{cat}" data-amt="{amt_attr}">{"".join(tds)}</tr>')
+            row_key = extract_key_from_row(row)
+            latest_until = new_expiry(parse_datetime_safe(favorite_source_data(row, tab_name)["등록일시"])) if (tab_name, row_key) in new_list_keys else None
+            expiry_attr = f' data-home-new-until="{int(latest_until.timestamp()*1000)}"' if latest_until else ""
+            due_date = actual_deadline((tab_name, row)) if tab_name == fav_name else None
+            due_attr = f' data-home-due="{due_date.isoformat()}"' if due_date else ""
+            rows_html.append(f'<tr data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}>{"".join(tds)}</tr>')
         body_html = "".join(rows_html) if rows_html else f'<tr><td colspan="{max(len(headers),1)}" class="empty">표시할 데이터가 없습니다.</td></tr>'
         banner = kw_banner_html if tab_name == "4. 키워드 매칭 공고" else ""
         notice_info = SHARE_NOTICE_MAP.get(tab_name)
@@ -1636,6 +1643,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         <button type="button" class="copy-btn" id="starRetry">등록 상태 다시 확인</button>
         <button class="copy-btn" id="starSetup" hidden>관리자 브라우저 등록</button>
         <input hidden type="password" autocomplete="off" placeholder="시트에서 발급한 코드 입력" id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
+    design_css = Path(__file__).with_name('design_v2.css').read_text(encoding='utf-8')
     page = f'''<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -2123,6 +2131,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   @media(max-width:640px) {{ .dashboard-kpis {{ grid-template-columns:repeat(2,minmax(0,1fr)); }} .dashboard-kpis .kpi-card:last-child {{ grid-column:1/-1; }} .dashboard-pair {{ grid-template-columns:minmax(0,1fr); }} .dashboard-home h2 {{ font-size:16px; }} .home-action-item .home-star {{ min-width:36px; min-height:40px; }} .market-counts button {{ font-size:11px; padding:9px 3px; }} .market-counts b {{ display:block; font-size:16px; }} }}
 
 {THEME_CSS}
+{design_css}
 .new-badge[hidden] {{ display:none!important; }}
 </style>
 </head>
@@ -2188,6 +2197,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         <input type="search" id="searchBox" placeholder="공고명·기관명 검색..." oninput="applyFilter()">
       </div>
     </div>
+    <div id="homeListFilter" hidden role="status"><span id="homeListLabel"></span><button type="button" class="link-btn" onclick="clearHomeList()">필터 해제 ×</button></div>
     {"".join(tab_panels)}
   </section>
   <section id="view-calendar" class="view">
@@ -2293,6 +2303,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
   const titles = {{ home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' }};
   let currentTabIdx = 0;
+  let homeListMode = "";
 
   function escaped(value) {{
     const text = document.createElement('span');
@@ -2458,11 +2469,42 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     window.scrollTo(0, 0);
   }}
   function pushViewState(name, tabIdx) {{
-    const hash = (name === 'g2b' && typeof tabIdx === 'number') ? `#g2b-${{tabIdx}}` : `#${{name}}`;
-    if (location.hash !== hash) history.pushState({{ view: name, tab: (typeof tabIdx === 'number' ? tabIdx : null) }}, '', hash);
+    const hash = (name==='g2b'&&typeof tabIdx==='number') ? `#g2b-${{tabIdx}}${{homeListMode?'-'+homeListMode:''}}` : `#${{name}}`;
+    if(location.hash!==hash)history.pushState({{view:name,tab:typeof tabIdx==='number'?tabIdx:null,mode:homeListMode}},'',hash);
   }}
-  function openView(name) {{ const t = (name === 'g2b') ? currentTabIdx : null; pushViewState(name, t); renderView(name, t); }}
-  function openViewByName(name, tabIdx) {{ const t = (typeof tabIdx === 'number') ? tabIdx : (name === 'g2b' ? currentTabIdx : null); pushViewState(name, t); renderView(name, t); }}
+  function resetListInputs() {{
+    document.getElementById('searchBox').value='';
+    document.getElementById('catFilter').value='';
+    document.getElementById('amtFilter').value='0';
+  }}
+  function openView(name) {{ openViewByName(name,name==='g2b'?currentTabIdx:null); }}
+  function openViewByName(name,tabIdx) {{
+    const t=typeof tabIdx==='number'?tabIdx:(name==='g2b'?currentTabIdx:null);
+    if(homeListMode)resetListInputs();
+    homeListMode='';pushViewState(name,t);renderView(name,t);
+  }}
+  function isHomeListMatch(tr) {{
+    if(homeListMode==='new')return Number(tr.dataset.homeNewUntil)>Date.now();
+    if(homeListMode==='due'){{
+      const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+      const days=(Date.parse(tr.dataset.homeDue||'')-Date.parse(today))/86400000;
+      return Number.isFinite(days)&&days>=0&&days<=7;
+    }}
+    return true;
+  }}
+  function openHomeList(mode) {{
+    if(!['new','due'].includes(mode))return;
+    resetListInputs();homeListMode=mode;
+    const tab=mode==='due'?4:([...document.querySelectorAll('#panel-0 tr[data-home-new-until]')].some(isHomeListMatch)?0:1);
+    pushViewState('g2b',tab);renderView('g2b',tab);
+  }}
+  function clearHomeList() {{ homeListMode='';resetListInputs();pushViewState('g2b',currentTabIdx);renderTab(currentTabIdx); }}
+  function refreshHomeListLabel() {{
+    const box=document.getElementById('homeListFilter');box.hidden=!homeListMode;
+    if(!homeListMode)return;
+    const count=i=>[...document.querySelectorAll('#panel-'+i+' tbody tr')].filter(isHomeListMatch).length;
+    document.getElementById('homeListLabel').textContent=homeListMode==='new'?'NEW 최신 단계 · 발주 '+count(0)+'건 / 사전 '+count(1)+'건 (탭 선택)':'마감 임박 · D-7 이내 '+count(4)+'건';
+  }}
   function toggleHomeSearch(force) {{
     const hd = document.querySelector('header');
     const toggle = document.getElementById('homeSearchToggle');
@@ -2489,16 +2531,17 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === idx));
     applyFilter();
   }}
-  function openTab(idx) {{ pushViewState('g2b', idx); renderTab(idx); }}
+  function openTab(idx) {{ if(homeListMode==='new'&&idx===2)homeListMode='';pushViewState('g2b',idx);renderTab(idx); }}
   function parseHash(hashStr) {{
     const h = (hashStr || '').replace(/^#/, '');
     if (!h) return {{ view: 'home', tab: null }};
-    if (h.startsWith('g2b-')) {{ const n = parseInt(h.slice(4), 10); return {{ view: 'g2b', tab: isNaN(n) ? 0 : n }}; }}
+    if(h.startsWith('g2b-')){{const n=parseInt(h.slice(4),10),mode=h.endsWith('-new')&&[0,1].includes(n)?'new':h.endsWith('-due')&&n===4?'due':'';return {{view:'g2b',tab:isNaN(n)?0:n,mode}};}}
     return {{ view: titles[h] ? h : 'home', tab: null }};
   }}
-  window.addEventListener('popstate', e => {{ const st = e.state || parseHash(location.hash); renderView(st.view || 'home', st.tab); }});
+  window.addEventListener('popstate', e => {{ const st=parseHash(location.hash);homeListMode=st.mode||'';resetListInputs();renderView(st.view||'home',st.tab); }});
   window.addEventListener('DOMContentLoaded', () => {{
     const initial = parseHash(location.hash);
+    homeListMode=initial.mode||'';
     history.replaceState(initial, '', location.hash || '#home');
     renderView(initial.view, initial.tab);
     applyReadMarks();
@@ -2529,7 +2572,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       const txt = tr.innerText.toLowerCase();
       const rowCat = tr.getAttribute('data-cat') || '';
       const rowAmt = parseFloat(tr.getAttribute('data-amt') || '0');
-      const ok = (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
+      const ok = isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
       if (ok) {{
         matchedRows.push(tr);
       }} else {{
@@ -2537,6 +2580,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       }}
     }});
 
+    refreshHomeListLabel();
     matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
     const isMobile = window.innerWidth <= 1024;
     let pager = panel.querySelector('.pager');

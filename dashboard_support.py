@@ -395,7 +395,7 @@ function renderMarket(period) {
  const d=MARKET_DATA[String(period)]; if(!d)return;
  document.querySelectorAll('.market-periods button').forEach(b=>{const active=b.dataset.period===String(period);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
  const el=document.getElementById('marketCoverage');
- el.textContent=`${d.start} ~ ${d.end} · 수집 공고 기준 · ${d.covered}/${d.period}일 기록`+(d.covered<d.period?(d.covered?` (${d.first} ~ ${d.last} 중 기록 있는 날만, 미확보 제외)`:' (집계 기록 없음)'):'')+' · 당일 잠정 집계';
+ el.textContent=`${d.start} ~ ${d.end} · 수집 공고 기준 · ${d.covered}/${d.period}일 기록`+(d.covered<d.period?(d.covered?` (${d.first} ~ ${d.last} 중 기록 있는 날만, 미확보 제외)`:' (집계 기록 없음)'):'')+' · 당일 잠정 집계'+(d.covered<d.period?' · 미확보 기간은 합계에 포함되지 않습니다.':'');
  const counts=document.querySelectorAll('#marketCounts b');counts.forEach((b,i)=>b.textContent=d.covered?d.counts[i].toLocaleString('ko-KR')+'건':'—');
  const cats=document.getElementById('marketCategories'), amounts=document.getElementById('marketBudgets');
  cats.replaceChildren();amounts.replaceChildren();
@@ -459,6 +459,7 @@ function refreshNewBadges(){
  items.forEach(el=>el.hidden=Number(el.dataset.latestUntil)<=now);
  const visible=items.filter(el=>!el.hidden), plan=visible.filter(el=>el.dataset.latestStage==='발주계획').length, pre=visible.length-plan;
  document.getElementById('latestCount').textContent=visible.length+'건';
+ if(typeof homeListMode!=='undefined'&&homeListMode==='new'&&document.getElementById('view-g2b').classList.contains('active'))applyFilter(false);
  const v=document.getElementById('newMetricValue'),n=document.getElementById('newMetricNote');
  if(v)v.innerHTML=visible.length+'<span>건</span>';if(n)n.innerHTML=`현재 NEW · 발주 ${plan} · 사전 ${pre}<br>동일 사업 최신 단계만`;
  const more=list.querySelector('.home-more');

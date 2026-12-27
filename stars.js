@@ -235,7 +235,7 @@
         if (k==='공유') content = url ? `<button class="copy-btn" data-title="${escaped(title)}" data-cat="${escaped(r['사업분야'])}" data-org="${escaped(org)}" data-amt="${money}" data-dt="${escaped(r['마감/발주시기'])}" data-url="${escaped(url)}" onclick="shareNotice(this)">공유</button>` : '-';
         return `<td class="${cls}" data-label="${escaped(k)}">${content}</td>`;
       });
-      const row = `<tr data-key="NO:${escaped(no)}" data-cat="${escaped(r['사업분야'])}" data-amt="${amount}">${cells.join('')}</tr>`;
+      const row = `<tr data-key="NO:${escaped(no)}" data-cat="${escaped(r['사업분야'])}" data-amt="${amount}" data-home-due="${escaped(status==='포기'?'':deadline)}">${cells.join('')}</tr>`;
       return {id, row, card, title, org, status, date:deadline, stamp:r['등록일시'], days:status==='포기'?NaN:days};
     }).sort((a,b)=>b.stamp.localeCompare(a.stamp));
     const sorted = [...entries].sort((a,b)=>(a.days??NaN)-(b.days??NaN) || Number(!isFinite(a.days))-Number(!isFinite(b.days)));
