@@ -55,8 +55,9 @@ table.card-table td.card-title .read-target{font-weight:600;text-align:left;over
 table.card-table td.card-title .copy-btn{margin-inline-start:10px;margin-inline-end:0}
 table.card-table td.card-title .stage-next{margin-inline-start:8px;vertical-align:middle}
 @media(min-width:1025px){
-  #view-g2b table.card-table td.card-title{width:clamp(240px,32vw,480px);max-width:480px}
-  #view-g2b table.card-table td.card-title .read-target{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
+  #view-g2b table.card-table td.card-title{width:auto;max-width:none;white-space:nowrap;overflow-wrap:normal}
+  #view-g2b table.card-table td.card-title .read-target{white-space:nowrap;word-break:normal;overflow-wrap:normal}
+  #view-g2b table.card-table td.card-title .copy-btn,#view-g2b table.card-table td.card-title .stage-next{white-space:nowrap;vertical-align:middle}
   #view-g2b table.card-table td,#view-g2b table.card-table th{padding-inline:7px}
   .home-work #home-keywords{grid-column:auto}
   .home-work .home-koica{grid-column:1/-1}
@@ -83,3 +84,7 @@ table.card-table td.card-title .stage-next{margin-inline-start:8px;vertical-alig
   .home-work .home-action-item .home-item-meta{flex-direction:row;flex-wrap:wrap;align-items:center}
   .home-work .home-item-foot{line-height:1.4}
 }
+
+/* Restore the original vivid NEW badge in both themes. */
+.new-badge{background:#ff3b30;color:#fff;font-weight:800;border-radius:6px}
+body.dark .new-badge{background:#ff453a;color:#fff}
