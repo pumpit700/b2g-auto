@@ -2049,6 +2049,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       border-bottom: 1px solid var(--border-light);
       color: var(--text);
     }}
+    table.card-table tbody td[data-label="발주기관"] .org-val,
+    table.card-table tbody td[data-label="1순위 낙찰업체"] .company-val {{
+      flex: 1; min-width: 0; text-align: right; overflow-wrap: anywhere;
+    }}
+    table.card-table tbody td[data-label="1순위 낙찰업체"] > .org-btn {{ flex-shrink: 0; }}
     table.card-table tbody td.card-title::before {{ display: none; }}
     table.card-table tbody td.card-title button {{
       flex-shrink: 0;
