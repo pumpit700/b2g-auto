@@ -1055,7 +1055,7 @@ def build_awards_stats_html(df_awards):
             ).sort_values(["건수", "총낙찰금액"], ascending=False).head(10).reset_index()
             for idx, r in grp.iterrows():
                 rate_str = f"{r['평균투찰률']:.2f}%" if r['평균투찰률'] > 0 else "알수없음"
-                top_rows_html += f'<tr><td class="ctr" data-label="순위">{idx+1}</td><td data-label="업체명"><button type="button" class="org-btn" data-company="{html.escape(str(r["1순위낙찰업체"]), quote=True)}" onclick="showCompanyHist(this.dataset.company)">{html.escape(str(r["1순위낙찰업체"]))}</button></td><td class="ctr" data-label="건수">{int(r["건수"])}건</td><td class="num" data-label="총 낙찰금액">{int(r["총낙찰금액"]):,}</td><td class="ctr" data-label="평균 투찰률">{rate_str}</td></tr>'
+                top_rows_html += f'<tr><td class="ctr" data-label="순위">{idx+1}</td><td data-label="업체명"><span class="company-val">{html.escape(str(r["1순위낙찰업체"]))}</span><button type="button" class="org-btn" data-company="{html.escape(str(r["1순위낙찰업체"]), quote=True)}" onclick="showCompanyHist(this.dataset.company)">이력</button></td><td class="ctr" data-label="건수">{int(r["건수"])}건</td><td class="num" data-label="총 낙찰금액">{int(r["총낙찰금액"]):,}</td><td class="ctr" data-label="평균 투찰률">{rate_str}</td></tr>'
 
     cat_rows_html = ""
     if "사업분야" in df.columns:
