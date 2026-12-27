@@ -873,6 +873,16 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
 .home-work #home-fav .home-page-list .home-item.home-action-item{grid-template-columns:24px minmax(0,1fr) auto}
 .home-work #home-fav .home-item-meta{grid-column:3;justify-self:end;align-items:flex-end;justify-content:center}
 
+/* Navy home dashboard option */
+@media(min-width:1101px){
+  .home-summary{background:#142c50;border-radius:16px;gap:0;padding:8px}
+  .home-summary .home-metric:nth-child(n){background:transparent;border:0;border-radius:10px}
+  .home-summary .home-metric:hover{background:#ffffff14}
+  .home-summary .home-metric *{color:#fff}
+  .home-summary .home-metric .metric-note{color:#c4d6ed}
+  .home-summary .home-metric .metric-value{font-size:34px;color:#91e6ff}
+}
+
 .new-badge[hidden] { display:none!important; }
 </style>
 </head>
@@ -911,7 +921,7 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 12.27 18:06</span><span>KOICA 12.27 10:44</span></span></summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: 12.27 18:06<br>나라장터 상태: <span id="g2bRefreshStatus">—</span><br>최근 화면에 반영된 수집 시도: 12.27 18:06<br>KOICA 파일 수집 완료: 12.27 10:44<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: 2026-12-27 18:54<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr><strong>운영시간 및 갱신주기 (한국시간)</strong><div class="refresh-schedule"><b>평일 (월~금, 공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말 (토·일)</b><span>09:05 / 17:05 · 하루 2회</span><b>평일 공휴일</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA (매일, 주말·공휴일 포함)</b><span>09:07 · 실패 시 09:37 예비 수집</span></div>나라장터 정규 예약 12분 후 예비 실행 (해당 회차 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
+        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 12.27 18:06</span><span>KOICA 12.27 10:44</span></span></summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: 12.27 18:06<br>나라장터 상태: <span id="g2bRefreshStatus">—</span><br>최근 화면에 반영된 수집 시도: 12.27 18:06<br>KOICA 파일 수집 완료: 12.27 10:44<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: 2026-12-27 19:07<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr><strong>운영시간 및 갱신주기 (한국시간)</strong><div class="refresh-schedule"><b>평일 (월~금, 공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말 (토·일)</b><span>09:05 / 17:05 · 하루 2회</span><b>평일 공휴일</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA (매일, 주말·공휴일 포함)</b><span>09:07 · 실패 시 09:37 예비 수집</span></div>나라장터 정규 예약 12분 후 예비 실행 (해당 회차 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
         <details class="admin-refresh" data-admin-only hidden><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_koica.yml" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_scan.yml" target="_blank" rel="noopener">나라장터만 갱신</a><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_koica.yml" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
     </div>
   </header>
