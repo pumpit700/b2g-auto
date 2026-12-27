@@ -4,6 +4,7 @@ on:
     branches:
       - fix/dashboard-handoff-1227
       - feature/dashboard-design-v2
+      - feature/market-history-backfill
   pull_request:
     branches:
       - main
@@ -27,6 +28,6 @@ jobs:
           python -m playwright install --with-deps chromium
       - name: Syntax and regression tests
         run: |
-          python -m py_compile scan_g2b_sheet.py dashboard_support.py share_preview.py
+          python -m py_compile scan_g2b_sheet.py dashboard_support.py share_preview.py market_backfill.py
           node --check stars.js
           python -m unittest discover -s tests -p 'test_*.py' -v
