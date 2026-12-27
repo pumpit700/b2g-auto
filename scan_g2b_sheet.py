@@ -1294,7 +1294,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         detail = {"stage": stage, "title": info["사업명"], "fields": [["공고/등록번호", info["공고/등록번호"]], ["발주기관", info["발주/수요기관"]], ["사업분야", info["사업분야"]], ["세부분류", info["세부분류"]], ["업무구분", info["업무구분"]], ["담당자", info["담당자"]], ["핵심키워드", info["핵심키워드"]], ["예산", f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else ""], ["등록일시", dt], ["마감/발주시기", info["마감/발주시기"]]], "files": files}
         payload = html.escape(json.dumps(detail, ensure_ascii=False, default=str), quote=True)
         t = f'<a class="home-title-link" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">{title}</a>' if url else f'<button class="home-title-link" type="button" data-detail="{payload}" onclick="showHomeDetail(this)">{title}</button>'
-        file_btn = f'<button class="link-btn" data-detail="{payload}" onclick="showHomeDetail(this)">규격서 {len(files)}개</button>' if files else ""
         kw = str(row.get("매칭키워드", ""))
         kw_html = f'<span class="home-keyword">{html.escape(kw)}</span>' if kw else ""
         status = status_badge_html(row.get("발굴 진행상태", "")) if name == fav_name else ""
@@ -1303,15 +1302,13 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         eligibility = f' data-latest-until="{int(expiry.timestamp()*1000)}" data-latest-stage="{html.escape(stage, quote=True)}"' if expiry and name in source_names else ""
         stage_badge = f'<span class="st-badge {badge_cls}">{html.escape(stage)}</span>'
         next_stage = stage_marker(name, row)
-        due_badge = f'<span class="home-due">{dday_badge_html(deadline, today_date)}</span>'
         if name == fav_name:
             meta = status
-            title_cell = f'<div class="home-fav-title">{stage_badge}{t}{next_stage}</div>'
-            foot = due_badge + f'<strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}'
+            title_cell = f'<div class="home-fav-title">{t}</div>'
         else:
-            meta = stage_badge + status + next_stage + due_badge
+            meta = stage_badge + next_stage
             title_cell = f'<div>{t}</div>'
-            foot = f'<strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}'
+        foot = f'<strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}'
         return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta">{meta}</div>{title_cell}<div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot">{foot}</div></div></div>'
 
     latest_records = [(name, row) for name,row in stage_rows if name != source_names[2] and is_row_new(row) and (name,extract_key_from_row(row)) not in successors]
@@ -2306,8 +2303,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const d=JSON.parse(btn.dataset.detail);
     const stage = document.getElementById('homeDetailStage');
     const cardBody = btn.closest('.home-item-body');
-    const badge = cardBody?.querySelector('.home-fav-title .st-badge') || cardBody?.querySelector('.home-item-meta .st-badge');
-    stage.className = badge?.className || 'st-badge st-default';
+    const stageClass = {{'발주계획':'st-hold','사전규격':'st-check','본규격':'st-quote'}};
+    stage.className = 'st-badge '+(stageClass[d.stage] || 'st-default');
     stage.textContent = d.stage;
     stage.hidden = !d.stage;
     document.getElementById('homeDetailTitle').textContent=d.title;

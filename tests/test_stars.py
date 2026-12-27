@@ -149,13 +149,11 @@ class Stars(unittest.TestCase):
                 json={"device":fingerprint,"tag":"test","version":"test","records":records,"koicaIds":[]}))
             page.goto(site)
             expect(page.locator("#pageTitle")).to_have_text("홈")
-            expect(page.locator("#home-fav .stage-next")).to_have_text("본규격 게시 →")
-            expect(page.locator("#home-due .stage-next")).to_have_text("본규격 게시 →")
             for panel in ("#home-fav", "#home-due"):
                 expect(page.locator(panel+" .home-item-meta .st-badge")).to_have_text("확인중")
-                expect(page.locator(panel+" .home-fav-title .st-badge")).to_have_text("사전규격")
-                expect(page.locator(panel+" .home-fav-title .stage-next")).to_have_text("본규격 게시 →")
-                expect(page.locator(panel+" .home-item-foot .dday")).to_have_count(1)
+                expect(page.locator(panel+" .home-fav-title .st-badge, "+panel+" .stage-next")).to_have_count(0)
+                expect(page.locator(panel+" .progress-select")).to_have_count(0)
+            expect(page.locator("#view-home .home-item .dday, #view-home .home-item-foot .link-btn")).to_have_count(0)
             for index in (0,1,2,4):
                 panel=page.locator(f"#panel-{index}")
                 expect(panel.locator("th",has_text="발주기관")).to_have_count(1)
@@ -229,9 +227,8 @@ class Stars(unittest.TestCase):
                     self.assertGreater(page.locator('#home-latest').bounding_box()['width'], width * .8)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
             for selector, label, cls in [
-                ('#home-latest .home-item-foot .link-btn','사전규격','st-check'),
-                ('#home-latest [data-latest-stage="발주계획"] .home-title-link','발주계획','st-hold'),
-                ('#home-keywords .home-item-foot .link-btn','본규격','st-quote')]:
+                ('#home-latest [data-latest-stage="사전규격"] .home-title-link','사전규격','st-check'),
+                ('#home-latest [data-latest-stage="발주계획"] .home-title-link','발주계획','st-hold')]:
                 page.locator(selector).first.click()
                 badge = page.locator('#homeDetailStage')
                 expect(badge).to_be_visible()
@@ -296,7 +293,7 @@ class Stars(unittest.TestCase):
                     headers={'Content-Disposition':'attachment; filename=test.hwp'},
                     content_type='application/octet-stream', body=b'test document'))
                 page.goto('https://example.org/')
-                page.locator('#home-latest .home-item-foot .link-btn').tap()
+                page.locator('#home-latest [data-latest-stage="사전규격"] .home-title-link').tap()
                 for selector, number in [('#homeDetail', 3), ('#panel-1', 2)]:
                     if number == 2:
                         page.locator('#homeDetail .modal-close').tap()
@@ -356,7 +353,7 @@ class Stars(unittest.TestCase):
                 json=answer if 'spec=' in r.request.url else {'records':[],'tag':'test'}))
             page.route('https://www.g2b.go.kr/**',lambda r:r.abort())
             page.goto('http://127.0.0.1:8500/')
-            page.locator('#home-latest .home-item-foot .link-btn').tap()
+            page.locator('#home-latest [data-latest-stage="사전규격"] .home-title-link').tap()
             page.locator('#homeDetail .spec-alternate').tap()
             with page.expect_request(api+'?'+urlencode({'spec':base+'1'})):
                 page.locator('#specActions button').first.tap()
@@ -658,6 +655,7 @@ class Stars(unittest.TestCase):
                     for panel in ("#home-fav","#home-due"):
                         expect(admin.locator(panel+" .progress-select")).to_have_count(0)
                         expect(admin.locator(panel+" .progress-read")).to_have_text(value)
+                        expect(admin.locator(panel+" .home-fav-title .st-badge, "+panel+" .stage-next, "+panel+" .dday")).to_have_count(0)
                     self.assertEqual(call({'stats':True})['tabs'][FAVORITES][1][1],value)
                     self.assertEqual(admin.locator('#home-fav .home-title-link').first.evaluate("el=>getComputedStyle(el).textAlign"),"left")
                     self.assertTrue(admin.evaluate("document.documentElement.scrollWidth <= innerWidth"))

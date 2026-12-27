@@ -214,3 +214,6 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
   header.home-header.search-open .home-header-search{grid-column:1/-1;grid-row:2;width:100%;min-width:0;margin:3px 0 0}
   header.home-header .home-search-toggle:focus-visible,header .admin-refresh summary:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
 }
+
+/* Home progress is a fixed display badge; actions and deadline details live in the list. */
+:is(#home-fav,#home-due) .home-item-meta .st-badge{display:inline-flex;align-items:center;justify-content:center;min-width:66px;padding:3px 7px;white-space:nowrap;font-size:11px;font-weight:600;line-height:1.35}
