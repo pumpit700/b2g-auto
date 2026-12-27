@@ -332,7 +332,7 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
 #view-home .home-summary .home-metric:first-child *{color:white}
 #view-home .home-summary .home-metric:first-child .metric-note{color:#e1eaff}
 #view-home .home-summary .home-metric:hover{box-shadow:0 0 0 2px #2758db40}
-#view-home .home-work .home-item{border-top:1px solid var(--border-light);border-bottom:0;background:var(--card)}
+#view-home .home-work .home-item{border-top:1px solid color-mix(in srgb, currentColor 8%, transparent);border-bottom:0;background:var(--card)}
 #view-home .home-work .home-item:nth-of-type(even){background:var(--row-alt)}
 #view-home .home-work .home-item:hover{background:var(--row-hover)}
 #view-home .home-work .home-action-item:hover{background:var(--row-hover)}
