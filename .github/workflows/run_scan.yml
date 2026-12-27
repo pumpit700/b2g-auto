@@ -1,6 +1,9 @@
 name: G2B Auto Scan (Every 30m)
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/g2b-recovery.txt']
   schedule:
     # 평일(월~금) KST 08:13 ~ 23:43 (30분 간격) = UTC 23:13(전일)~14:43
     - cron: '13,43 23 * * 0-4'
@@ -13,6 +16,10 @@ on:
     - cron: '17 0,8 * * 0,6'
   workflow_dispatch:
     inputs:
+      recovery:
+        description: 'Only collect if the latest scheduled slot is missing'
+        type: boolean
+        default: false
       history_batch:
         description: 'Historical five-day windows per API (0=normal, 1=light, 3=initial batch)'
         type: choice
@@ -51,7 +58,23 @@ jobs:
           pip install --upgrade pip
           pip install requests pandas gspread google-auth google-generativeai openpyxl holidays
 
+      # Recheck main after the concurrency queue, even if an external check was stale.
+      - name: Check recovery eligibility
+        id: gate
+        if: github.event_name == 'push' || inputs.recovery == true
+        run: |
+          python - <<'PY'
+          import datetime as dt
+          import os
+          from dashboard_support import KST, STATE, read_json, scheduled_scan_due
+          due = scheduled_scan_due(dt.datetime.now(KST), read_json(STATE))
+          print("Recovery collection due:", due)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("skip=" + str(not due).lower(), file=out)
+          PY
+
       - name: Run G2B scanner
+        if: steps.gate.outputs.skip != 'true'
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -63,12 +86,15 @@ jobs:
       - name: Check for dashboard changes
         id: changes
         run: |
-          if [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && [ -z "$(git status --porcelain -- index.html share)" ]; then
+          if [ "${{ steps.gate.outputs.skip }}" = true ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" != workflow_dispatch ] && [ -z "$(git status --porcelain -- index.html share)" ]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Commit & Push updated dashboard
+        if: steps.gate.outputs.skip != 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
