@@ -1301,7 +1301,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         amount = f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else "금액 미확인"
         expiry = new_expiry(parse_datetime_safe(dt))
         eligibility = f' data-latest-until="{int(expiry.timestamp()*1000)}" data-latest-stage="{html.escape(stage, quote=True)}"' if expiry and name in source_names else ""
-        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta"><span class="st-badge {badge_cls}">{html.escape(stage)}</span>{status}{stage_marker(name, row)}<span class="home-due">{dday_badge_html(deadline, today_date)}</span></div><div>{t}</div><div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot"><strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}</div></div></div>'
+        stage_badge = f'<span class="st-badge {badge_cls}">{html.escape(stage)}</span>'
+        next_stage = stage_marker(name, row)
+        due_badge = f'<span class="home-due">{dday_badge_html(deadline, today_date)}</span>'
+        if name == fav_name:
+            meta = status
+            title_cell = f'<div class="home-fav-title">{stage_badge}{t}{next_stage}</div>'
+            foot = due_badge + f'<strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}'
+        else:
+            meta = stage_badge + status + next_stage + due_badge
+            title_cell = f'<div>{t}</div>'
+            foot = f'<strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}'
+        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta">{meta}</div>{title_cell}<div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot">{foot}</div></div></div>'
 
     latest_records = [(name, row) for name,row in stage_rows if name != source_names[2] and is_row_new(row) and (name,extract_key_from_row(row)) not in successors]
     latest_records.sort(key=lambda x: date_sort_key(favorite_source_data(x[1], x[0])["등록일시"]), reverse=True)
@@ -2284,7 +2295,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   function showHomeDetail(btn) {{
     const d=JSON.parse(btn.dataset.detail);
     const stage = document.getElementById('homeDetailStage');
-    const badge = btn.closest('.home-item-body')?.querySelector('.home-item-meta .st-badge');
+    const badge = btn.closest('.home-item-body')?.querySelector('.home-fav-title .st-badge, .home-item-meta .st-badge');
     stage.className = badge?.className || 'st-badge st-default';
     stage.textContent = d.stage;
     stage.hidden = !d.stage;

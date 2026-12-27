@@ -230,9 +230,9 @@
       const days = (Date.parse(deadline)-Date.parse(today))/86400000;
       const due = !Number.isFinite(days) ? '' : `<span class="dday ${days<0?'d-end':days<=3?'d-urgent':'d-normal'}">${days<0?'마감':days===0?'D-Day':'D-'+days}</span>`;
       const card = `<div class="home-item home-action-item">${star}<div class="home-item-body">
-        <div class="home-item-meta">${badge(stage,{'발주계획':'hold','사전규격':'check','본규격':'quote'}[stage]||'default')}${statusHtml}<span class="home-due">${due}</span></div>
-        <div>${homeTitle}</div><div class="home-item-sub">${escaped(org)}</div>
-        <div class="home-item-foot"><strong>${money}</strong><span>${escaped(r['등록일시'].slice(0,16))}</span>
+        <div class="home-item-meta">${statusHtml}</div>
+        <div class="home-fav-title">${badge(stage,{'발주계획':'hold','사전규격':'check','본규격':'quote'}[stage]||'default')}${homeTitle}</div><div class="home-item-sub">${escaped(org)}</div>
+        <div class="home-item-foot"><span class="home-due">${due}</span><strong>${money}</strong><span>${escaped(r['등록일시'].slice(0,16))}</span>
         ${files.length ? `<button class="link-btn" data-detail="${detail}" onclick="showHomeDetail(this)">규격서 ${files.length}개</button>` : ''}</div></div></div>`;
       const cells = headers.map(k => {
         let content = escaped(r[k] || ''), cls = 'ctr';
@@ -317,7 +317,7 @@
     }
     for (const card of document.querySelectorAll('#home-fav .home-item, #home-due .home-item')) {
       const next = sources.get(card.querySelector('[data-star]')?.dataset.star);
-      if (next) card.querySelector('.home-item-meta')?.insertBefore(next.cloneNode(true), card.querySelector('.home-due'));
+      if (next) card.querySelector('.home-fav-title')?.append(next.cloneNode(true));
     }
     for (const row of document.querySelectorAll('#panel-4 tr[data-key]')) {
       const id = row.querySelector('[data-star]')?.dataset.star;

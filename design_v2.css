@@ -132,3 +132,15 @@ body.dark .progress-view-switch button[aria-pressed="true"]{background:#a3c3ef;c
   #panel-4 table.card-table tbody tr.progress-group-row>td::before{display:none}
   #panel-4 .progress-group-toggle{min-height:36px}
 }
+
+/* Home favorite/due cards: stage alongside title; progress alone in its column. */
+:is(#home-fav,#home-due) .home-fav-title{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;min-width:0}
+:is(#home-fav,#home-due) .home-fav-title .st-badge{flex:none;font-size:10px;white-space:nowrap}
+:is(#home-fav,#home-due) .home-fav-title .home-title-link{text-align:left;min-width:0;flex:1 1 120px}
+:is(#home-fav,#home-due) .home-fav-title .stage-next{margin:0;white-space:nowrap;font-size:10px}
+:is(#home-fav,#home-due) .home-item-meta{justify-content:flex-start}
+:is(#home-fav,#home-due) .home-item-foot .home-due{margin-left:0}
+:is(#home-fav,#home-due) .home-item-foot .home-due:empty{display:none}
+@media(min-width:1101px){
+  :is(#home-fav,#home-due) .home-item.home-action-item{grid-template-columns:23px minmax(0,2fr) minmax(0,.85fr) minmax(70px,.6fr) minmax(0,.9fr)}
+}

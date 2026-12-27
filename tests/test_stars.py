@@ -151,6 +151,11 @@ class Stars(unittest.TestCase):
             expect(page.locator("#pageTitle")).to_have_text("홈")
             expect(page.locator("#home-fav .stage-next")).to_have_text("본규격 게시 →")
             expect(page.locator("#home-due .stage-next")).to_have_text("본규격 게시 →")
+            for panel in ("#home-fav", "#home-due"):
+                expect(page.locator(panel+" .home-item-meta .st-badge")).to_have_text("확인중")
+                expect(page.locator(panel+" .home-fav-title .st-badge")).to_have_text("사전규격")
+                expect(page.locator(panel+" .home-fav-title .stage-next")).to_have_text("본규격 게시 →")
+                expect(page.locator(panel+" .home-item-foot .dday")).to_have_count(1)
             share = page.locator("#panel-4 [data-label='공유'] button")
             expect(share).to_have_attribute("data-url",bid["공고링크"])
             self.assertTrue((share.get_attribute("data-share-url") or "").startswith("share/"))
