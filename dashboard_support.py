@@ -38,6 +38,74 @@ def new_expiry(stamp):
         day += dt.timedelta(days=1)
     return dt.datetime.combine(day, dt.time(12), KST)
 
+def parse_kst_datetime(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    # Sheets may return an hour without a leading zero. Parse components, not concatenated digits.
+    m = re.fullmatch(r"(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[ T]+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?)?", text)
+    try:
+        if m:
+            return dt.datetime(*[int(x or 0) for x in m.groups()], tzinfo=KST)
+        if re.fullmatch(r"\d{8}|\d{12}|\d{14}", text):
+            return dt.datetime.strptime(text, {8:"%Y%m%d",12:"%Y%m%d%H%M",14:"%Y%m%d%H%M%S"}[len(text)]).replace(tzinfo=KST)
+        if "T" in text:
+            value = dt.datetime.fromisoformat(text)
+            return value.astimezone(KST) if value.tzinfo else value.replace(tzinfo=KST)
+    except (ValueError, OverflowError):
+        pass
+    return None
+
+
+def date_sort_key(value):
+    return parse_kst_datetime(value) or dt.datetime.min.replace(tzinfo=KST)
+
+
+def project_identity(row):
+    def pick(*keys):
+        return next((str(row.get(k)).strip() for k in keys if row.get(k) is not None and str(row.get(k)).strip().lower() not in ("", "nan", "none", "<na>")), "")
+    title = pick("공고명", "품명/사업명", "사업명")
+    # Strip only known procurement prefixes; keep meaningful parenthetical contents.
+    title = re.sub(r"^(?:\s*[\[(](?:긴급|재공고|정정공고|정정|변경공고)[\])]\s*)+", "", title)
+    org = pick("발주/수요기관", "수요기관", "발주기관")
+    category = pick("업무구분")
+    norm = lambda x: re.sub(r"[^\w]", "", x).casefold()
+    t, o = norm(title), norm(org)
+    return (t, o, norm(category)) if t and o else None
+
+
+def stage_successors(rows, key_fn):
+    # Match only unambiguous, same-name/same-organization/same-work-type groups.
+    # No fuzzy matches, no links to stages outside the collected dataset.
+    names = ("1. 발주계획", "2. 사전규격", "3. 본규격")
+    groups = {}
+    for name, row in rows:
+        identity, key = project_identity(row), key_fn(row)
+        if name in names and identity and key and key.startswith("NO:"):
+            groups.setdefault(identity, {}).setdefault(name, {})[key] = row
+    result = {}
+    fields = dict(zip(names, FIELDS))
+    for by_stage in groups.values():
+        if any(len(v) != 1 for v in by_stage.values()):
+            continue
+        for i, name in enumerate(names[:-1]):
+            if name not in by_stage:
+                continue
+            key, row = next(iter(by_stage[name].items()))
+            stamp = parse_kst_datetime(row.get(fields[name]))
+            if stamp is None:
+                continue
+            for target in reversed(names[i+1:]):
+                if target not in by_stage:
+                    continue
+                target_key, target_row = next(iter(by_stage[target].items()))
+                target_stamp = parse_kst_datetime(target_row.get(fields[target]))
+                if target_stamp is not None and target_stamp >= stamp:
+                    result[(name, key)] = (target, target_key)
+                    break
+    return result
+
+
 def read_json(path):
     if not path.exists():
         return {}
@@ -163,7 +231,15 @@ header { backdrop-filter:none; padding:12px 22px; }
 .sidebar .brand {font-size:20px;}
 .nav-btn,.nav-btn.active {font-size:18px; font-weight:600; border-radius:5px; padding:11px 12px; margin:2px 0; box-shadow:none; transform:none;}
 .nav-btn.active {background:var(--seg-bg);color:var(--primary);}
-.nav-group {font-size:13px;font-weight:700;color:var(--muted);padding:12px 12px 3px;}
+.nav-icon {width:19px;height:19px;flex:none;opacity:.8;}
+.nav-btn {display:flex;align-items:center;gap:10px;text-align:left;}
+.nav-separator {border-top:1px solid var(--border-light);margin:9px 4px;}
+.home-koica {margin-top:16px;}
+.stage-next {display:inline-block;margin-left:6px;padding:3px 6px;border:0;border-radius:4px;cursor:pointer;font:inherit;font-size:11px;font-weight:700;color:#94600f;background:#fff0d8;}
+.stage-next.stage-2 {color:#245d91;background:#e3eef9;}
+.stage-highlight td {background:#fff2c5!important;color:#242424!important;}
+#latestEligibleList [hidden] {display:none!important;}
+.metric-note {line-height:1.45;}
 .sidebar-footer {flex-shrink:0;}
 .home-summary,.home-widget,.market-counts,.kw-banner,.table-wrap,.info-card,.admin-card {border:1px solid var(--border);border-radius:7px;box-shadow:none;}
 .home-summary {padding:10px 0;}
@@ -258,7 +334,16 @@ window.addEventListener('DOMContentLoaded',()=>{
 });
 function refreshNewBadges(){
  const now=Date.now();document.querySelectorAll('.new-badge[data-new-until]').forEach(b=>b.hidden=Number(b.dataset.newUntil)<=now);
- const nums=[0,1,2].map(i=>document.querySelectorAll(`#panel-${i} .new-badge:not([hidden])`).length);const v=document.getElementById('newMetricValue'),n=document.getElementById('newMetricNote');if(v)v.innerHTML=nums.reduce((a,b)=>a+b,0)+'<span>건</span>';if(n)n.textContent=`발주 ${nums[0]} · 사전 ${nums[1]} · 본 ${nums[2]}`;
+ const list=document.getElementById('latestEligibleList');
+ if(!list)return;
+ const items=[...list.querySelectorAll('[data-latest-until]')];
+ items.forEach(el=>el.hidden=Number(el.dataset.latestUntil)<=now);
+ const visible=items.filter(el=>!el.hidden), plan=visible.filter(el=>el.dataset.latestStage==='발주계획').length, pre=visible.length-plan;
+ const v=document.getElementById('newMetricValue'),n=document.getElementById('newMetricNote');
+ if(v)v.innerHTML=visible.length+'<span>건</span>';if(n)n.innerHTML=`현재 NEW · 발주 ${plan} · 사전 ${pre}<br>동일 사업 최신 단계만`;
+ const more=list.querySelector('.home-more');if(more){const count=[...more.querySelectorAll('[data-latest-until]')].filter(el=>!el.hidden).length;more.hidden=count===0;more.querySelector('summary').textContent='더 보기 · '+count+'건';}
+ let empty=list.querySelector('.latest-expired');if(!empty&&items.length){empty=document.createElement('div');empty.className='muted home-empty latest-expired';empty.textContent='현재 NEW 대상 발주계획·사전규격이 없습니다.';list.append(empty);}if(empty)empty.hidden=visible.length!==0;
+
 }
 window.addEventListener('DOMContentLoaded',()=>{renderMarket(7);refreshStatus();refreshNewBadges();});
 setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
