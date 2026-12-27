@@ -47,6 +47,7 @@
 
   function showAccess() {
     const admin = isAdmin();
+    document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
     const code = byId('starCode');
     setup.hidden = admin || !state || storage !== 'ready';
     if (setup.hidden) {
@@ -220,7 +221,7 @@
         let content = escaped(r[k] || ''), cls = 'ctr';
         if (k==='발굴 등록') content = star;
         if (k==='발굴 진행상태') content = statusHtml;
-        if (k==='발주/수요기관') content = '<span class="org-val">'+escaped(org)+'</span>';
+        if (['발주기관','수요기관','발주/수요기관'].includes(k)) { cls='org-cell'; content = '<span class="org-val">'+escaped(org)+'</span>'; }
         if (k==='사업명') {
           cls = 'card-title';
           const attr = 'data-rid="NO:'+escaped(no)+'"';
@@ -279,9 +280,35 @@
       const next = button.closest('tr').querySelector('.stage-next');
       if (next && button.dataset.star) sources.set(button.dataset.star, next);
     }
+    const stageRows = new Map();
+    for (const row of document.querySelectorAll('#panel-0 tr[data-key], #panel-1 tr[data-key], #panel-2 tr[data-key]')) {
+      const index = row.closest('.tab-panel')?.id?.slice(6) ?? row.closest('[id^="panel-"]')?.id?.slice(6);
+      if (index != null) stageRows.set(index + ':' + row.dataset.key, row);
+    }
+    function linkedShare(next) {
+      const seen = new Set();
+      while (next) {
+        const key = next.dataset.tab + ':' + next.dataset.key;
+        if (seen.has(key)) return null;
+        seen.add(key);
+        const target = stageRows.get(key);
+        if (!target) return null;
+        if (next.dataset.tab === '2') return target.querySelector('button[data-url]');
+        next = target.querySelector('.stage-next');
+      }
+      return null;
+    }
+    for (const card of document.querySelectorAll('#home-fav .home-item, #home-due .home-item')) {
+      const next = sources.get(card.querySelector('[data-star]')?.dataset.star);
+      if (next) card.querySelector('.home-item-meta')?.insertBefore(next.cloneNode(true), card.querySelector('.home-due'));
+    }
     for (const row of document.querySelectorAll('#panel-4 tr[data-key]')) {
-      const next = sources.get(row.querySelector('[data-star]')?.dataset.star);
+      const id = row.querySelector('[data-star]')?.dataset.star;
+      const next = sources.get(id);
       if (next) row.querySelector('.card-title')?.append(next.cloneNode(true));
+      const share = linkedShare(next) || (id?.startsWith('3:') ? stageRows.get('2:NO:' + id.slice(2))?.querySelector('button[data-url]') : null);
+      const shareCell = row.querySelector('[data-label="공유"]');
+      if (share && shareCell) shareCell.replaceChildren(share.cloneNode(true));
       const org = row.querySelector('.org-val');
       if (org && Object.hasOwn(ORG_HISTORY, org.textContent)) {
         const button = document.createElement('button');
@@ -389,6 +416,7 @@
   }, true);
   document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : checkAccess());
   window.addEventListener('pageshow', e => { if (e.persisted) checkAccess(); });
+  window.addEventListener('focus', checkAccess);
   window.addEventListener('online', checkAccess);
   checkAccess();
 })();
