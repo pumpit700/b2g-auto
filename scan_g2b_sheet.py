@@ -1188,6 +1188,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if col == "현재단계":
             stage_cls = {"본규격": "st-quote", "사전규격": "st-check", "발주계획": "st-hold"}.get(str(v).strip(), "st-default")
             return f'<span class="st-badge {stage_cls}">{html.escape(str(v))}</span>'
+        if col == "1순위낙찰업체":
+            company = str(v).strip()
+            label = f'<span class="company-val" title="{html.escape(company, quote=True)}">{html.escape(company)}</span>'
+            if company in company_history_map:
+                label += f'<button type="button" class="org-btn" data-company="{html.escape(company, quote=True)}" onclick="showCompanyHist(this.dataset.company)">이력</button>'
+            return label
         if col in ("발주/수요기관", "발주기관", "수요기관", "수요발주기관"):
             org_s = str(v).strip()
             if org_s in org_history_map:
@@ -1498,6 +1504,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     tab_panels = []
     # Display aliases only: preserve original sheet headers, values and stage-specific semantics.
     display_aliases = {
+        "1순위낙찰업체": "1순위 낙찰업체",
         "수요기관": "발주기관", "발주/수요기관": "발주기관", "수요발주기관": "발주기관",
         "품명/사업명": "사업명", "공고명": "사업명",
         "발주계획번호": "공고/등록번호", "사전규격등록번호": "공고/등록번호", "공고번호": "공고/등록번호",
@@ -1516,7 +1523,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if idx < 3:
             tab_buttons.append(f'<button class="tab-btn {active}" onclick="openTab({idx})">{html.escape(tab_name.split(". ", 1)[-1])} <span class="cnt">{len(df)}</span></button>')
 
-        headers = [c for c in df.columns if c not in HIDE_COLS]
+        headers = [c for c in df.columns if c not in HIDE_COLS and not (tab_name == "6. 낙찰결과" and c == "기초/추정금액")]
         if any(k in df.columns for k in ("규격서링크1", "규격서링크2", "규격서링크3")) and "규격서첨부" not in headers:
             headers.append("규격서첨부")
         if tab_name in SHARE_TABS or tab_name == "5. 발굴대상 사업":
