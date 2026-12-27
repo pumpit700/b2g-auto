@@ -1146,7 +1146,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
         old = snapshots.get(no)
         if old and rev < old["rev"]:
             continue
-        kind = current["공고종류"]
+        kind = current["공고종류"] + " " + str(b.get("rgstTyNm") or "")
         typ = next((t for t, words in (("취소", ("취소",)), ("재공고", ("재공고",)), ("정정", ("정정", "변경"))) if any(w in kind for w in words)), "")
         diffs = [[k, old["fields"].get(k, ""), v] for k, v in current.items() if old and v and old["fields"].get(k) and old["fields"][k] != v]
         if not typ and old and diffs:
@@ -1171,7 +1171,12 @@ def notice_changes_html(state, favorites):
         url = e.get("url", "")
         link = '<a target="_blank" rel="noopener" href="' + esc(url) + '">공고 원문 ↗</a>' if url.startswith("https://") else ""
         cards.append('<article class="home-widget notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" style="margin:10px 0;padding:16px"><strong>[' + typ + '] ' + esc(e["title"]) + '</strong><div class="muted">' + esc(e["org"]) + ' · ' + esc(e["no"]) + ' / ' + esc(e["revision"]) + ' · 확인 ' + esc(e["date"][:16].replace("T"," ")) + '</div>' + (details or '<div>공고 유형 확인 · 상세 변경 전후 정보 없음</div>') + link + '</article>')
-    return '<div class="home-widget" style="padding:16px"><p>나라장터 수집 범위 내 확인된 변경 이력 (최근 365일)</p><label>유형 <select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체</option><option>정정</option><option>취소</option><option>재공고</option></select></label> <label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><p id="noticeCount"></p></div>' + "".join(cards) + ('<p class="muted">아직 확인된 변경공고가 없습니다. 전체 수집 후 표시됩니다.</p>' if not cards else '')
+    ready = bool(state.get("notice_last_complete"))
+    status = "최근 확인: " + esc(state["notice_last_complete"][:16].replace("T", " ")) if ready else "첫 정상 수집 대기 중"
+    if state.get("notice_scan_complete") is False:
+        status += " · 최근 입찰공고 수집 실패, 기존 이력 유지"
+    counts = "".join('<button type="button" class="notice-stat" data-filter="' + k + '" onclick="document.getElementById(\'noticeKind\').value=this.dataset.filter;filterNoticeChanges()"><span>' + label + '</span><strong>' + (str(sum(not k or e["type"] == k for e in events)) if ready else "—") + '</strong></button>' for k,label in (("", "전체"), ("정정", "정정"), ("취소", "취소"), ("재공고", "재공고")))
+    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="notice-toolbar"><span class="muted">' + status + '</span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><input id="noticeSearch" placeholder="사업명·발주기관 검색" oninput="filterNoticeChanges()"><span id="noticeCount"></span></div>' + "".join(cards) + '<div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
 
 
 def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
@@ -2587,9 +2592,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   }}
   function filterNoticeChanges() {{
     const kind=document.getElementById('noticeKind').value, fav=document.getElementById('noticeFav').checked;
+    const q=document.getElementById('noticeSearch').value.trim().toLowerCase();
     let count=0;
-    document.querySelectorAll('.notice-event').forEach(el=>{{const show=(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1');el.style.display=show?'':'none';if(show)count++;}});
+    document.querySelectorAll('.notice-event').forEach(el=>{{const show=(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show)count++;}});
     document.getElementById('noticeCount').textContent=count+'건';
+    document.getElementById('noticeEmpty').style.display=count?'none':'';
   }}
   function renderView(name, tabIdx) {{
     if (!titles[name]) name = 'home';
@@ -3400,7 +3407,11 @@ def run_scan():
         dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS, fill_value="").fillna("")
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
-    update_notice_changes(next_state, raw_bids, bid_results, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
+    bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt"))
+    next_state["notice_scan_complete"] = bid_complete
+    if bid_complete:
+        update_notice_changes(next_state, raw_bids, bid_results, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
+        next_state["notice_last_complete"] = finished.isoformat(timespec="seconds")
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
     if scan_complete:
         next_state["last_complete"] = finished.isoformat(timespec="seconds")
