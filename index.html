@@ -981,7 +981,7 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 12.27 18:06</span><span>KOICA 12.27 10:44</span></span></summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: 12.27 18:06<br>나라장터 상태: <span id="g2bRefreshStatus">—</span><br>최근 화면에 반영된 수집 시도: 12.27 18:06<br>KOICA 파일 수집 완료: 12.27 10:44<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: 2026-12-27 20:52<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr><strong>운영시간 및 갱신주기 (한국시간)</strong><div class="refresh-schedule"><b>평일 (월~금, 공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말 (토·일)</b><span>09:05 / 17:05 · 하루 2회</span><b>평일 공휴일</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA (매일, 주말·공휴일 포함)</b><span>09:07 · 실패 시 09:37 예비 수집</span></div>나라장터 정규 예약 12분 후 예비 실행 (해당 회차 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
+        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 12.27 18:06</span><span>KOICA 12.27 10:44</span></span></summary><div class="refresh-pop"><strong>운영시간 및 갱신주기 (KST)</strong><div class="refresh-schedule"><b>나라장터 평일</b><span>08:13~23:43 · 30분마다</span><b>주말</b><span>09:05 / 17:05 · 하루 2회</span><b>평일 공휴일</b><span>09:13 / 09:43 / 17:13 / 17:43</span><b>KOICA</b><span>매일 09:07 · 실패 시 09:37</span></div><div hidden><span id="g2bRefreshStatus">—</span><span id="koicaRefreshStatus">—</span><span id="nextRefresh">—</span><span id="nextKoicaRefresh">—</span></div></div></details>
         <details class="admin-refresh" data-admin-only hidden><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_koica.yml" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_scan.yml" target="_blank" rel="noopener">나라장터만 갱신</a><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_koica.yml" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
     </div>
   </header>
@@ -1008,6 +1008,7 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
         <section class="home-widget"><div class="widget-head"><h3>사업분야별 비중</h3></div><p class="market-sub">선택 기간 · 수집한 발주계획·사전규격·본규격 건수 합산</p><div id="marketCategories"></div><div class="legend-row design-stage-legend"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div></section>
         <section class="home-widget"><div class="widget-head"><h3>예산 규모 (본규격)</h3></div><p class="market-sub">선택 기간 · 본규격 추정가격 기준, 금액 미확인 별도</p><div id="marketBudgets"></div></section>
       </div>
+      <div class="dashboard-pair">
       <details open class="home-widget home-fold"><summary>최근 5일 공고 추이</summary><p class="market-sub">2026-12-23 ~ 2026-12-27 · 현재 1~3번 시트 데이터 기준 (미수집분 미포함)</p><div class="legend-row"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div>
         <div class="bar-row">
           <div class="bar-label"><span>12/23 (수)</span><span class="muted">발주 <strong>112</strong> · 사전 <strong>70</strong> · 본규격 <strong>193</strong></span></div>
@@ -1064,6 +1065,7 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
 - [본규격] 2027-2028 대외무상원조협력사업 공여물품 전담검사 용역 (한국국제협력단)
 - [사전규격] (2026/27 KSP-IDB 공동컨설팅) 엘살바도르 사회주택 건설 및 개선을 위한 국가 도시개발 마스터플랜 핵심성과지표 설계 및 기술연구 (한국수출입은행)
 - [본규격] 투자 타당성 검토 등 재무자문 연간 용역 (한국수출입은행)</textarea></details>
+      </div>
       <p class="home-note">☆ / ★는 발굴 등록 여부입니다. 관리자는 시트에서만 별표를 등록하거나 해제할 수 있습니다.</p>
     </div></section>
   <section id="view-g2b" class="view">
