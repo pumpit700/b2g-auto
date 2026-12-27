@@ -12,6 +12,7 @@ from gspread.http_client import HTTPClient
 from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 from pathlib import Path
+from share_preview import build_share_page
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dashboard_support import (business_day, new_expiry, read_json, write_json, update_state, market_payload, status_payload, iso_label, STATE, KOICA_STATE, BUCKETS, THEME_CSS, MARKET_JS, parse_kst_datetime, project_identity, stage_successors, date_sort_key)
 
@@ -1511,6 +1512,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     s_amt = format_amt_kr(get_row_amount(share_row))
                     s_dt = str(share_row.get("마감일시") or share_row.get("의견등록마감일") or share_row.get("발주시기") or share_row.get("마감/발주시기") or "-")
                     s_url = resolve_direct_bid_link(share_row)
+                    # Publish only details from public source notices, not favorite-only data.
+                    share_path = build_share_page(s_url, s_title, s_org, s_dt, s_amt) if (
+                        (source_names[2], extract_key_from_row(share_row)) in source_index
+                    ) else ""
                     tds.append(
                         f'<td class="ctr" data-label="공유">'
                         f'<button type="button" class="copy-btn" '
@@ -1520,6 +1525,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                         f'data-amt="{html.escape(s_amt, quote=True)}" '
                         f'data-dt="{html.escape(s_dt, quote=True)}" '
                         f'data-url="{html.escape(s_url, quote=True)}" '
+                        f'data-share-url="{html.escape(share_path, quote=True)}" '
                         f'onclick="shareNotice(this)">공유</button></td>'
                     )
                     continue
@@ -1668,9 +1674,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   body.dark .nav-btn.active {{ background: rgba(10, 132, 255, 0.22); }}
   .sidebar-footer {{ margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-light); display: flex; flex-direction:column; align-items:stretch; gap: 4px; }}
   .sidebar {{ overflow-y:auto; }}
+  .sidebar > .nav-btn, .sidebar-head, .nav-separator {{ flex-shrink:0; }}
   .sidebar-actions {{ display:flex; align-items:center; gap:4px; }}
   .sidebar-actions .theme-btn {{ padding:5px; border:0; box-shadow:none; }}
-  .sidebar-footer .nav-btn {{ margin:0; padding:10px 14px; }}
+  .sidebar-footer .nav-btn {{ margin:0; padding:10px 14px; flex-shrink:0; }}
   .admin-sheet-link {{ text-decoration:none; display:flex; align-items:center; gap:8px; }}
   .admin-sheet-link span:last-child {{ margin-left:auto; }}
   [data-admin-only][hidden] {{ display:none!important; }}
@@ -2415,7 +2422,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const org = btn.getAttribute('data-org') || '-';
     const amt = btn.getAttribute('data-amt') || '알수없음';
     const dt = btn.getAttribute('data-dt') || '-';
-    const url = (btn.getAttribute('data-url') || 'https://www.g2b.go.kr').replace(/\/$/, '');
+    const preview = btn.getAttribute('data-share-url');
+    const url = preview ? new URL(preview, document.baseURI).href : (btn.getAttribute('data-url') || 'https://www.g2b.go.kr');
     const text = `[ ${{title}} ]\n- 사업분야: ${{cat}}\n- 수요기관: ${{org}}\n- 배정예산: ${{amt}}\n- 마감/일정: ${{dt}}\n- 링크: ${{url}}`;
     if (navigator.share) {{
       navigator.share({{ text: text }}).catch(() => {{}});
