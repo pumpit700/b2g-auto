@@ -675,6 +675,8 @@ class Stars(unittest.TestCase):
                         self.assertLessEqual(title['x']+title['width'],search['x']+1)
                         self.assertLessEqual(search['x']+search['width'],refresh['x']+1)
                         self.assertLessEqual(refresh['x']+refresh['width'],info['x']+1)
+                        self.assertLessEqual(abs(info['x']+info['width']-width),15)
+                        self.assertLessEqual(title['x'],15)
                         self.assertLessEqual(admin.locator('header').bounding_box()['height'],80)
                     self.assertEqual(admin.locator('header .refresh-details summary').evaluate("el=>getComputedStyle(el).textAlign"),"left")
                 before = call({'stats':True})['writes']
