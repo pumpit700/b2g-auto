@@ -183,3 +183,19 @@ header .refresh-details .refresh-pop{right:0;left:auto;max-width:calc(100vw - 28
 #view-koica table.card-table tbody tr:not([hidden]){background:var(--card)}
 #view-koica table.card-table tbody tr:nth-child(even of :not([hidden])){background:var(--row-alt)}
 #view-koica table.card-table tbody tr:not([hidden]):hover{background:var(--row-hover)}
+
+/* Compact phone header: keep the two actions on the title row and the
+   collection information together on the left below it. */
+@media(max-width:640px){
+  header{display:grid;grid-template-columns:minmax(0,1fr) auto auto;grid-auto-rows:auto;column-gap:6px;row-gap:3px;padding:6px 12px 7px;align-items:center}
+  header .header-left{grid-column:1;grid-row:1;min-width:0;gap:9px}
+  header h1{min-width:0;overflow-wrap:anywhere}
+  header .header-right{display:contents}
+  header.home-header .home-search-toggle{grid-column:2;grid-row:1;margin:0;width:34px;height:34px;border-radius:7px}
+  header .admin-refresh{grid-column:3;grid-row:1;justify-self:end}
+  header .admin-refresh summary{width:34px;height:34px}
+  header .refresh-details{grid-column:1/-1;grid-row:2;justify-self:start;width:100%;max-width:100%;margin:0;text-align:left}
+  header .refresh-details summary{font-size:11px;line-height:1.35;text-align:left}
+  header .refresh-details .refresh-pop{left:0;right:auto;width:320px;max-width:calc(100vw - 24px)}
+  header.home-header.search-open .home-header-search{grid-column:1/-1;grid-row:3;width:100%;min-width:0;margin:3px 0 0}
+}
