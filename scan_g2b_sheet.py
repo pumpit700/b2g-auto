@@ -2710,7 +2710,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   ];
   let groupedProgress = true;
   try {{ groupedProgress = localStorage.getItem('g2b-progress-view') !== 'flat'; }} catch (_) {{}}
-  const collapsedProgress = new Set(['보류','포기']);
+  const collapsedProgress = new Set();
   function revealProgressGroup(status) {{
     collapsedProgress.delete(status);
   }}
