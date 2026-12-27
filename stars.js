@@ -1,6 +1,5 @@
-// Browser enrollment shares only the public half of a non-exportable device key.
 (() => {
-  const endpoint = '__STAR_API__/stars';
+  const endpoint = '__STAR_API__';
   const byId = id => document.getElementById(id);
   const role = byId('starRole');
   const setup = byId('starSetup');
@@ -23,7 +22,7 @@
   const encode = data => btoa(String.fromCharCode(...new Uint8Array(data)));
   function keyStore(create) {
     return new Promise((resolve, reject) => {
-      const open = indexedDB.open('g2b-auto-stars', 1);
+      const open = indexedDB.open('g2b-star-device-v1', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('device');
       open.onerror = () => reject(open.error);
       open.onsuccess = () => {
@@ -33,8 +32,8 @@
         const request = store.get('key');
         let keys;
         request.onsuccess = () => {
-          keys = request.result || create;
-          if (!request.result && create) store.add(create, 'key');
+          keys = create || request.result;
+          if (create) store.put(create, 'key');
         };
         tx.oncomplete = () => { db.close(); resolve(keys); };
         tx.onabort = () => { db.close(); reject(tx.error); };
@@ -42,24 +41,26 @@
     });
   }
 
-  async function loadDevice(create = false) {
-    const keys = await keyStore(create && await crypto.subtle.generateKey(
-      {name:'ECDSA', namedCurve:'P-256'}, false, ['sign','verify']));
-    if (!keys) return;
-    const bytes = await crypto.subtle.exportKey('spki', keys.publicKey);
-    const digest = await crypto.subtle.digest('SHA-256', bytes);
-    device = {key:keys.privateKey, code:encode(bytes),
-      fingerprint:Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,'0')).join('')};
-  }
   const isAdmin = () => Boolean(device && state && device.fingerprint === state.device);
   setup.onclick = async () => {
-    try {
-      await loadDevice(true);
-      const code = byId('starCode');
+    const code = byId('starCode');
+    if (code.hidden) {
       code.hidden = false;
-      code.value = device.code;
-      code.select();
-      setup.textContent = '등록 코드 다시 선택';
+      code.focus();
+      setup.textContent = '등록 확인';
+      return;
+    }
+    try {
+      const bytes = new TextEncoder().encode(code.value.trim());
+      code.value = '';
+      const fingerprint = encode(await crypto.subtle.digest('SHA-256', bytes));
+      if (!state || fingerprint !== state.device) {
+        notify('등록 코드를 확인하세요. 발급 직후라면 잠시 후 다시 시도하세요.', 5000);
+        sync();
+        return;
+      }
+      const key = await crypto.subtle.importKey('raw', bytes, {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+      device = await keyStore({key, fingerprint});
       paint();
     } catch {
       notify('이 브라우저에서는 기기 등록 정보를 저장할 수 없습니다.', 6000);
@@ -92,6 +93,74 @@
     document.querySelector('#favMetric .metric-value').firstChild.nodeValue = count;
     document.querySelectorAll('.tab-btn .cnt')[4].textContent = count;
     document.querySelector('#panel-4 .current-tab-cap').lastChild.nodeValue = ' (총 ' + count + '건)';
+  }
+
+  // Keep the existing table headers, home cards and calendar in sync from one response.
+  function project(data) {
+    const today = new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const headers = [...document.querySelectorAll('#panel-4 th')].map(h => h.textContent.trim());
+    const date = text => {
+      const m = String(text).match(/^(\d{4})\D*(\d{1,2})\D*(\d{1,2})/);
+      return m ? m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0') : '';
+    };
+    const badge = (text, cls) => '<span class="st-badge st-'+cls+'">'+escaped(text)+'</span>';
+    const safe = u => /^https?:\/\//i.test(u) ? u : '';
+    const entries = data.records.map(r => {
+      const title = r['사업명'], org = r['발주/수요기관'], status = r['발굴 진행상태'];
+      const stage = r['원본시트'].slice(3), no = r['공고/등록번호'].trim();
+      const id = no && /^[123]\. /.test(r['원본시트']) ? r['원본시트'][0]+':'+no : '';
+      const star = '<button disabled type="button" class="home-star registered" data-star="'+escaped(id)+'">★</button>';
+      const amount = Number(r['예산/추정가격'].replace(/[^0-9]/g,'')) || 0;
+      const money = amount ? amount.toLocaleString('ko-KR')+'원' : '금액 미확인';
+      const files = [1,2,3].map(n=>safe(r['규격서링크'+n])).filter(Boolean);
+      const url = stage==='본규격' && /^https?:\/\/(www\.)?g2b\.go\.kr\/link\//i.test(r['링크']) ? r['링크'] : '';
+      const link = (url, label, cls) => `<a class="${cls}" href="${escaped(url)}" target="_blank" rel="noopener">${escaped(label)}</a>`;
+      const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크'))}));
+      const homeTitle = url ? link(url,title,'home-title-link') :
+        `<button class="home-title-link" data-detail="${detail}" onclick="showHomeDetail(this)">${escaped(title)}</button>`;
+      const statusHtml = badge(status,{'확인중':'check','견적중':'quote','보류':'hold','포기':'drop','영업보호 걸림':'lock','투찰예정':'bid'}[status] || 'default');
+      const deadline = stage==='발주계획' ? '' : date(r['마감/발주시기']);
+      const days = (Date.parse(deadline)-Date.parse(today))/86400000;
+      const due = !Number.isFinite(days) ? '' : `<span class="dday ${days<0?'d-end':days<=3?'d-urgent':'d-normal'}">${days<0?'마감':days===0?'D-Day':'D-'+days}</span>`;
+      const card = `<div class="home-item home-action-item">${star}<div class="home-item-body">
+        <div class="home-item-meta">${badge(stage,{'발주계획':'hold','사전규격':'check','본규격':'quote'}[stage]||'default')}${statusHtml}<span class="home-due">${due}</span></div>
+        <div>${homeTitle}</div><div class="home-item-sub">${escaped(org)}</div>
+        <div class="home-item-foot"><strong>${money}</strong><span>${escaped(r['등록일시'].slice(0,16))}</span>
+        ${files.length ? `<button class="link-btn" data-detail="${detail}" onclick="showHomeDetail(this)">규격서 ${files.length}개</button>` : ''}</div></div></div>`;
+      const cells = headers.map(k => {
+        let content = escaped(r[k] || ''), cls = 'ctr';
+        if (k==='발굴 등록') content = star;
+        if (k==='발굴 진행상태') content = statusHtml;
+        if (k==='발주/수요기관') content = '<span class="org-val">'+escaped(org)+'</span>';
+        if (k==='사업명') {
+          cls = 'card-title';
+          const attr = 'data-rid="NO:'+escaped(no)+'"';
+          content = url ? `<a class="bid-link read-target" ${attr} href="${escaped(url)}" target="_blank" rel="noopener" onclick="markRead(this)">${escaped(title)}↗</a>` :
+            `<span class="read-target" ${attr}>${escaped(title)}</span><button class="copy-btn" data-copy="${escaped(title)}" onclick="copyText(this)">복사</button>`;
+        }
+        if (k==='규격서첨부') content = files.map((u,i)=>link(u,'규격서'+(i+1),'dl-btn')).join(' ') || '-';
+        if (k==='마감/발주시기') content += ' '+due;
+        if (k==='예산/추정가격') { cls='num'; if(amount) content=amount.toLocaleString('ko-KR'); }
+        if (k==='공유') content = url ? `<button class="copy-btn" data-title="${escaped(title)}" data-cat="${escaped(r['사업분야'])}" data-org="${escaped(org)}" data-amt="${money}" data-dt="${escaped(r['마감/발주시기'])}" data-url="${escaped(url)}" onclick="shareNotice(this)">공유</button>` : '-';
+        return `<td class="${cls}" data-label="${escaped(k)}">${content}</td>`;
+      });
+      const row = `<tr data-key="NO:${escaped(no)}" data-cat="${escaped(r['사업분야'])}" data-amt="${amount}">${cells.join('')}</tr>`;
+      return {id, row, card, title, org, status, date:deadline, stamp:r['등록일시'], days:status==='포기'?NaN:days};
+    }).sort((a,b)=>b.stamp.localeCompare(a.stamp));
+    const sorted = [...entries].sort((a,b)=>(a.days??NaN)-(b.days??NaN) || Number(!isFinite(a.days))-Number(!isFinite(b.days)));
+    const soon = sorted.filter(e=>e.days>=0 && e.days<=7);
+    function cards(items,empty) {
+      const list = items.map(e=>e.card);
+      if (!list.length) return '<div class="muted home-empty">'+empty+'</div>';
+      return list.slice(0,3).join('')+(list.length>3 ? `<details class="home-more"><summary>더 보기 · ${list.length-3}건</summary>${list.slice(3).join('')}</details>` : '');
+    }
+    const lines = entries.slice(0,10).map(e=>`- [${e.status}] ${e.title} (${e.org})`);
+    return {...data,ids:entries.map(e=>e.id), count:entries.length,
+      check:entries.filter(e=>e.status==='확인중').length, quote:entries.filter(e=>e.status==='견적중').length,
+      dueCount:soon.length, calendar:entries.filter(e=>e.date),
+      rows:entries.map(e=>e.row).join('')||`<tr><td colspan="${headers.length}" class="empty">표시할 데이터가 없습니다.</td></tr>`,
+      home:cards(sorted,'등록된 발굴대상 사업이 없습니다.'), due:cards(soon,'7일 이내 마감 없음'),
+      summary:`[주간 활동 현황 - ${today}]\n\n1. 발굴대상 사업 진행 현황\n`+(lines.join('\n')||'- 등록된 발굴대상 사업 없음')};
   }
 
   function widget(id, html) {
@@ -138,9 +207,9 @@
   async function signed(change) {
     const message = JSON.stringify({...change, version:state.version,
       origin:location.origin, time:Math.floor(Date.now()/1000)});
-    const bytes = await crypto.subtle.sign({name:'ECDSA', hash:'SHA-256'}, device.key,
+    const bytes = await crypto.subtle.sign('HMAC', device.key,
       new TextEncoder().encode(message));
-    return {method:'POST', headers:{'Content-Type':'application/json'},
+    return {method:'POST', headers:{'Content-Type':'text/plain'},
       body:JSON.stringify({message, signature:encode(bytes)})};
   }
 
@@ -164,21 +233,22 @@
         paint();
         notify('별표 저장 중…');
       }
-      const options = change ? await signed(change) : {headers:etag ? {'If-None-Match':etag} : {}};
-      const response = await fetch(endpoint, {...options, credentials:'omit', redirect:'error',
-        signal:controller.signal});
-      if (change && (response.status === 409 || response.status === 403)) {
+      const options = change ? await signed(change) : {};
+      const url = change ? endpoint : endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
+      const response = await fetch(url, {...options, credentials:'omit', redirect:'follow', signal:controller.signal});
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!change && pending) return;
+      if (change && (data.error===409 || data.error===403)) {
         refresh = true;
-        notify(response.status === 403 ? '이 기기의 변경 권한을 확인해 주세요.' :
+        notify(data.error===403 ? '이 기기의 변경 권한을 확인해 주세요.' :
           '공고 또는 목록이 변경됐습니다. 최신 상태를 확인하고 다시 눌러 주세요.', 6000);
         return;
       }
-      if (response.status !== 304) {
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (!change && pending) return;
-        render(data);
-        etag = response.headers.get('ETag');
+      if (data.error) throw new Error();
+      if (!data.unchanged) {
+        render(project(data));
+        etag = data.tag;
       }
       if (change) notify('별표를 저장했습니다.', 1800);
       else if (failures) notify('최신 별표를 확인했습니다.', 2800);
@@ -207,5 +277,5 @@
   });
   document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : sync());
   window.addEventListener('online', () => sync());
-  loadDevice().catch(() => { role.textContent = '이 브라우저는 보기 전용입니다.'; }).finally(() => sync());
+  keyStore().then(saved => device = saved).catch(() => { role.textContent = '이 브라우저는 보기 전용입니다.'; }).finally(() => sync());
 })();

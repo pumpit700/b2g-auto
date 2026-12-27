@@ -57,7 +57,7 @@ STAR_API = os.environ.get("STAR_API", "").strip()
 if not STAR_API and STAR_CONFIG.exists():
     STAR_API = STAR_CONFIG.read_text(encoding="utf-8").strip()
 STAR_API = STAR_API.rstrip("/")
-if STAR_API and not re.fullmatch(r"https://[a-zA-Z0-9.-]+|http://127[.]0[.]0[.]1:[0-9]+", STAR_API):
+if STAR_API and not re.fullmatch(r"https://script[.]google[.]com/macros/s/[a-zA-Z0-9_-]+/exec|http://127[.]0[.]0[.]1:[0-9]+", STAR_API):
     raise ValueError("STAR_API 주소를 확인하세요.")
 STAR_VERSION = "G2B_STAR_VERSION"
 
@@ -1103,10 +1103,10 @@ def format_koica_month(value):
     return text
 
 
-def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None, *, fragments=False):
+def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
     today = datetime.datetime.now(KST)
     today_date = today.date()
-    live = bool(STAR_API) or fragments
+    live = bool(STAR_API)
     dashboard_state = dashboard_state if dashboard_state is not None else read_json(STATE)
     koica_state = koica_state if koica_state is not None else read_json(KOICA_STATE)
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
@@ -1374,7 +1374,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             weekly_lines.append(f"- [{r.get('발굴 진행상태', '확인중')}] {r.get('사업명', '')} ({r.get('발주/수요기관', '')})")
     else:
         weekly_lines.append("- 등록된 발굴대상 사업 없음")
-    favorite_summary = "\n".join(weekly_lines)
     weekly_lines.extend(["", "2. 주요 키워드 매칭 공고"])
     if not df_track_tmp.empty and "현재단계" in df_track_tmp.columns:
         for _, r in df_track_tmp.head(10).iterrows():
@@ -1494,10 +1493,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             amt_attr = get_row_amount(row)
             rows_html.append(f'<tr data-key="{html.escape(extract_key_from_row(row),quote=True)}" data-cat="{cat}" data-amt="{amt_attr}">{"".join(tds)}</tr>')
         body_html = "".join(rows_html) if rows_html else f'<tr><td colspan="{max(len(headers),1)}" class="empty">표시할 데이터가 없습니다.</td></tr>'
-        if fragments and tab_name == fav_name:
-            return dict(ids=sorted(selected - {""}), count=len(df_fav_tmp), check=check_cnt,
-                        quote=quote_cnt, dueCount=len(due_records), home=fav_home_html,
-                        due=due_html, rows=body_html, calendar=cal_events_list, summary=favorite_summary)
         banner = kw_banner_html if tab_name == "4. 키워드 매칭 공고" else ""
         notice_info = SHARE_NOTICE_MAP.get(tab_name)
         share_notice_html = ""
@@ -1578,8 +1573,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     if live:
         star_script = Path(__file__).with_name("stars.js").read_text(encoding="utf-8").replace("__STAR_API__", STAR_API)
         star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole">보기 전용</p>
-        <button class="copy-btn" id="starSetup">이 브라우저의 등록 코드 만들기</button>
-        <input hidden readonly id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
+        <button class="copy-btn" id="starSetup">관리자 브라우저 등록</button>
+        <input hidden type="password" autocomplete="off" placeholder="시트에서 발급한 코드 입력" id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
     page = f'''<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -2592,7 +2587,7 @@ def run_scan():
             tabs[name] = pd.DataFrame(rows, columns=list(rows[0]) if rows else ws.row_values(1)).fillna("")
         if STAR_API:
             tabs["5. 발굴대상 사업"] = pd.DataFrame(live_favorites(source_rows["5. 발굴대상 사업"]))
-        tabs["5. 발굴대상 사업"] = tabs["5. 발굴대상 사업"].reindex(columns=FAV_COLS).fillna("")
+        tabs["5. 발굴대상 사업"] = tabs["5. 발굴대상 사업"].reindex(columns=FAV_COLS, fill_value="").fillna("")
         def read_keywords(name):
             return [str(row[0]).strip() for row in worksheets[name].get_all_values()[1:] if row and str(row[0]).strip()]
         koica, koica_links_ui = load_excel_with_links(KOICA_EXCEL_PATH)
@@ -3023,7 +3018,7 @@ def run_scan():
     if STAR_API:
         # A star may have changed during collection. Never publish the early snapshot.
         current, _, _ = load_and_sync_favorites_gsheet(sh)
-        dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS).fillna("")
+        dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS, fill_value="").fillna("")
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
