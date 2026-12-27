@@ -147,8 +147,8 @@ body.dark .progress-view-switch button[aria-pressed="true"]{background:#a3c3ef;c
 
 /* Keep refresh information together, aligned to the right on every device. */
 header .header-right{margin-left:auto;min-width:0;width:auto;max-width:100%;justify-content:flex-end;flex-wrap:nowrap;gap:8px}
-header .refresh-details{min-width:0;text-align:right}
-header .refresh-details summary{text-align:right;line-height:1.45;white-space:normal}
+header .refresh-details{min-width:0;text-align:left}
+header .refresh-details summary{text-align:left;line-height:1.45;white-space:normal}
 header .refresh-details .refresh-pop{right:0;left:auto;max-width:calc(100vw - 28px);width:320px;min-width:0;overflow-wrap:anywhere;max-height:65vh;overflow-y:auto}
 .refresh-schedule{display:grid;gap:2px;margin:6px 0 10px}
 .refresh-schedule b{margin-top:5px;font-size:12px;font-weight:600}

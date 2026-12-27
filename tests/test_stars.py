@@ -653,6 +653,7 @@ class Stars(unittest.TestCase):
                     self.assertEqual(admin.locator('#home-fav .home-title-link').first.evaluate("el=>getComputedStyle(el).textAlign"),"left")
                     self.assertTrue(admin.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     self.assertEqual(admin.locator('header .header-right').evaluate("el=>getComputedStyle(el).justifyContent"),"flex-end")
+                    self.assertEqual(admin.locator('header .refresh-details summary').evaluate("el=>getComputedStyle(el).textAlign"),"left")
                 before = call({'stats':True})['writes']
                 for width, count in [(820, 0), (390, 1)]:
                     other = register(width)
