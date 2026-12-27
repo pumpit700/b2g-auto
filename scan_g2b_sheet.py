@@ -1180,7 +1180,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if col == "현재단계":
             stage_cls = {"본규격": "st-quote", "사전규격": "st-check", "발주계획": "st-hold"}.get(str(v).strip(), "st-default")
             return f'<span class="st-badge {stage_cls}">{html.escape(str(v))}</span>'
-        if col in ("발주/수요기관", "발주기관", "수요기관"):
+        if col in ("발주/수요기관", "발주기관", "수요기관", "수요발주기관"):
             org_s = str(v).strip()
             if org_s in org_history_map:
                 return (
@@ -1291,7 +1291,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         title = html.escape(info["사업명"])
         url = resolve_direct_bid_link(merged) if stage == "본규격" else ""
         files = [u for u in (info["규격서링크1"], info["규격서링크2"], info["규격서링크3"]) if u]
-        detail = {"stage": stage, "title": info["사업명"], "fields": [["공고/등록번호", info["공고/등록번호"]], ["기관", info["발주/수요기관"]], ["사업분야", info["사업분야"]], ["세부분류", info["세부분류"]], ["업무구분", info["업무구분"]], ["담당자", info["담당자"]], ["핵심키워드", info["핵심키워드"]], ["예산", f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else ""], ["등록일시", dt], ["마감/발주시기", info["마감/발주시기"]]], "files": files}
+        detail = {"stage": stage, "title": info["사업명"], "fields": [["공고/등록번호", info["공고/등록번호"]], ["발주기관", info["발주/수요기관"]], ["사업분야", info["사업분야"]], ["세부분류", info["세부분류"]], ["업무구분", info["업무구분"]], ["담당자", info["담당자"]], ["핵심키워드", info["핵심키워드"]], ["예산", f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else ""], ["등록일시", dt], ["마감/발주시기", info["마감/발주시기"]]], "files": files}
         payload = html.escape(json.dumps(detail, ensure_ascii=False, default=str), quote=True)
         t = f'<a class="home-title-link" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">{title}</a>' if url else f'<button class="home-title-link" type="button" data-detail="{payload}" onclick="showHomeDetail(this)">{title}</button>'
         file_btn = f'<button class="link-btn" data-detail="{payload}" onclick="showHomeDetail(this)">규격서 {len(files)}개</button>' if files else ""
@@ -1487,6 +1487,16 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     tab_buttons = []
     tab_panels = []
+    # Display aliases only: preserve original sheet headers, values and stage-specific semantics.
+    display_aliases = {
+        "수요기관": "발주기관", "발주/수요기관": "발주기관", "수요발주기관": "발주기관",
+        "품명/사업명": "사업명", "공고명": "사업명",
+        "발주계획번호": "공고/등록번호", "사전규격등록번호": "공고/등록번호", "공고번호": "공고/등록번호",
+        "진행일자": "등록일시", "규격공개일시": "등록일시", "공고일시": "등록일시",
+        "예산금액": "예산/추정가격", "배정예산액": "예산/추정가격", "추정가격": "예산/추정가격",
+    }
+    def display_label(col):
+        return display_aliases.get(col, col)
     HIDE_COLS = {"공고링크", "바로가기링크", "링크", "규격서링크1", "규격서링크2", "규격서링크3", "핵심키워드"}
     TITLE_COLS = {"사업명", "품명/사업명", "공고명"}
     SHARE_TABS = {"3. 본규격"}
@@ -1503,7 +1513,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if tab_name in SHARE_TABS or tab_name == "5. 발굴대상 사업":
             headers.append("공유")
 
-        th_html = "".join(f'<th class="sortable" onclick="sortTable(this, {ci})">{html.escape(c)}</th>' for ci, c in enumerate(headers))
+        th_html = "".join(f'<th class="sortable" data-field="{html.escape(c, quote=True)}" title="{html.escape(c, quote=True)}" onclick="sortTable(this, {ci})">{html.escape(display_label(c))}</th>' for ci, c in enumerate(headers))
         rows_html = []
         for _, row in df.iterrows():
             tds = []
@@ -1543,7 +1553,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     val_to_fmt = "-"
                 stamp = parse_datetime_safe(val_to_fmt) if c in ("진행일자", "규격공개일시", "공고일시", "등록일시", "개찰일시", "마감일시", "의견등록마감일", "발굴 등록일") else None
                 sort_attr = f' data-sort-time="{int(stamp.timestamp())}"' if stamp else ""
-                tds.append(f'<td class="{cls}" data-label="{html.escape(c, quote=True)}"{sort_attr}>{fmt_cell(tab_name, row, c, val_to_fmt)}</td>')
+                tds.append(f'<td class="{cls}" data-label="{html.escape(display_label(c), quote=True)}" data-field="{html.escape(c, quote=True)}"{sort_attr}>{fmt_cell(tab_name, row, c, val_to_fmt)}</td>')
             cat = html.escape(str(row.get("사업분야", ""))) if "사업분야" in df.columns else ""
             amt_attr = get_row_amount(row)
             row_key = extract_key_from_row(row)
@@ -2177,7 +2187,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     </div>
     <button class="home-search-toggle" id="homeSearchToggle" type="button" onclick="toggleHomeSearch()" aria-label="공고 검색" aria-expanded="false" aria-controls="homeHeaderSearch"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     <form id="homeHeaderSearch" class="home-header-search" onsubmit="jumpToSearch(); return false;" role="search">
-      <input type="search" id="homeQuickSearch" placeholder="공고명·기관명 검색 (본규격)" aria-label="본규격 공고명 또는 기관명 검색">
+      <input type="search" id="homeQuickSearch" placeholder="사업명·발주기관 검색 (본규격)" aria-label="본규격 사업명 또는 발주기관 검색">
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
@@ -2205,7 +2215,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
           <option value="500000000">5억 이상</option>
           <option value="1000000000">10억 이상</option>
         </select>
-        <input type="search" id="searchBox" placeholder="공고명·기관명 검색..." oninput="applyFilter()">
+        <input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()">
       </div>
     </div>
     <div id="homeListFilter" hidden role="status"><span id="homeListLabel"></span><button type="button" class="link-btn" onclick="clearHomeList()">필터 해제 ×</button></div>
@@ -2447,7 +2457,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const dt = btn.getAttribute('data-dt') || '-';
     const preview = btn.getAttribute('data-share-url');
     const url = preview ? new URL(preview, document.baseURI).href : (btn.getAttribute('data-url') || 'https://www.g2b.go.kr');
-    const text = `[ ${{title}} ]\n- 사업분야: ${{cat}}\n- 수요기관: ${{org}}\n- 배정예산: ${{amt}}\n- 마감/일정: ${{dt}}\n- 링크: ${{url}}`;
+    const text = `[ ${{title}} ]\n- 사업분야: ${{cat}}\n- 발주기관: ${{org}}\n- 예산/추정가격: ${{amt}}\n- 마감/일정: ${{dt}}\n- 링크: ${{url}}`;
     if (navigator.share) {{
       navigator.share({{ text: text }}).catch(() => {{}});
     }} else {{
