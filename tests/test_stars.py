@@ -602,6 +602,22 @@ class Stars(unittest.TestCase):
                 final = call({'stats':True})['tabs']
                 self.assertEqual(final[FAVORITES],restored)
                 self.assertFalse(final['KOICA 관심사업'][1][1])
+                admin.evaluate("openViewByName('g2b',4)")
+                viewer.goto(origin+"/#g2b-4")
+                select=admin.locator('#panel-4 .progress-select')
+                expect(select).to_be_enabled()
+                expect(select.locator('option')).to_have_count(8)
+                expect(viewer.locator('#panel-4 .progress-select')).to_be_hidden()
+                for value in ("견적중","영업보호걸림","입찰완료","결과대기중"):
+                    select.select_option(value)
+                    expect(select).to_be_enabled()
+                    expect(select).to_have_value(value)
+                    self.assertEqual(call({'stats':True})['tabs'][FAVORITES][1][1],value)
+                expect(viewer.locator('#panel-4 .progress-read')).to_have_text("결과대기중",timeout=12000)
+                expect(admin.locator('#home-fav .progress-read')).to_have_text("결과대기중")
+                admin.reload()
+                expect(select).to_have_value("결과대기중")
+                expect(select).to_be_enabled()
                 before = call({'stats':True})['writes']
                 for width, count in [(820, 0), (390, 1)]:
                     other = register(width)

@@ -98,3 +98,20 @@ body.dark .new-badge{background:#ff453a;color:#fff}
 body.dark #view-g2b .tab-btn.active{background:#a3c3ef;border-color:#a3c3ef;color:#172b45}
 body.dark #view-g2b .tab-btn.active .cnt{background:rgba(23,43,69,.12);color:#172b45}
 #view-g2b .tab-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+
+/* Eight distinct progress colors, independent of procurement-stage badges. */
+.progress-check{background:#fff0d1;color:#8b5100}
+.progress-quote{background:#deebff;color:#174d9c}
+.progress-lock{background:#ffe0e2;color:#9d2034}
+.progress-bid{background:#e0f3e5;color:#1b6439}
+.progress-hold{background:#e9edf2;color:#526071}
+.progress-drop{background:#e2e3e7;color:#41434c}
+.progress-done{background:#d9f4f0;color:#116b62}
+.progress-wait{background:#eee3fb;color:#6d389b}
+.progress-control{display:inline-flex;align-items:center;max-width:100%;white-space:nowrap}
+.progress-control [hidden]{display:none!important}
+.progress-select{font:inherit;font-size:11.5px;font-weight:600;width:auto;max-width:100%;padding:5px 7px;border:1px solid transparent;border-radius:5px;cursor:pointer;appearance:auto;box-shadow:none}
+.progress-select:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+.progress-select:disabled{cursor:default;opacity:.65}
+.progress-select option{font-weight:500}
+@media(max-width:1024px){.progress-select{font-size:12px;min-height:32px;flex:none}}
