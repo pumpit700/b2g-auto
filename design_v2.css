@@ -88,3 +88,13 @@ table.card-table td.card-title .stage-next{margin-inline-start:8px;vertical-alig
 /* Restore the original vivid NEW badge in both themes. */
 .new-badge{background:#ff3b30;color:#fff;font-weight:800;border-radius:6px}
 body.dark .new-badge{background:#ff453a;color:#fff}
+
+/* Clearly distinguish the current procurement stage across desktop and mobile. */
+#view-g2b .tabs-scroll{background:var(--card);border:1px solid var(--border);gap:4px;padding:4px;border-radius:7px}
+#view-g2b .tab-btn{color:var(--text-sub);background:transparent;border:1px solid transparent;font-weight:500;transform:none}
+#view-g2b .tab-btn:hover:not(.active){background:var(--row-hover);color:var(--text)}
+#view-g2b .tab-btn.active{background:#315b91;border-color:#315b91;color:#fff;font-weight:700;box-shadow:none}
+#view-g2b .tab-btn.active .cnt{background:rgba(255,255,255,.22);color:#fff}
+body.dark #view-g2b .tab-btn.active{background:#a3c3ef;border-color:#a3c3ef;color:#172b45}
+body.dark #view-g2b .tab-btn.active .cnt{background:rgba(23,43,69,.12);color:#172b45}
+#view-g2b .tab-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}

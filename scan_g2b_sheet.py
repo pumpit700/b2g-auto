@@ -2526,7 +2526,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     document.querySelector('#view-g2b .tabs-scroll').style.display = idx < 3 ? '' : 'none';
     document.getElementById('pageTitle').textContent = document.querySelector('.nav-btn[data-tab="'+navIndex+'"] span').textContent;
     document.querySelectorAll('.nav-btn[data-view="g2b"]').forEach(b => b.classList.toggle('active', Number(b.dataset.tab) === navIndex));
-    document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+    document.querySelectorAll('.tab-btn').forEach((b, i) => {{ b.classList.toggle('active', i === idx); b.setAttribute('aria-pressed', String(i === idx)); }});
     document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === idx));
     applyFilter();
   }}
