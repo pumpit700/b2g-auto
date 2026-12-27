@@ -7,6 +7,7 @@ import warnings
 import requests
 import urllib.parse
 import datetime
+from dashboard_support import write_json, KOICA_STATE
 import pandas as pd
 from openpyxl.styles import Font
 from selenium import webdriver
@@ -280,6 +281,8 @@ if __name__ == "__main__":
         bid_type_col = next((c for c in df_raw.columns if "입찰구분" in str(c)), None)
         country_col = next((c for c in df_raw.columns if "수원국" in str(c)), None)
 
+        if df_raw.empty or not title_col or not ym_col:
+            raise RuntimeError("KOICA source is empty or required headers are missing; previous data preserved")
         df = df_raw.copy()
         if ym_col:
             df = df[df[ym_col].astype(str).str.contains(TARGET_YEAR, na=False)]
@@ -322,7 +325,14 @@ if __name__ == "__main__":
         final_cols.extend(["나라장터상태", "나라장터링크", "ODA도서관링크", "PMC검색링크"])
 
         df = df[final_cols]
-        save_styled_excel(df, OUTPUT_FILE)
+        if df.empty and os.path.exists(OUTPUT_FILE):
+            previous = pd.read_excel(OUTPUT_FILE, engine="openpyxl")
+            if not previous.empty:
+                raise RuntimeError("KOICA filtered result unexpectedly empty; previous data preserved")
+        temp_output = "koica_plan.tmp.xlsx"
+        save_styled_excel(df, temp_output)
+        os.replace(temp_output, OUTPUT_FILE)
+        write_json(KOICA_STATE, {"last_complete": datetime.datetime.now(KST).isoformat(timespec="seconds")})
         print(f"완료: {OUTPUT_FILE} ({len(df)}건)")
     finally:
         if os.path.exists(DOWNLOAD_DIR):
