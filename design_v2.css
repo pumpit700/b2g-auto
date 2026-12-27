@@ -379,3 +379,12 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
 
 /* Shared listing date filters and notice table */
 .period-controls{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}.period-controls select,.period-controls input,.notice-toolbar input:not([type=checkbox]){border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:5px;padding:8px;font:inherit}.period-controls [hidden]{display:none!important}.period-excluded{display:none!important}.notice-layout .table-wrap{margin-top:12px}.notice-layout .notice-event{border:0;border-radius:0;background:inherit}.notice-layout .notice-event:nth-child(even){background:var(--row-alt)}.notice-layout .notice-event td{vertical-align:middle}.notice-layout .notice-event td[data-label="변경내용"]{white-space:normal;min-width:140px}.notice-layout .notice-event td[data-label="변경유형"]{white-space:nowrap}.notice-layout .notice-event[data-kind="취소"] td:first-child{color:#c34e4e}.notice-layout .notice-event[data-kind="정정"] td:first-child{color:#b78025}.notice-layout .notice-event[data-kind="재공고"] td:first-child{color:#3977b9}@media(max-width:1024px){.notice-layout .notice-event td[data-label="변경내용"]{min-width:0}.period-controls{max-width:100%}}
+
+/* Compact card spacing without hiding fields or shrinking controls. */
+@media(max-width:1024px){
+ .table-wrap table.card-table tbody tr:not(.progress-group-row){padding-block:5px!important;margin-bottom:5px!important;}
+ .table-wrap table.card-table tbody tr:not(.progress-group-row)>td{padding-block:1px!important;line-height:1.3!important;}
+ .table-wrap table.card-table tbody td.card-title{padding-block:4px!important;}
+ .table-wrap table.card-table tbody td.card-title>.read-target{line-height:1.35!important;}
+ .table-wrap table.card-table tbody td.card-title>.new-badge{margin-top:1px!important;}
+}
