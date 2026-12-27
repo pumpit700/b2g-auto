@@ -1153,7 +1153,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
             typ = "정정"
         if typ and (not old or rev > old["rev"] or diffs):
             key = no + "-" + str(rev) + "-" + typ + "-" + json.dumps(current, ensure_ascii=False, sort_keys=True)
-            events.setdefault(key, {"type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
+            events.setdefault(key, {"published": str(b.get("bidNtceDt") or ""), "type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
         snapshots[no] = {"rev": rev, "fields": current, "seen": now.date().isoformat()}
     cutoff = (now.date() - datetime.timedelta(days=365)).isoformat()
     state["notice_snapshots"] = {k:v for k,v in snapshots.items() if v.get("seen", "") >= cutoff}
@@ -1170,13 +1170,17 @@ def notice_changes_html(state, favorites):
         details = "".join("<div>" + esc(k) + ": " + esc(a) + " → " + esc(b) + "</div>" for k,a,b in e["diffs"])
         url = e.get("url", "")
         link = '<a target="_blank" rel="noopener" href="' + esc(url) + '">공고 원문 ↗</a>' if url.startswith("https://") else ""
-        cards.append('<article class="home-widget notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" style="margin:10px 0;padding:16px"><strong>[' + typ + '] ' + esc(e["title"]) + '</strong><div class="muted">' + esc(e["org"]) + ' · ' + esc(e["no"]) + ' / ' + esc(e["revision"]) + ' · 확인 ' + esc(e["date"][:16].replace("T"," ")) + '</div>' + (details or '<div>공고 유형 확인 · 상세 변경 전후 정보 없음</div>') + link + '</article>')
+        stamp = e.get("published", "")
+        vals = [typ, esc(e["no"]), esc(e["revision"]), esc(e["title"]), esc(e["org"]), esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), details or "변경 전후 정보 없음", link]
+        labels = ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용","원문"]
+        cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
+        cards.append('<tr class="notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc((stamp or e["date"])[:10]) + '">' + cells + '</tr>')
     ready = bool(state.get("notice_last_complete"))
     status = "최근 확인: " + esc(state["notice_last_complete"][:16].replace("T", " ")) if ready else "첫 정상 수집 대기 중"
     if state.get("notice_scan_complete") is False:
         status += " · 최근 입찰공고 수집 실패, 기존 이력 유지"
     counts = "".join('<button type="button" class="notice-stat" data-filter="' + k + '" onclick="document.getElementById(\'noticeKind\').value=this.dataset.filter;filterNoticeChanges()"><span>' + label + '</span><strong>' + (str(sum(not k or e["type"] == k for e in events)) if ready else "—") + '</strong></button>' for k,label in (("", "전체"), ("정정", "정정"), ("취소", "취소"), ("재공고", "재공고")))
-    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="notice-toolbar"><span class="muted">' + status + '</span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><input id="noticeSearch" placeholder="사업명·발주기관 검색" oninput="filterNoticeChanges()"><span id="noticeCount"></span></div>' + "".join(cards) + '<div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
+    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="notice-toolbar"><span class="muted">' + status + '</span><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><input id="noticeSearch" placeholder="사업명·발주기관 검색" oninput="filterNoticeChanges()"><span id="noticeCount"></span></div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용","원문"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
 
 
 def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
@@ -1637,7 +1641,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 progress = display_progress(row.get("발굴 진행상태", ""))
                 progress_deadline = parse_date_safe(row.get("마감/발주시기", "")) if stage_of(tab_name, row) != "1. 발주계획" else None
                 progress_attr = f' data-progress-status="{html.escape(progress, quote=True)}" data-progress-deadline="{progress_deadline.isoformat() if progress_deadline else ""}"'
-            rows_html.append(f'<tr data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}{progress_attr}>{"".join(tds)}</tr>')
+            period_stamp = parse_datetime_safe(row.get(NOTICE_DATE_FIELDS.get(tab_name, ""), ""))
+            period_date = period_stamp.date().isoformat() if period_stamp else ""
+            rows_html.append(f'<tr data-period-date="{period_date}" data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}{progress_attr}>{"".join(tds)}</tr>')
         body_html = "".join(rows_html) if rows_html else f'<tr><td colspan="{max(len(headers),1)}" class="empty">표시할 데이터가 없습니다.</td></tr>'
         banner = kw_banner_html if tab_name == "4. 키워드 매칭 공고" else ""
         notice_info = SHARE_NOTICE_MAP.get(tab_name)
@@ -1698,9 +1704,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     cell_html = html.escape(str(v))
 
                 tds.append(f'<td class="{cls}" data-label="{html.escape(c, quote=True)}">{cell_html}</td>')
-            rows_s.append(f'<tr{tr_cls}>{"".join(tds)}</tr>')
+            period_raw = next((row.get(c) for c in ("공고일시","등록일시","게시일","등록일","공고일","발주예정시기") if c in hdrs and clean_val(row.get(c))), "")
+            period_stamp = parse_datetime_safe(period_raw)
+            period_date = period_stamp.date().isoformat() if period_stamp else ""
+            rows_s.append(f'<tr data-period-date="{period_date}"{tr_cls}>{"".join(tds)}</tr>')
         return f'''
-        <div class="toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div>{controls}</div>
+        <div class="toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div>{controls}<span class="period-controls"><select id="{'koicaPeriod' if is_koica else 'extPeriod'}" aria-label="조회 기간" onchange="filterExtraPeriod(this.closest('.view'))"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}From" aria-label="시작일" hidden onchange="filterExtraPeriod(this.closest('.view'))"><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}To" aria-label="종료일" hidden onchange="filterExtraPeriod(this.closest('.view'))"></span></div>
         <div class="panel-pad"><div class="table-wrap"><table class="card-table"><thead><tr>{th_s}</tr></thead><tbody>{"".join(rows_s)}</tbody></table></div></div>'''
 
     koica_section_html = build_excel_section(
@@ -2307,7 +2316,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
           <option value="500000000">5억 이상</option>
           <option value="1000000000">10억 이상</option>
         </select>
-        <input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()">
+        <span class="period-controls"><select id="listPeriod" aria-label="조회 기간" onchange="applyFilter()"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="listPeriodFrom" aria-label="시작일" hidden onchange="applyFilter()"><input type="date" id="listPeriodTo" aria-label="종료일" hidden onchange="applyFilter()"></span><input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()">
       </div>
     </div>
     <div id="homeListFilter" hidden role="status"><span id="homeListLabel"></span><button type="button" class="link-btn" onclick="clearHomeList()">필터 해제 ×</button></div>
@@ -2590,11 +2599,27 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     sb.classList.toggle('open', willOpen);
     bd.classList.toggle('open', willOpen);
   }}
+  function periodMatch(id, stamp) {{
+    const select=document.getElementById(id), from=document.getElementById(id+'From'), to=document.getElementById(id+'To');
+    const v=select.value; from.hidden=to.hidden=v!=='custom';
+    if(!v)return true;
+    if(!stamp)return false;
+    const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    if(v==='custom')return (!from.value||stamp>=from.value)&&(!to.value||stamp<=to.value);
+    const d=new Date(today+'T00:00:00Z');
+    if(v==='7')d.setUTCDate(d.getUTCDate()-6);
+    else {{const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()-parseInt(v));const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));}}
+    return stamp>=d.toISOString().slice(0,10)&&stamp<=today;
+  }}
+  function filterExtraPeriod(view) {{
+    const id=view.id==='view-koica'?'koicaPeriod':'extPeriod';
+    view.querySelectorAll('tbody tr[data-period-date]').forEach(tr=>{{tr.classList.toggle('period-excluded',!periodMatch(id,tr.dataset.periodDate));}});
+  }}
   function filterNoticeChanges() {{
     const kind=document.getElementById('noticeKind').value, fav=document.getElementById('noticeFav').checked;
     const q=document.getElementById('noticeSearch').value.trim().toLowerCase();
     let count=0;
-    document.querySelectorAll('.notice-event').forEach(el=>{{const show=(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show)count++;}});
+    document.querySelectorAll('.notice-event').forEach(el=>{{const show=periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show)count++;}});
     document.getElementById('noticeCount').textContent=count+'건';
     document.getElementById('noticeEmpty').style.display=count?'none':'';
   }}
@@ -2807,7 +2832,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       const txt = (isFav ? Array.from(tr.cells).map(td=>td.dataset.label==='발굴 진행상태'?(tr.dataset.progressStatus||''):td.textContent).join(' ') : tr.innerText).toLowerCase();
       const rowCat = tr.getAttribute('data-cat') || '';
       const rowAmt = parseFloat(tr.getAttribute('data-amt') || '0');
-      const ok = isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
+      const ok = periodMatch('listPeriod',tr.dataset.periodDate) && isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
       if (ok) {{
         matchedRows.push(tr);
       }} else {{
