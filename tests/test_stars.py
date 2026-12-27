@@ -135,14 +135,21 @@ class Stars(unittest.TestCase):
                     p.on("pageerror", lambda exc: errors.append(str(exc)))
                     p.goto(origin+"/#"+path)
                     return p
-                admin = open_page(1440, "admin")
-                admin.locator("#starSetup").click()
-                expect(admin.locator("#starCode")).to_be_visible()
-                admin.fill("#starCode",code)
-                admin.locator("#starSetup").click()
-                expect(admin.locator("#starRole")).to_contain_text("관리할 수 있습니다")
-                admin.goto(origin+"/#g2b-2")
-                admin.reload()
+                def register(width):
+                    # Each new_page uses a separate browser profile with its own IndexedDB.
+                    page = open_page(width, "admin")
+                    page.wait_for_function("document.querySelector('#panel-2 [data-star]').title === '보기 전용'")
+                    page.locator("#starSetup").click()
+                    expect(page.locator("#starCode")).to_be_visible()
+                    page.fill("#starCode", code)
+                    page.locator("#starSetup").click()
+                    expect(page.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+                    page.goto(origin+"/#g2b-2")
+                    page.reload()
+                    expect(page.locator('#panel-2 [data-star="3:B1"]')).to_be_enabled()
+                    return page
+
+                admin = register(1440)
                 button = admin.locator('#panel-2 [data-star="3:B1"]')
                 expect(button).to_be_enabled(timeout=3500)
                 viewer = open_page(390, "g2b-2")
@@ -189,5 +196,17 @@ class Stars(unittest.TestCase):
                 restored = call({'stats':True})['tabs'][FAVORITES]
                 self.assertEqual(len(restored),2)
                 self.assertEqual(restored[1][1:],stats['tabs'][FAVORITES][1][1:])
+                for width, count in [(820, 0), (390, 1)]:
+                    other = register(width)
+                    other.locator('#panel-2 [data-star="3:B1"]').click()
+                    expect(other.locator('#panel-4 [data-star]')).to_have_count(count)
+                    other.close()
+                admin.reload()
+                expect(button).to_be_enabled()
+                button.click()
+                expect(admin.locator('#panel-4 [data-star]')).to_have_count(0)
+                self.assertEqual(call({'stats':True})['writes'], 6)
+                viewer.reload()
+                expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_be_disabled()
                 self.assertEqual(errors, [])
                 browser.close()
