@@ -1124,12 +1124,63 @@ def format_koica_month(value):
     return text
 
 
+def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
+    # Keep the last observed revision; never infer cancellation from disappearance.
+    snapshots = state.setdefault("notice_snapshots", {})
+    events = state.setdefault("notice_changes", {})
+    relevant = {str(x.get("공고번호", "")).rsplit("-", 1)[0] for x in relevant_rows}
+    relevant.update(str(x.get("공고/등록번호", "")).rsplit("-", 1)[0] for x in favorites)
+    relevant.update(snapshots)
+    fields = {"마감일시": "bidClseDt", "공고명": "bidNtceNm", "추정가격": "presmptPrce", "공고종류": "ntceKindNm"}
+    def order(b):
+        v = str(b.get("bidNtceOrd", ""))
+        return int(v) if v.isdigit() else -1
+    for b in sorted(raw_bids, key=order):
+        no = str(b.get("bidNtceNo", "")).strip()
+        if not no or no not in relevant:
+            continue
+        rev = order(b)
+        if rev < 0:
+            continue
+        current = {k: str(b.get(v) or "").strip() for k, v in fields.items()}
+        old = snapshots.get(no)
+        if old and rev < old["rev"]:
+            continue
+        kind = current["공고종류"]
+        typ = next((t for t, words in (("취소", ("취소",)), ("재공고", ("재공고",)), ("정정", ("정정", "변경"))) if any(w in kind for w in words)), "")
+        diffs = [[k, old["fields"].get(k, ""), v] for k, v in current.items() if old and v and old["fields"].get(k) and old["fields"][k] != v]
+        if not typ and old and diffs:
+            typ = "정정"
+        if typ and (not old or rev > old["rev"] or diffs):
+            key = no + "-" + str(rev) + "-" + typ + "-" + json.dumps(current, ensure_ascii=False, sort_keys=True)
+            events.setdefault(key, {"type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
+        snapshots[no] = {"rev": rev, "fields": current, "seen": now.date().isoformat()}
+    cutoff = (now.date() - datetime.timedelta(days=365)).isoformat()
+    state["notice_snapshots"] = {k:v for k,v in snapshots.items() if v.get("seen", "") >= cutoff}
+    state["notice_changes"] = {k:v for k,v in events.items() if v.get("date", "")[:10] >= cutoff}
+
+
+def notice_changes_html(state, favorites):
+    esc = lambda x: html.escape(str(x), quote=True)
+    favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
+    events = sorted(state.get("notice_changes", {}).values(), key=lambda x: x["date"], reverse=True)
+    cards = []
+    for e in events:
+        typ = esc(e["type"])
+        details = "".join("<div>" + esc(k) + ": " + esc(a) + " → " + esc(b) + "</div>" for k,a,b in e["diffs"])
+        url = e.get("url", "")
+        link = '<a target="_blank" rel="noopener" href="' + esc(url) + '">공고 원문 ↗</a>' if url.startswith("https://") else ""
+        cards.append('<article class="home-widget notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" style="margin:10px 0;padding:16px"><strong>[' + typ + '] ' + esc(e["title"]) + '</strong><div class="muted">' + esc(e["org"]) + ' · ' + esc(e["no"]) + ' / ' + esc(e["revision"]) + ' · 확인 ' + esc(e["date"][:16].replace("T"," ")) + '</div>' + (details or '<div>공고 유형 확인 · 상세 변경 전후 정보 없음</div>') + link + '</article>')
+    return '<div class="home-widget" style="padding:16px"><p>나라장터 수집 범위 내 확인된 변경 이력 (최근 365일)</p><label>유형 <select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체</option><option>정정</option><option>취소</option><option>재공고</option></select></label> <label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><p id="noticeCount"></p></div>' + "".join(cards) + ('<p class="muted">아직 확인된 변경공고가 없습니다. 전체 수집 후 표시됩니다.</p>' if not cards else '')
+
+
 def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
     today = datetime.datetime.now(KST)
     today_date = today.date()
     live = bool(STAR_API)
     dashboard_state = dashboard_state if dashboard_state is not None else read_json(STATE)
     koica_state = koica_state if koica_state is not None else read_json(KOICA_STATE)
+    changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"))
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
     bucket_json = json.dumps(BUCKETS, ensure_ascii=False)
     refresh_json = json.dumps(status_payload(dashboard_state, today, koica_state), ensure_ascii=False).replace("<", "\\u003c")
@@ -2201,6 +2252,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></svg><span>홈</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>나라장터 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="4" onclick="openViewByName('g2b',4)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/></svg><span>발굴대상 사업</span></button>
+  <button class="nav-btn" data-view="changes" onclick="openView('changes', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>공고 변경 알림</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="3" onclick="openViewByName('g2b',3)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0"/></svg><span>키워드 매칭 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="5" onclick="openViewByName('g2b',5)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>낙찰결과</span></button>
   <div class="nav-separator"></div>
@@ -2256,6 +2308,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     <div id="homeListFilter" hidden role="status"><span id="homeListLabel"></span><button type="button" class="link-btn" onclick="clearHomeList()">필터 해제 ×</button></div>
     {"".join(tab_panels)}
   </section>
+  <section id="view-changes" class="view">{changes_html}</section>
   <section id="view-calendar" class="view">
     <div class="cal-layout">
       <div class="cal-main-card">
@@ -2359,7 +2412,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   const TODAY_Y = {today_date.year}, TODAY_M = {today_date.month - 1}, TODAY_D = {today_date.day};
   let calYear = TODAY_Y, calMonth = TODAY_M;
 
-  const titles = {{ home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' }};
+  const titles = {{ changes: '공고 변경 알림', home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' }};
   let currentTabIdx = 0;
   let homeListMode = "";
 
@@ -2532,6 +2585,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     sb.classList.toggle('open', willOpen);
     bd.classList.toggle('open', willOpen);
   }}
+  function filterNoticeChanges() {{
+    const kind=document.getElementById('noticeKind').value, fav=document.getElementById('noticeFav').checked;
+    let count=0;
+    document.querySelectorAll('.notice-event').forEach(el=>{{const show=(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1');el.style.display=show?'':'none';if(show)count++;}});
+    document.getElementById('noticeCount').textContent=count+'건';
+  }}
   function renderView(name, tabIdx) {{
     if (!titles[name]) name = 'home';
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === name));
@@ -2543,6 +2602,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     syncHeaderOffset();
     if (name === 'g2b') renderTab(tabIdx ?? 0);
     if (name === 'calendar') renderCalendar();
+    if (name === 'changes') filterNoticeChanges();
     toggleMenu(false);
     window.scrollTo(0, 0);
   }}
@@ -3340,6 +3400,7 @@ def run_scan():
         dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS, fill_value="").fillna("")
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
+    update_notice_changes(next_state, raw_bids, bid_results, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
     if scan_complete:
         next_state["last_complete"] = finished.isoformat(timespec="seconds")
