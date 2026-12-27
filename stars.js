@@ -201,7 +201,7 @@
   // Keep the existing table headers, home cards and calendar in sync from one response.
   function project(data) {
     const today = new Date(Date.now()+9*3600000).toISOString().slice(0,10);
-    const headers = [...document.querySelectorAll('#panel-4 th')].map(h => h.textContent.trim());
+    const headers = [...document.querySelectorAll('#panel-4 th')].map(h => ({field:h.dataset.field || h.textContent.trim(),label:h.textContent.trim()}));
     const date = text => {
       const m = String(text).match(/^(\d{4})\D*(\d{1,2})\D*(\d{1,2})/);
       return m ? m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0') : '';
@@ -218,7 +218,7 @@
       const files = [1,2,3].map(n=>safe(r['규격서링크'+n])).filter(Boolean);
       const url = stage==='본규격' && /^https?:\/\/(www\.)?g2b\.go\.kr\/link\//i.test(r['링크']) ? r['링크'] : '';
       const link = (url, label, cls) => `<a class="${cls}" href="${escaped(url)}" target="_blank" rel="noopener">${escaped(label)}</a>`;
-      const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크'))}));
+      const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크')).map(([k,v])=>[k==='발주/수요기관'?'발주기관':k,v])}));
       const homeTitle = url ? link(url,title,'home-title-link') :
         `<button class="home-title-link" data-detail="${detail}" onclick="showHomeDetail(this)">${escaped(title)}</button>`;
       const statusHtml = '<span class="st-badge progress-read '+(progressClass[status]||'progress-hold')+'">'+escaped(status||'미지정')+'</span>';
@@ -230,11 +230,11 @@
       const days = (Date.parse(deadline)-Date.parse(today))/86400000;
       const due = !Number.isFinite(days) ? '' : `<span class="dday ${days<0?'d-end':days<=3?'d-urgent':'d-normal'}">${days<0?'마감':days===0?'D-Day':'D-'+days}</span>`;
       const card = `<div class="home-item home-action-item">${star}<div class="home-item-body">
-        <div class="home-item-meta">${badge(stage,{'발주계획':'hold','사전규격':'check','본규격':'quote'}[stage]||'default')}${statusHtml}<span class="home-due">${due}</span></div>
-        <div>${homeTitle}</div><div class="home-item-sub">${escaped(org)}</div>
-        <div class="home-item-foot"><strong>${money}</strong><span>${escaped(r['등록일시'].slice(0,16))}</span>
+        <div class="home-item-meta">${statusControl}</div>
+        <div class="home-fav-title">${badge(stage,{'발주계획':'hold','사전규격':'check','본규격':'quote'}[stage]||'default')}${homeTitle}</div><div class="home-item-sub">${escaped(org)}</div>
+        <div class="home-item-foot"><span class="home-due">${due}</span><strong>${money}</strong><span>${escaped(r['등록일시'].slice(0,16))}</span>
         ${files.length ? `<button class="link-btn" data-detail="${detail}" onclick="showHomeDetail(this)">규격서 ${files.length}개</button>` : ''}</div></div></div>`;
-      const cells = headers.map(k => {
+      const cells = headers.map(({field:k,label}) => {
         let content = escaped(r[k] || ''), cls = 'ctr';
         if (k==='발굴 등록') content = star;
         if (k==='발굴 진행상태') content = statusControl;
@@ -250,9 +250,9 @@
         if (k==='마감/발주시기') content += ' '+due;
         if (k==='예산/추정가격') { cls='num'; if(amount) content=amount.toLocaleString('ko-KR'); }
         if (k==='공유') content = url ? `<button class="copy-btn" data-title="${escaped(title)}" data-cat="${escaped(r['사업분야'])}" data-org="${escaped(org)}" data-amt="${money}" data-dt="${escaped(r['마감/발주시기'])}" data-url="${escaped(url)}" onclick="shareNotice(this)">공유</button>` : '-';
-        return `<td class="${cls}" data-label="${escaped(k)}">${content}</td>`;
+        return `<td class="${cls}" data-label="${escaped(label)}" data-field="${escaped(k)}">${content}</td>`;
       });
-      const row = `<tr data-key="NO:${escaped(no)}" data-cat="${escaped(r['사업분야'])}" data-amt="${amount}" data-home-due="${escaped(status==='포기'?'':deadline)}">${cells.join('')}</tr>`;
+      const row = `<tr data-key="NO:${escaped(no)}" data-cat="${escaped(r['사업분야'])}" data-amt="${amount}" data-home-due="${escaped(status==='포기'?'':deadline)}" data-progress-status="${escaped(status)}" data-progress-deadline="${escaped(deadline)}">${cells.join('')}</tr>`;
       return {id, row, card, title, org, status, date:deadline, stamp:r['등록일시'], days:status==='포기'?NaN:days};
     }).sort((a,b)=>b.stamp.localeCompare(a.stamp));
     const sorted = [...entries].sort((a,b)=>(a.days??NaN)-(b.days??NaN) || Number(!isFinite(a.days))-Number(!isFinite(b.days)));
@@ -317,7 +317,7 @@
     }
     for (const card of document.querySelectorAll('#home-fav .home-item, #home-due .home-item')) {
       const next = sources.get(card.querySelector('[data-star]')?.dataset.star);
-      if (next) card.querySelector('.home-item-meta')?.insertBefore(next.cloneNode(true), card.querySelector('.home-due'));
+      if (next) card.querySelector('.home-fav-title')?.append(next.cloneNode(true));
     }
     for (const row of document.querySelectorAll('#panel-4 tr[data-key]')) {
       const id = row.querySelector('[data-star]')?.dataset.star;
@@ -385,6 +385,8 @@
       if (data.error) throw Error('service');
       connectionError = '';
       if (!data.unchanged) {
+        if (!change && document.activeElement?.matches('.progress-select')) return;
+        if(change?.status && typeof revealProgressGroup==='function') revealProgressGroup(change.status);
         render(project(data));
         etag = data.tag;
       }

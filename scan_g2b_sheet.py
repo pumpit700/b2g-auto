@@ -1180,7 +1180,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if col == "현재단계":
             stage_cls = {"본규격": "st-quote", "사전규격": "st-check", "발주계획": "st-hold"}.get(str(v).strip(), "st-default")
             return f'<span class="st-badge {stage_cls}">{html.escape(str(v))}</span>'
-        if col in ("발주/수요기관", "발주기관", "수요기관"):
+        if col in ("발주/수요기관", "발주기관", "수요기관", "수요발주기관"):
             org_s = str(v).strip()
             if org_s in org_history_map:
                 return (
@@ -1291,7 +1291,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         title = html.escape(info["사업명"])
         url = resolve_direct_bid_link(merged) if stage == "본규격" else ""
         files = [u for u in (info["규격서링크1"], info["규격서링크2"], info["규격서링크3"]) if u]
-        detail = {"stage": stage, "title": info["사업명"], "fields": [["공고/등록번호", info["공고/등록번호"]], ["기관", info["발주/수요기관"]], ["사업분야", info["사업분야"]], ["세부분류", info["세부분류"]], ["업무구분", info["업무구분"]], ["담당자", info["담당자"]], ["핵심키워드", info["핵심키워드"]], ["예산", f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else ""], ["등록일시", dt], ["마감/발주시기", info["마감/발주시기"]]], "files": files}
+        detail = {"stage": stage, "title": info["사업명"], "fields": [["공고/등록번호", info["공고/등록번호"]], ["발주기관", info["발주/수요기관"]], ["사업분야", info["사업분야"]], ["세부분류", info["세부분류"]], ["업무구분", info["업무구분"]], ["담당자", info["담당자"]], ["핵심키워드", info["핵심키워드"]], ["예산", f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else ""], ["등록일시", dt], ["마감/발주시기", info["마감/발주시기"]]], "files": files}
         payload = html.escape(json.dumps(detail, ensure_ascii=False, default=str), quote=True)
         t = f'<a class="home-title-link" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener">{title}</a>' if url else f'<button class="home-title-link" type="button" data-detail="{payload}" onclick="showHomeDetail(this)">{title}</button>'
         file_btn = f'<button class="link-btn" data-detail="{payload}" onclick="showHomeDetail(this)">규격서 {len(files)}개</button>' if files else ""
@@ -1301,7 +1301,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         amount = f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else "금액 미확인"
         expiry = new_expiry(parse_datetime_safe(dt))
         eligibility = f' data-latest-until="{int(expiry.timestamp()*1000)}" data-latest-stage="{html.escape(stage, quote=True)}"' if expiry and name in source_names else ""
-        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta"><span class="st-badge {badge_cls}">{html.escape(stage)}</span>{status}{stage_marker(name, row)}<span class="home-due">{dday_badge_html(deadline, today_date)}</span></div><div>{t}</div><div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot"><strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}</div></div></div>'
+        stage_badge = f'<span class="st-badge {badge_cls}">{html.escape(stage)}</span>'
+        next_stage = stage_marker(name, row)
+        due_badge = f'<span class="home-due">{dday_badge_html(deadline, today_date)}</span>'
+        if name == fav_name:
+            meta = status
+            title_cell = f'<div class="home-fav-title">{stage_badge}{t}{next_stage}</div>'
+            foot = due_badge + f'<strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}'
+        else:
+            meta = stage_badge + status + next_stage + due_badge
+            title_cell = f'<div>{t}</div>'
+            foot = f'<strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}'
+        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta">{meta}</div>{title_cell}<div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot">{foot}</div></div></div>'
 
     latest_records = [(name, row) for name,row in stage_rows if name != source_names[2] and is_row_new(row) and (name,extract_key_from_row(row)) not in successors]
     latest_records.sort(key=lambda x: date_sort_key(favorite_source_data(x[1], x[0])["등록일시"]), reverse=True)
@@ -1476,6 +1487,16 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     tab_buttons = []
     tab_panels = []
+    # Display aliases only: preserve original sheet headers, values and stage-specific semantics.
+    display_aliases = {
+        "수요기관": "발주기관", "발주/수요기관": "발주기관", "수요발주기관": "발주기관",
+        "품명/사업명": "사업명", "공고명": "사업명",
+        "발주계획번호": "공고/등록번호", "사전규격등록번호": "공고/등록번호", "공고번호": "공고/등록번호",
+        "진행일자": "등록일시", "규격공개일시": "등록일시", "공고일시": "등록일시",
+        "예산금액": "예산/추정가격", "배정예산액": "예산/추정가격", "추정가격": "예산/추정가격",
+    }
+    def display_label(col):
+        return display_aliases.get(col, col)
     HIDE_COLS = {"공고링크", "바로가기링크", "링크", "규격서링크1", "규격서링크2", "규격서링크3", "핵심키워드"}
     TITLE_COLS = {"사업명", "품명/사업명", "공고명"}
     SHARE_TABS = {"3. 본규격"}
@@ -1492,7 +1513,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if tab_name in SHARE_TABS or tab_name == "5. 발굴대상 사업":
             headers.append("공유")
 
-        th_html = "".join(f'<th class="sortable" onclick="sortTable(this, {ci})">{html.escape(c)}</th>' for ci, c in enumerate(headers))
+        th_html = "".join(f'<th class="sortable" data-field="{html.escape(c, quote=True)}" title="{html.escape(c, quote=True)}" onclick="sortTable(this, {ci})">{html.escape(display_label(c))}</th>' for ci, c in enumerate(headers))
         rows_html = []
         for _, row in df.iterrows():
             tds = []
@@ -1532,7 +1553,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     val_to_fmt = "-"
                 stamp = parse_datetime_safe(val_to_fmt) if c in ("진행일자", "규격공개일시", "공고일시", "등록일시", "개찰일시", "마감일시", "의견등록마감일", "발굴 등록일") else None
                 sort_attr = f' data-sort-time="{int(stamp.timestamp())}"' if stamp else ""
-                tds.append(f'<td class="{cls}" data-label="{html.escape(c, quote=True)}"{sort_attr}>{fmt_cell(tab_name, row, c, val_to_fmt)}</td>')
+                tds.append(f'<td class="{cls}" data-label="{html.escape(display_label(c), quote=True)}" data-field="{html.escape(c, quote=True)}"{sort_attr}>{fmt_cell(tab_name, row, c, val_to_fmt)}</td>')
             cat = html.escape(str(row.get("사업분야", ""))) if "사업분야" in df.columns else ""
             amt_attr = get_row_amount(row)
             row_key = extract_key_from_row(row)
@@ -1540,7 +1561,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             expiry_attr = f' data-home-new-until="{int(latest_until.timestamp()*1000)}"' if latest_until else ""
             due_date = actual_deadline((tab_name, row)) if tab_name == fav_name else None
             due_attr = f' data-home-due="{due_date.isoformat()}"' if due_date else ""
-            rows_html.append(f'<tr data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}>{"".join(tds)}</tr>')
+            progress_attr = ""
+            if tab_name == fav_name:
+                progress = str(row.get("발굴 진행상태", "") or "").strip().replace("영업보호 걸림", "영업보호걸림")
+                progress_deadline = parse_date_safe(row.get("마감/발주시기", "")) if stage_of(tab_name, row) != "1. 발주계획" else None
+                progress_attr = f' data-progress-status="{html.escape(progress, quote=True)}" data-progress-deadline="{progress_deadline.isoformat() if progress_deadline else ""}"'
+            rows_html.append(f'<tr data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}{progress_attr}>{"".join(tds)}</tr>')
         body_html = "".join(rows_html) if rows_html else f'<tr><td colspan="{max(len(headers),1)}" class="empty">표시할 데이터가 없습니다.</td></tr>'
         banner = kw_banner_html if tab_name == "4. 키워드 매칭 공고" else ""
         notice_info = SHARE_NOTICE_MAP.get(tab_name)
@@ -1558,6 +1584,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
           {banner}
           <div class="current-tab-cap">현재 보기: <strong>{html.escape(tab_name.split(". ", 1)[-1])}</strong> (총 {len(df)}건)</div>
           {share_notice_html}
+          {'<div class="progress-view-switch" role="group" aria-label="발굴대상 사업 보기 방식"><button type="button" id="progressGrouped" aria-pressed="true" onclick="setProgressView(true)">진행상태별 보기</button><button type="button" id="progressFlat" aria-pressed="false" onclick="setProgressView(false)">전체 목록</button></div>' if tab_name == fav_name else ''}
           <div class="table-wrap">
             <table class="card-table">
               <thead><tr>{th_html}</tr></thead>
@@ -2138,8 +2165,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   </div>
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></svg><span>홈</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>나라장터 공고</span></button>
-  <button class="nav-btn" data-view="g2b" data-tab="3" onclick="openViewByName('g2b',3)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0"/></svg><span>키워드 매칭 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="4" onclick="openViewByName('g2b',4)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/></svg><span>발굴대상 사업</span></button>
+  <button class="nav-btn" data-view="g2b" data-tab="3" onclick="openViewByName('g2b',3)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0"/></svg><span>키워드 매칭 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="5" onclick="openViewByName('g2b',5)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>낙찰결과</span></button>
   <div class="nav-separator"></div>
   <button class="nav-btn" data-view="koica" onclick="openView('koica', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20 M2 12h20 M12 2c-6 5-6 15 0 20 M12 2c6 5 6 15 0 20"/></svg><span>KOICA 발주계획</span></button>
@@ -2160,11 +2187,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     </div>
     <button class="home-search-toggle" id="homeSearchToggle" type="button" onclick="toggleHomeSearch()" aria-label="공고 검색" aria-expanded="false" aria-controls="homeHeaderSearch"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     <form id="homeHeaderSearch" class="home-header-search" onsubmit="jumpToSearch(); return false;" role="search">
-      <input type="search" id="homeQuickSearch" placeholder="공고명·기관명 검색 (본규격)" aria-label="본규격 공고명 또는 기관명 검색">
+      <input type="search" id="homeQuickSearch" placeholder="사업명·발주기관 검색 (본규격)" aria-label="본규격 사업명 또는 발주기관 검색">
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <details class="refresh-details"><summary><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾<br>나라장터 {g2b_label} · KOICA {koica_label}</summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: {g2b_label}<br>최근 화면에 반영된 수집 시도: {html.escape(iso_label(dashboard_state.get("last_attempt")))}<br>KOICA 파일 수집 완료: {koica_label}<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: {html.escape(updated_at)}<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr>평일 08:13~23:43 (30분)<br>토·일 09:05 / 17:05<br>평일 공휴일 09:13 / 09:43 / 17:13 / 17:43<br>KOICA 매일 09:07 · 예비 09:37 (당일 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
+        <details class="refresh-details"><summary><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾<br>나라장터 {g2b_label} · KOICA {koica_label}</summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: {g2b_label}<br>최근 화면에 반영된 수집 시도: {html.escape(iso_label(dashboard_state.get("last_attempt")))}<br>KOICA 파일 수집 완료: {koica_label}<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: {html.escape(updated_at)}<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr><strong>운영시간 및 갱신주기 (한국시간)</strong><div class="refresh-schedule"><b>평일 (월~금, 공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말 (토·일)</b><span>09:05 / 17:05 · 하루 2회</span><b>평일 공휴일</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA (매일, 주말·공휴일 포함)</b><span>09:07 · 실패 시 09:37 예비 수집</span></div>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
         <details class="admin-refresh" data-admin-only {"hidden" if live else ""}><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터만 갱신</a><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
     </div>
   </header>
@@ -2188,7 +2215,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
           <option value="500000000">5억 이상</option>
           <option value="1000000000">10억 이상</option>
         </select>
-        <input type="search" id="searchBox" placeholder="공고명·기관명 검색..." oninput="applyFilter()">
+        <input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()">
       </div>
     </div>
     <div id="homeListFilter" hidden role="status"><span id="homeListLabel"></span><button type="button" class="link-btn" onclick="clearHomeList()">필터 해제 ×</button></div>
@@ -2278,7 +2305,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   function showHomeDetail(btn) {{
     const d=JSON.parse(btn.dataset.detail);
     const stage = document.getElementById('homeDetailStage');
-    const badge = btn.closest('.home-item-body')?.querySelector('.home-item-meta .st-badge');
+    const cardBody = btn.closest('.home-item-body');
+    const badge = cardBody?.querySelector('.home-fav-title .st-badge') || cardBody?.querySelector('.home-item-meta .st-badge');
     stage.className = badge?.className || 'st-badge st-default';
     stage.textContent = d.stage;
     stage.hidden = !d.stage;
@@ -2429,7 +2457,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const dt = btn.getAttribute('data-dt') || '-';
     const preview = btn.getAttribute('data-share-url');
     const url = preview ? new URL(preview, document.baseURI).href : (btn.getAttribute('data-url') || 'https://www.g2b.go.kr');
-    const text = `[ ${{title}} ]\n- 사업분야: ${{cat}}\n- 수요기관: ${{org}}\n- 배정예산: ${{amt}}\n- 마감/일정: ${{dt}}\n- 링크: ${{url}}`;
+    const text = `[ ${{title}} ]\n- 사업분야: ${{cat}}\n- 발주기관: ${{org}}\n- 예산/추정가격: ${{amt}}\n- 마감/일정: ${{dt}}\n- 링크: ${{url}}`;
     if (navigator.share) {{
       navigator.share({{ text: text }}).catch(() => {{}});
     }} else {{
@@ -2549,6 +2577,79 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   let rangeStartPage = 1;
   let rangeEndPage = 1;
 
+
+  const progressGroups = [
+    ['확인중','check'],['견적중','quote'],['영업보호걸림','lock'],['투찰예정','bid'],
+    ['입찰완료','done'],['결과대기중','wait'],['보류','hold'],['포기','drop'],['미지정','hold']
+  ];
+  let groupedProgress = true;
+  try {{ groupedProgress = localStorage.getItem('g2b-progress-view') !== 'flat'; }} catch (_) {{}}
+  const collapsedProgress = new Set(['보류','포기']);
+  function revealProgressGroup(status) {{
+    collapsedProgress.delete(status);
+  }}
+  function clearProgressHeaders(panel) {{
+    panel.querySelectorAll('.progress-group-row').forEach(row=>row.remove());
+  }}
+  function updateProgressSwitch() {{
+    document.getElementById('progressGrouped')?.setAttribute('aria-pressed',String(groupedProgress));
+    document.getElementById('progressFlat')?.setAttribute('aria-pressed',String(!groupedProgress));
+  }}
+  function setProgressView(grouped, refresh=true) {{
+    groupedProgress=Boolean(grouped);
+    try {{ localStorage.setItem('g2b-progress-view',groupedProgress?'grouped':'flat'); }} catch (_) {{}}
+    updateProgressSwitch();
+    if(refresh) applyFilter();
+  }}
+  function progressGroupOf(row) {{
+    const status=row.dataset.progressStatus==='영업보호 걸림'?'영업보호걸림':row.dataset.progressStatus;
+    return progressGroups.some(([s])=>s===status)?status:'미지정';
+  }}
+  function progressDeadlineCompare(a,b) {{
+    const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const rank=row=>{{
+      const date=row.dataset.progressDeadline||'';
+      if(!/^\d{{4}}-\d{{2}}-\d{{2}}$/.test(date))return [2,0];
+      return [date<today?1:0,Date.parse(date)];
+    }};
+    const x=rank(a),y=rank(b);
+    return x[0]-y[0] || x[1]-y[1] || Number(a.dataset.flatIndex)-Number(b.dataset.flatIndex);
+  }}
+  function renderProgressGroups(panel,matchedRows,isMobile) {{
+    const body=panel.querySelector('tbody');
+    const columns=panel.querySelectorAll('thead th').length;
+    let visibleIndex=0;
+    const limit=isMobile?rangeEndPage*PAGE_SIZE:Infinity;
+    for(const [status,color] of progressGroups) {{
+      const rows=matchedRows.filter(row=>progressGroupOf(row)===status).sort(progressDeadlineCompare);
+      if(!rows.length) continue;
+      const collapsed=collapsedProgress.has(status);
+      const tr=document.createElement('tr'),td=document.createElement('td'),button=document.createElement('button');
+      tr.className='progress-group-row';
+      td.colSpan=columns;button.type='button';button.className='progress-group-toggle progress-'+color;
+      button.dataset.progressGroup=status;button.setAttribute('aria-expanded',String(!collapsed));
+      const arrow=document.createElement('span');arrow.className='progress-group-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent=collapsed?'▸':'▾';
+      const label=document.createElement('span');label.textContent=status;
+      const count=document.createElement('span');count.className='progress-group-count';count.textContent=rows.length+'건';
+      button.append(arrow,label,count);td.append(button);tr.append(td);body.append(tr);
+      rows.forEach((row,i)=>{{
+        const visible=!collapsed && visibleIndex<limit;
+        row.style.display=visible?'':'none';
+        row.classList.toggle('visible-even',i%2===1);
+        body.append(row);
+        if(!collapsed)visibleIndex++;
+      }});
+    }}
+    return visibleIndex;
+  }}
+  document.addEventListener('click',event=>{{
+    const button=event.target.closest('[data-progress-group]');
+    if(!button)return;
+    const status=button.dataset.progressGroup;
+    if(collapsedProgress.has(status))collapsedProgress.delete(status);else collapsedProgress.add(status);
+    applyFilter(false);
+  }});
+
   function applyFilter(resetPage = true) {{
     if (resetPage) {{
       rangeStartPage = 1;
@@ -2560,10 +2661,17 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const panel = document.querySelector('#view-g2b .panel.active');
     if (!panel) return;
 
+    const isFav = panel.id==='panel-4';
+    if(isFav) {{ clearProgressHeaders(panel);updateProgressSwitch(); }}
     const allRows = Array.from(panel.querySelectorAll('tbody tr'));
+    if(isFav) allRows.forEach((tr,i)=>{{ if(tr.dataset.flatIndex===undefined)tr.dataset.flatIndex=String(i); }});
+    if(isFav&&!groupedProgress) {{
+      allRows.sort((a,b)=>Number(a.dataset.flatIndex)-Number(b.dataset.flatIndex));
+      allRows.forEach(tr=>tr.parentNode.append(tr));
+    }}
     const matchedRows = [];
     allRows.forEach(tr => {{
-      const txt = tr.innerText.toLowerCase();
+      const txt = (isFav ? Array.from(tr.cells).map(td=>td.dataset.label==='발굴 진행상태'?(tr.dataset.progressStatus||''):td.textContent).join(' ') : tr.innerText).toLowerCase();
       const rowCat = tr.getAttribute('data-cat') || '';
       const rowAmt = parseFloat(tr.getAttribute('data-amt') || '0');
       const ok = isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
@@ -2578,6 +2686,21 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
     const isMobile = window.innerWidth <= 1024;
     let pager = panel.querySelector('.pager');
+
+    if(isFav && groupedProgress && allRows.some(tr=>tr.hasAttribute('data-progress-status'))) {{
+      allRows.forEach(tr=>tr.style.display='none');
+      const total=renderProgressGroups(panel,matchedRows.filter(tr=>tr.hasAttribute('data-progress-status')),isMobile);
+      if(!pager) {{ pager=document.createElement('div');pager.className='pager';panel.appendChild(pager); }}
+      const remain=Math.max(0,total-rangeEndPage*PAGE_SIZE);
+      pager.style.display=isMobile&&remain?'flex':'none';
+      pager.replaceChildren();
+      if(isMobile&&remain) {{
+        const more=document.createElement('button');more.type='button';more.className='load-more-btn';
+        more.textContent='↓ 더 보기 ('+Math.min(PAGE_SIZE,remain)+'건 추가 · 남은 '+remain+'건)';
+        more.onclick=loadMoreItems;pager.append(more);
+      }}
+      return;
+    }}
 
     if (!isMobile) {{
       matchedRows.forEach(tr => tr.style.display = '');
@@ -2645,8 +2768,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   function sortTable(th, colIdx) {{
     const table = th.closest('table');
     const tbody = table.querySelector('tbody');
+    const isFav=Boolean(table.closest('#panel-4'));
+    if(isFav) {{clearProgressHeaders(table);setProgressView(false,false);}}
     const rows = Array.from(tbody.querySelectorAll('tr'));
-    if (rows.length <= 1) return;
+    if (rows.length <= 1) {{if(isFav)applyFilter(false);return;}}
     const curDir = th.getAttribute('data-sort') === 'asc' ? 'desc' : 'asc';
     table.querySelectorAll('th').forEach(h => h.removeAttribute('data-sort'));
     th.setAttribute('data-sort', curDir);
@@ -2664,7 +2789,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       if (isNum) return curDir === 'asc' ? na - nb : nb - na;
       return curDir === 'asc' ? ta.localeCompare(tb, 'ko') : tb.localeCompare(ta, 'ko');
     }});
-    rows.forEach(r => tbody.appendChild(r));
+    rows.forEach((r,i) => {{tbody.appendChild(r);if(isFav)r.dataset.flatIndex=String(i);}});
     if (table.closest('#view-g2b')) applyFilter(false);
   }}
   function syncHeaderOffset() {{

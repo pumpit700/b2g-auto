@@ -16,7 +16,7 @@ def build_share_page(url, title, org, deadline, amount, directory=Path("share"))
     key = sha256(url.encode("utf-8")).hexdigest()[:32]
     relative = f"share/{key}.html"
     canonical = PUBLIC_SITE + relative
-    desc = f"수요기관: {org} · 마감: {deadline} · 배정예산: {amount}"
+    desc = f"발주기관: {org} · 마감: {deadline} · 예산/추정가격: {amount}"
     t, d, u, c = map(lambda s: escape(str(s), quote=True), (title, desc, url, canonical))
     page = f"""<!doctype html>
 <html lang="ko"><head><meta charset="utf-8">

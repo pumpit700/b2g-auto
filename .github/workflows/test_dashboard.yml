@@ -7,6 +7,7 @@ on:
       - feature/market-history-backfill
       - fix/compact-notice-cards
       - feature/shared-progress-status
+      - feature/progress-groups
   pull_request:
     branches:
       - main
