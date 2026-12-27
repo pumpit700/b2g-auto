@@ -1255,7 +1255,7 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
     if state.get("notice_scan_complete") is False:
         status += " · 최근 입찰공고 수집 실패, 기존 이력 유지"
     counts = "".join('<button type="button" class="notice-stat" data-filter="' + k + '" onclick="document.getElementById(\'noticeKind\').value=this.dataset.filter;filterNoticeChanges()"><span>' + label + '</span><strong>' + (str(sum(not k or e["type"] == k for e in events)) if ready else "—") + '</strong></button>' for k,label in (("", "전체"), ("정정", "정정"), ("취소", "취소"), ("재공고", "재공고")))
-    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="toolbar notice-searchbar"><div class="filters notice-filters"><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><input type="search" id="noticeSearch" placeholder="사업명·발주기관 검색..." oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button><span id="noticeCount"></span></div><div class="notice-check-status muted">' + status + '</div></div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
+    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="toolbar notice-searchbar"><div class="filters notice-filters"><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><div class="unified-search-row"><input type="search" id="noticeSearch" placeholder="사업명·발주기관 검색..." oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button></div><span id="noticeCount"></span></div><div class="notice-check-status muted">' + status + '</div></div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
 
 
 def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
@@ -1932,6 +1932,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .current-tab-cap strong {{ color: var(--primary); }}
 
   .filters {{ margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }}
+  .unified-search-row {{display:flex;align-items:stretch;gap:8px;min-width:0;}}
+  .unified-search-row > input[type="search"] {{flex:1 1 0!important;width:0!important;min-width:0!important;box-sizing:border-box;}}
+  .unified-search-row > button.period-search {{flex:0 0 auto;min-width:54px;padding:0 12px;box-sizing:border-box;font-size:13px;}}
+  @media(max-width:1024px) {{
+    .unified-search-row {{flex:0 0 100%;width:100%;}}
+    .unified-search-row > input[type="search"],.unified-search-row > button.period-search {{height:34px!important;min-height:34px!important;}}
+  }}
+
   .notice-searchbar {{padding:10px 0;border-radius:0;background:transparent;backdrop-filter:none;}}
   .notice-filters {{margin-left:0;width:100%;align-items:center;}}
   .notice-filters label {{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;}}
@@ -1939,7 +1947,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   @media(max-width:1024px) {{
     .notice-filters > select,.notice-filters > .period-controls {{flex:1;min-width:0;}}
     .notice-filters .period-controls select {{width:100%;}}
-    .notice-filters #noticeSearch {{flex:0 0 100%;width:100%;min-width:0;box-sizing:border-box;}}
+
     .notice-filters label {{order:1;}}
     .notice-filters #noticeCount {{order:2;font-size:12px;}}
     .notice-searchbar {{padding:0 0 8px;gap:4px;}}
@@ -2449,7 +2457,7 @@ function toggleLayout(){{
           <option value="500000000">5억 이상</option>
           <option value="1000000000">10억 이상</option>
         </select>
-        <span class="period-controls"><select id="listPeriod" aria-label="조회 기간" onchange="applyFilter()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="listPeriodFrom" aria-label="시작일" hidden onchange="applyFilter()"><input type="date" id="listPeriodTo" aria-label="종료일" hidden onchange="applyFilter()"></span><input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()"><button type="button" class="period-search" onclick="applyFilter()">검색</button>
+        <span class="period-controls"><select id="listPeriod" aria-label="조회 기간" onchange="applyFilter()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="listPeriodFrom" aria-label="시작일" hidden onchange="applyFilter()"><input type="date" id="listPeriodTo" aria-label="종료일" hidden onchange="applyFilter()"></span><div class="unified-search-row"><input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()"><button type="button" class="period-search" onclick="applyFilter()">검색</button></div>
       </div>
     </div>
     <div id="homeListFilter" hidden role="status"><span id="homeListLabel"></span><button type="button" class="link-btn" onclick="clearHomeList()">필터 해제 ×</button></div>
