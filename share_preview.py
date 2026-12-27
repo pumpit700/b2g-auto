@@ -4,7 +4,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import urlsplit
 
-PUBLIC_SITE = "https://pumpit700.github.io/g2b-auto/"
+PUBLIC_SITE = "https://pumpit700.github.io/b2g-auto/"
 
 
 def build_share_page(url, title, org, deadline, amount, directory=Path("share")):
