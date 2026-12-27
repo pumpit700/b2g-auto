@@ -2345,11 +2345,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 function layoutCssForMode(css, mode) {{
   if(mode!=='pc'&&mode!=='mobile')return css;
   const width=mode==='pc'?1440:420;
-  return css.replace(/@media\s*([^\x7b]+)(?=\x7b)/g,(all,query)=>{{
-    if(!/\((?:min|max)-width:/.test(query))return all;
+  return css.replace(/@media\\s*([^\\x7b]+)(?=\\x7b)/g,(all,query)=>{{
+    if(!/\\((?:min|max)-width:/.test(query))return all;
     const branches=query.split(',').map(branch=>{{
-      const checks=[...branch.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)];
-      if(!checks.length)return mode==='pc'&&/pointer:\s*coarse/.test(branch)?'not all':branch.trim();
+      const checks=[...branch.matchAll(/\\((min|max)-width:\\s*(\\d+)px\\)/g)];
+      if(!checks.length)return mode==='pc'&&/pointer:\\s*coarse/.test(branch)?'not all':branch.trim();
       const pass=checks.every(m=>m[1]==='min'?width>=Number(m[2]):width<=Number(m[2]));
       return pass?'all':'not all';
     }});
