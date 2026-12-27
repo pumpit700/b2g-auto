@@ -3408,9 +3408,27 @@ def run_scan():
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
     bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt"))
+    notice_rows = raw_bids
+    if bid_complete and not next_state.get("notice_backfill_30_complete"):
+        notice_rows = []
+        for offset in range(0, 30, 5):
+            window_end = today - datetime.timedelta(days=offset)
+            window_start = window_end - datetime.timedelta(days=4)
+            params = {"inqryBgnDt": window_start.strftime("%Y%m%d0000"), "inqryEndDt": window_end.strftime("%Y%m%d2359")}
+            for k in ("bid_thng", "bid_servc", "bid_frgcpt"):
+                base, path, category, _, pages = tasks[k]
+                notice_rows.extend(fetch_g2b_api(base, path, category, extra_params=params, max_pages=pages))
+                if not API_COMPLETE.get((path, category), False):
+                    bid_complete = False
+                    break
+            if not bid_complete:
+                break
+        if bid_complete:
+            next_state["notice_backfill_30_complete"] = True
     next_state["notice_scan_complete"] = bid_complete
     if bid_complete:
-        update_notice_changes(next_state, raw_bids, bid_results, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
+        notice_relevant = [{"공고번호": b.get("bidNtceNo", "")} for b in notice_rows if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords)]
+        update_notice_changes(next_state, notice_rows, notice_relevant, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
         next_state["notice_last_complete"] = finished.isoformat(timespec="seconds")
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
     if scan_complete:
