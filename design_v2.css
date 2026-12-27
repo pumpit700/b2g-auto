@@ -352,3 +352,10 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
   header .refresh-details{max-width:38vw}
   header .refresh-times{display:flex;flex-direction:column;gap:0;font-size:10px}
 }
+
+/* Align NEW with the first title line across all notice tables. */
+@media(max-width:1024px){
+  .table-wrap table.card-table tbody td.card-title:has(> .new-badge:not([hidden])){align-items:flex-start;}
+  .table-wrap table.card-table tbody td.card-title > .new-badge{align-self:flex-start!important;flex:0 0 auto;margin:3px 0 0!important;line-height:14px;padding:1px 4px;}
+  .table-wrap table.card-table tbody td.card-title > .read-target{align-self:flex-start;line-height:22px!important;margin-top:0;}
+}
