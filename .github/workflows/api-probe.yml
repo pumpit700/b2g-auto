@@ -1,0 +1,54 @@
+name: Historical API verification
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests
+      - name: Probe historical data without modifying production
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: |
+          python - <<'PY'
+          import os, datetime as dt, requests, json, time
+          from urllib.parse import unquote
+          key = unquote(os.environ['DATA_GO_KR_KEY'])
+          if not key:
+              raise SystemExit('Missing API key')
+          today = dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).date()
+          tasks = [('ao/OrderPlanSttusService','getOrderPlanSttusList'),('ao/HrcspSsstndrdInfoService','getPublicPrcureThngInfo'),('ad/BidPublicInfoService02','getBidPblancListInfo'),('as/ScsbidInfoService','getScsbidListSttus')]
+          failures = 0
+          for age in (30,90,180,365):
+              end = today-dt.timedelta(days=age)
+              start = end-dt.timedelta(days=4)
+              for service, operation in tasks:
+                  for kind in ('Thng','Servc','Frgcpt'):
+                      op = operation+kind+('02' if service.startswith('ad/') else '')
+                      p = dict(serviceKey=key,numOfRows=999,pageNo=1,inqryDiv='1',inqryBgnDt=start.strftime('%Y%m%d0000'),inqryEndDt=end.strftime('%Y%m%d2359'),type='json')
+                      if 'OrderPlan' in service:
+                          p.update(orderBgnYm=start.strftime('%Y%m'),orderEndYm=end.strftime('%Y%m'))
+                      try:
+                          t=time.monotonic()
+                          r=requests.get('https://apis.data.go.kr/1230000/'+service+'/'+op,params=p,timeout=(10,20))
+                          data=r.json()['response']
+                          code=str(data['header']['resultCode'])
+                          body=data.get('body') or {}
+                          items=body.get('items') or []
+                          if isinstance(items,dict): items=[items]
+                          total=body.get('totalCount')
+                          print(json.dumps(dict(age=age,operation=op,http=r.status_code,code=code,total=total,rows=len(items),bytes=len(r.content),seconds=round(time.monotonic()-t,2)),ensure_ascii=False),flush=True)
+                          if code not in ('00','0') or total is None: failures+=1
+                      except Exception as e:
+                          failures+=1
+                          print(age,op,type(e).__name__,flush=True)
+                      time.sleep(.2)
+          print('Requests: 48; failed:',failures)
+          if failures: raise SystemExit(1)
+          PY
