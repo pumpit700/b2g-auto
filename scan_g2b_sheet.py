@@ -2269,7 +2269,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 <div class="main">
   <header class="home-header">
     <div class="header-left">
-     <button class="menu-toggle" onclick="toggleMenu()">☰</button>
+     <button class="menu-toggle" onclick="toggleMenu()" aria-label="메뉴 열기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:block;margin:auto"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
      <h1 id="pageTitle" onclick="openView('home')" title="클릭하면 홈으로 이동" style="cursor:pointer;">홈</h1>
     </div>
     <button class="home-search-toggle" id="homeSearchToggle" type="button" onclick="toggleHomeSearch()" aria-label="공고 검색" aria-expanded="false" aria-controls="homeHeaderSearch"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
