@@ -671,9 +671,11 @@ class Stars(unittest.TestCase):
                         info=admin.locator('header .refresh-details summary').bounding_box()
                         title=admin.locator('header .header-left').bounding_box()
                         self.assertLessEqual(abs(search['y']-refresh['y']),2)
-                        self.assertLessEqual(abs(info['x']-title['x']),2)
-                        self.assertGreaterEqual(info['y'],search['y']+search['height'])
-                        self.assertLessEqual(admin.locator('header').bounding_box()['height'],100)
+                        self.assertLessEqual(abs(info['y']+info['height']/2-search['y']-search['height']/2),3)
+                        self.assertLessEqual(title['x']+title['width'],search['x']+1)
+                        self.assertLessEqual(search['x']+search['width'],refresh['x']+1)
+                        self.assertLessEqual(refresh['x']+refresh['width'],info['x']+1)
+                        self.assertLessEqual(admin.locator('header').bounding_box()['height'],80)
                     self.assertEqual(admin.locator('header .refresh-details summary').evaluate("el=>getComputedStyle(el).textAlign"),"left")
                 before = call({'stats':True})['writes']
                 for width, count in [(820, 0), (390, 1)]:
