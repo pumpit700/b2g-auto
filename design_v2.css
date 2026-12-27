@@ -138,11 +138,11 @@ body.dark .progress-view-switch button[aria-pressed="true"]{background:#a3c3ef;c
 :is(#home-fav,#home-due) .home-fav-title .st-badge{flex:none;font-size:10px;white-space:nowrap}
 :is(#home-fav,#home-due) .home-fav-title .home-title-link{text-align:left;min-width:0;flex:1 1 120px}
 :is(#home-fav,#home-due) .home-fav-title .stage-next{margin:0;white-space:nowrap;font-size:10px}
-:is(#home-fav,#home-due) .home-item-meta{justify-content:flex-start}
+:is(#home-fav,#home-due) .home-item-meta{justify-content:flex-end}
 :is(#home-fav,#home-due) .home-item-foot .home-due{margin-left:0}
 :is(#home-fav,#home-due) .home-item-foot .home-due:empty{display:none}
 @media(min-width:1101px){
-  :is(#home-fav,#home-due) .home-item.home-action-item{grid-template-columns:23px minmax(0,2fr) minmax(0,.85fr) minmax(70px,.6fr) minmax(0,.9fr)}
+
 }
 
 /* Keep refresh information together, aligned to the right on every device. */
@@ -167,7 +167,7 @@ header .refresh-details .refresh-pop{right:0;left:auto;max-width:calc(100vw - 28
 :is(#home-fav,#home-due) .home-fav-title .st-badge{display:inline-block;margin-right:5px;vertical-align:middle}
 :is(#home-fav,#home-due) .home-fav-title .home-title-link{display:inline;text-align:left;vertical-align:middle}
 :is(#home-fav,#home-due) .home-fav-title .stage-next{display:inline-block;margin-left:6px;vertical-align:middle}
-:is(#home-fav,#home-due) .home-item-meta{justify-content:flex-start;min-width:0}
+:is(#home-fav,#home-due) .home-item-meta{justify-content:flex-end;min-width:0}
 .progress-select{box-sizing:border-box;max-width:100%;min-width:0}
 @media(max-width:1024px){
   .home-work .home-item.home-action-item{align-items:flex-start}
@@ -254,3 +254,7 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
 .home-work .home-page-list{--home-row-size:84px;min-height:calc(var(--home-slots,0)*var(--home-row-size))}
 .home-work .home-page-list .home-item{min-height:var(--home-row-size);flex:0 0 auto}
 @media(max-width:1024px){.home-work .home-page-list{--home-row-size:98px}}
+
+/* Align all four summary panels' status badges to the same right edge. */
+.home-work #home-fav .home-page-list .home-item.home-action-item{grid-template-columns:24px minmax(0,1fr) auto}
+.home-work #home-fav .home-item-meta{grid-column:3;justify-self:end;align-items:flex-end;justify-content:center}

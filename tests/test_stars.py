@@ -223,6 +223,7 @@ class Stars(unittest.TestCase):
                     self.assertAlmostEqual(latest['y'],fav['y'],delta=2)
                     self.assertAlmostEqual(latest['width'],fav['width'],delta=2)
                     self.assertAlmostEqual(latest['height'],fav['height'],delta=2)
+                expect(page.locator('#home-due')).to_have_count(0)
                 else:
                     self.assertGreater(page.locator('#home-latest').bounding_box()['width'],width*.8)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
@@ -661,6 +662,7 @@ class Stars(unittest.TestCase):
                         expect(admin.locator(panel+" .home-fav-title .st-badge, "+panel+" .stage-next, "+panel+" .dday")).to_have_count(0)
                     self.assertEqual(call({'stats':True})['tabs'][FAVORITES][1][1],value)
                     self.assertEqual(admin.locator('#home-fav .home-title-link').first.evaluate("el=>getComputedStyle(el).textAlign"),"left")
+                    self.assertTrue(admin.locator('#home-fav .home-item:visible').first.evaluate("""el=>{const badge=el.querySelector('.progress-read');return badge && el.getBoundingClientRect().right-badge.getBoundingClientRect().right<20;}"""))
                     self.assertTrue(admin.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     if width > 640:
                         self.assertIn(admin.locator('header .header-right').evaluate("el=>getComputedStyle(el).justifyContent"),("flex-end","flow-end","end"))
