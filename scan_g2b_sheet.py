@@ -1449,7 +1449,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13m5.5 12 5 5"/></svg>키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
     </div>
     <div class="dashboard-home">
-      <h2>01. 업무 현황</h2>
+      <div class="work-heading"><h2>01. 업무 현황</h2></div>
       <div class="dashboard-pair home-work">
         <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><button class="link-btn" onclick="openHomeList('new')">공고 목록 →</button></div><p class="market-sub">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</p>{latest_html}</section>
         <section class="home-widget" id="home-fav"><div class="widget-head"><h3>발굴대상 사업</h3><button class="link-btn" onclick="openViewByName('g2b', 4)">전체보기 →</button></div>{fav_home_html}</section>
@@ -1472,8 +1472,15 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     ex_chip_list = "".join(f'<span class="kw-chip ex">{html.escape(k)}</span>' for k in (exclude_keywords or []))
     kw_banner_html = f'''
     <div class="kw-banner">
-      <div class="kw-banner-title">모니터링 키워드 ({len(watch_keywords or [])}개) · 제외키워드 ({len(exclude_keywords or [])}개) <span class="muted">— 구글 시트 [모니터링 키워드] / [제외키워드] 탭에서 수정</span></div>
-      <div class="kw-chips">{kw_chip_list or '<span class="muted">없음</span>'}{ex_chip_list}</div>
+      <div class="kw-row">
+        <div class="kw-banner-title">모니터링 키워드 ({len(watch_keywords or [])}개)</div>
+        <div class="kw-chips">{kw_chip_list or '<span class="muted">없음</span>'}</div>
+      </div>
+      <div class="kw-row">
+        <div class="kw-banner-title">제외 키워드 ({len(exclude_keywords or [])}개)</div>
+        <div class="kw-chips">{ex_chip_list or '<span class="muted">없음</span>'}</div>
+      </div>
+      <div class="muted">구글 시트 [모니터링 키워드] / [제외키워드] 탭에서 수정</div>
     </div>'''
 
     tab_buttons = []
@@ -1760,7 +1767,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   input[type="search"], select {{ padding: 8px 12px; border: 1px solid var(--border); border-radius: 11px; font-size: 13px; background: var(--card); color: var(--text); }}
   input[type="search"] {{ width: 210px; }}
   .kw-banner {{ background: var(--card); border-radius: 14px; padding: 13px 16px; margin-bottom: 12px; box-shadow: var(--shadow); }}
-  .kw-banner-title {{ font-size: 12.5px; font-weight: 700; color: var(--text); margin-bottom: 8px; }}
+  .kw-row {{ display:grid; grid-template-columns: 150px minmax(0,1fr); align-items:center; gap:8px; margin-bottom:8px; overflow-wrap:anywhere; }}
+  .kw-row + .kw-row {{ border-top:1px solid var(--border); padding-top:8px; }}
+  @media(max-width:640px) {{ .kw-row {{ grid-template-columns: minmax(0,1fr); }} }}
+  .kw-banner-title {{ font-size: 12.5px; font-weight: 700; color: var(--text); }}
   .kw-chips {{ display: flex; flex-wrap: wrap; gap: 6px; }}
   .kw-chip {{ display: inline-block; padding: 4px 10px; background: rgba(0,122,255,0.1); color: var(--primary); border-radius: 999px; font-size: 12px; font-weight: 600; }}
   .kw-chip.ex {{ background: rgba(255,59,48,0.1); color: var(--red); }}
@@ -2066,7 +2076,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   }}
 
   .home-header-search, .home-search-toggle {{ display:none; }}
-  header.home-header .home-header-search {{ display:flex; align-items:center; flex:0 1 290px; min-width:180px; height:36px; margin-left:auto; border:1px solid var(--border); border-radius:9px; background:var(--card); overflow:hidden; }}
+  header.home-header .home-header-search, .work-heading .home-header-search {{ display:flex; align-items:center; flex:0 1 290px; min-width:180px; height:36px; margin-left:auto; border:1px solid var(--border); border-radius:9px; background:var(--card); overflow:hidden; }}
   .home-header-search input {{ width:100%; min-width:0; flex:1; padding:7px 10px; border:0; outline:none; background:transparent; color:var(--text); font:inherit; font-size:12px; }}
   .home-header-search:focus-within {{ outline:2px solid var(--primary); outline-offset:1px; }}
   .home-header-search button, .home-search-toggle {{ background:transparent; border:0; color:var(--text-sub); cursor:pointer; align-items:center; justify-content:center; flex-shrink:0; }}
@@ -2518,6 +2528,15 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const count=i=>[...document.querySelectorAll('#panel-'+i+' tbody tr')].filter(isHomeListMatch).length;
     document.getElementById('homeListLabel').textContent=homeListMode==='new'?'NEW 최신 단계 · 발주 '+count(0)+'건 / 사전 '+count(1)+'건 (탭 선택)':'마감 임박 · D-7 이내 '+count(4)+'건';
   }}
+  const mobileSearch = window.matchMedia('(max-width:640px)');
+  function positionHomeSearch() {{
+    const form = document.getElementById('homeHeaderSearch');
+    if (mobileSearch.matches) document.getElementById('homeSearchToggle').after(form);
+    else document.querySelector('.work-heading').append(form);
+  }}
+  mobileSearch.addEventListener('change', positionHomeSearch);
+  positionHomeSearch();
+
   function toggleHomeSearch(force) {{
     const hd = document.querySelector('header');
     const toggle = document.getElementById('homeSearchToggle');
