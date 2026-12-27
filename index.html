@@ -483,6 +483,15 @@ header { backdrop-filter:none; padding:12px 22px; }
 .nav-btn.active {background:var(--seg-bg);color:var(--primary);}
 .nav-icon {width:19px;height:19px;flex:none;opacity:.8;}
 .nav-btn {display:flex;align-items:center;gap:10px;text-align:left;}
+#homeDetail .spec-links {flex-wrap:wrap;}
+.spec-copy {display:none;}
+@media(max-width:1024px), (any-pointer:coarse) {
+  .spec-links {flex-wrap:wrap;gap:7px;max-width:100%;}
+  .spec-links .dl-btn, .spec-copy {display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-size:13px;padding:6px 10px;touch-action:manipulation;}
+  #homeDetail .spec-links {display:grid;grid-template-columns:minmax(0,1fr) auto;margin-top:10px;}
+  .spec-copy {margin:0;border-radius:8px;}
+  .home-item-foot button[data-detail] {min-height:44px;padding:0 6px;}
+}
 #view-koica tr[hidden] {display:none!important;}
 .koica-scope {white-space:pre-wrap;line-height:1.65;text-align:left;overflow-wrap:anywhere;word-break:keep-all;}
 @media(min-width:1025px) {
@@ -610,7 +619,7 @@ tbody tr:nth-child(even),table.card-table tbody tr:nth-child(even) {background:v
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <details class="refresh-details"><summary><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾<br>나라장터 12.27 13:06 · KOICA 12.27 10:44</summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: 12.27 13:06<br>최근 화면에 반영된 수집 시도: 12.27 13:06<br>KOICA 파일 수집 완료: 12.27 10:44<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: 2026-12-27 13:34<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr>평일 08:13~23:43 (30분)<br>토·일 09:05 / 17:05<br>평일 공휴일 09:13 / 09:43 / 17:13 / 17:43<br>KOICA 매일 09:07 · 예비 09:37 (당일 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
+        <details class="refresh-details"><summary><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾<br>나라장터 12.27 13:06 · KOICA 12.27 10:44</summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: 12.27 13:06<br>최근 화면에 반영된 수집 시도: 12.27 13:06<br>KOICA 파일 수집 완료: 12.27 10:44<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: 2026-12-27 13:49<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr>평일 08:13~23:43 (30분)<br>토·일 09:05 / 17:05<br>평일 공휴일 09:13 / 09:43 / 17:13 / 17:43<br>KOICA 매일 09:07 · 예비 09:37 (당일 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
         <details class="admin-refresh"><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_koica.yml" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_scan.yml" target="_blank" rel="noopener">나라장터만 갱신</a><a href="https://github.com/pumpit700/g2b-auto/actions/workflows/run_koica.yml" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
     </div>
   </header>
@@ -998,7 +1007,7 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
     document.getElementById('homeDetailTitle').textContent=d.title;
     const body=document.getElementById('homeDetailBody'); body.replaceChildren();
     d.fields.forEach(([k,v])=>{ if(v===''||v==null)return; const row=document.createElement('div'); row.className='home-detail-row'; const a=document.createElement('span'), b=document.createElement('span'); a.textContent=k;b.textContent=String(v); row.append(a,b);body.append(row); });
-    d.files.forEach((url,i)=>{ if(!/^https?:\/\//i.test(url))return; const a=document.createElement('a');a.className='dl-btn';a.textContent='규격서 '+(i+1)+' 다운로드';a.href=url;a.target='_blank';a.rel='noopener';body.append(a,document.createTextNode(' ')); });
+    appendSpecs(body, d.files);
     document.getElementById('homeDetail').classList.add('open');
   }
   document.addEventListener('keydown',e=>{if(e.key==='Escape')closeHomeDetail();});
@@ -1361,6 +1370,48 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
   const MARKET_BUCKETS = ["1억 미만", "1억 ~ 5억", "5억 ~ 10억", "10억 이상", "금액 미확인"];
   const REFRESH_DATA = {"last": "2026-12-27T13:06:52+09:00", "attempt": "2026-12-27T13:06:52+09:00", "complete": true, "koica": "2026-12-27T10:44:23+09:00", "koica_schedule": ["2026-12-25T09:07:00+09:00", "2026-12-26T09:07:00+09:00", "2026-12-27T09:07:00+09:00", "2026-12-28T09:07:00+09:00", "2026-12-29T09:07:00+09:00", "2026-12-30T09:07:00+09:00", "2026-12-31T09:07:00+09:00", "2027-01-01T09:07:00+09:00", "2027-01-02T09:07:00+09:00", "2027-01-03T09:07:00+09:00", "2027-01-04T09:07:00+09:00"], "next": "2026-12-27T17:05:00+09:00", "schedule": ["2026-12-25T09:13:00+09:00", "2026-12-25T09:43:00+09:00", "2026-12-25T17:13:00+09:00", "2026-12-25T17:43:00+09:00", "2026-12-26T09:05:00+09:00", "2026-12-26T17:05:00+09:00", "2026-12-27T09:05:00+09:00", "2026-12-27T17:05:00+09:00", "2026-12-28T08:13:00+09:00", "2026-12-28T08:43:00+09:00", "2026-12-28T09:13:00+09:00", "2026-12-28T09:43:00+09:00", "2026-12-28T10:13:00+09:00", "2026-12-28T10:43:00+09:00", "2026-12-28T11:13:00+09:00", "2026-12-28T11:43:00+09:00", "2026-12-28T12:13:00+09:00", "2026-12-28T12:43:00+09:00", "2026-12-28T13:13:00+09:00", "2026-12-28T13:43:00+09:00", "2026-12-28T14:13:00+09:00", "2026-12-28T14:43:00+09:00", "2026-12-28T15:13:00+09:00", "2026-12-28T15:43:00+09:00", "2026-12-28T16:13:00+09:00", "2026-12-28T16:43:00+09:00", "2026-12-28T17:13:00+09:00", "2026-12-28T17:43:00+09:00", "2026-12-28T18:13:00+09:00", "2026-12-28T18:43:00+09:00", "2026-12-28T19:13:00+09:00", "2026-12-28T19:43:00+09:00", "2026-12-28T20:13:00+09:00", "2026-12-28T20:43:00+09:00", "2026-12-28T21:13:00+09:00", "2026-12-28T21:43:00+09:00", "2026-12-28T22:13:00+09:00", "2026-12-28T22:43:00+09:00", "2026-12-28T23:13:00+09:00", "2026-12-28T23:43:00+09:00", "2026-12-29T08:13:00+09:00", "2026-12-29T08:43:00+09:00", "2026-12-29T09:13:00+09:00", "2026-12-29T09:43:00+09:00", "2026-12-29T10:13:00+09:00", "2026-12-29T10:43:00+09:00", "2026-12-29T11:13:00+09:00", "2026-12-29T11:43:00+09:00", "2026-12-29T12:13:00+09:00", "2026-12-29T12:43:00+09:00", "2026-12-29T13:13:00+09:00", "2026-12-29T13:43:00+09:00", "2026-12-29T14:13:00+09:00", "2026-12-29T14:43:00+09:00", "2026-12-29T15:13:00+09:00", "2026-12-29T15:43:00+09:00", "2026-12-29T16:13:00+09:00", "2026-12-29T16:43:00+09:00", "2026-12-29T17:13:00+09:00", "2026-12-29T17:43:00+09:00", "2026-12-29T18:13:00+09:00", "2026-12-29T18:43:00+09:00", "2026-12-29T19:13:00+09:00", "2026-12-29T19:43:00+09:00", "2026-12-29T20:13:00+09:00", "2026-12-29T20:43:00+09:00", "2026-12-29T21:13:00+09:00", "2026-12-29T21:43:00+09:00", "2026-12-29T22:13:00+09:00", "2026-12-29T22:43:00+09:00", "2026-12-29T23:13:00+09:00", "2026-12-29T23:43:00+09:00", "2026-12-30T08:13:00+09:00", "2026-12-30T08:43:00+09:00", "2026-12-30T09:13:00+09:00", "2026-12-30T09:43:00+09:00", "2026-12-30T10:13:00+09:00", "2026-12-30T10:43:00+09:00", "2026-12-30T11:13:00+09:00", "2026-12-30T11:43:00+09:00", "2026-12-30T12:13:00+09:00", "2026-12-30T12:43:00+09:00", "2026-12-30T13:13:00+09:00", "2026-12-30T13:43:00+09:00", "2026-12-30T14:13:00+09:00", "2026-12-30T14:43:00+09:00", "2026-12-30T15:13:00+09:00", "2026-12-30T15:43:00+09:00", "2026-12-30T16:13:00+09:00", "2026-12-30T16:43:00+09:00", "2026-12-30T17:13:00+09:00", "2026-12-30T17:43:00+09:00", "2026-12-30T18:13:00+09:00", "2026-12-30T18:43:00+09:00", "2026-12-30T19:13:00+09:00", "2026-12-30T19:43:00+09:00", "2026-12-30T20:13:00+09:00", "2026-12-30T20:43:00+09:00", "2026-12-30T21:13:00+09:00", "2026-12-30T21:43:00+09:00", "2026-12-30T22:13:00+09:00", "2026-12-30T22:43:00+09:00", "2026-12-30T23:13:00+09:00", "2026-12-30T23:43:00+09:00", "2026-12-31T08:13:00+09:00", "2026-12-31T08:43:00+09:00", "2026-12-31T09:13:00+09:00", "2026-12-31T09:43:00+09:00", "2026-12-31T10:13:00+09:00", "2026-12-31T10:43:00+09:00", "2026-12-31T11:13:00+09:00", "2026-12-31T11:43:00+09:00", "2026-12-31T12:13:00+09:00", "2026-12-31T12:43:00+09:00", "2026-12-31T13:13:00+09:00", "2026-12-31T13:43:00+09:00", "2026-12-31T14:13:00+09:00", "2026-12-31T14:43:00+09:00", "2026-12-31T15:13:00+09:00", "2026-12-31T15:43:00+09:00", "2026-12-31T16:13:00+09:00", "2026-12-31T16:43:00+09:00", "2026-12-31T17:13:00+09:00", "2026-12-31T17:43:00+09:00", "2026-12-31T18:13:00+09:00", "2026-12-31T18:43:00+09:00", "2026-12-31T19:13:00+09:00", "2026-12-31T19:43:00+09:00", "2026-12-31T20:13:00+09:00", "2026-12-31T20:43:00+09:00", "2026-12-31T21:13:00+09:00", "2026-12-31T21:43:00+09:00", "2026-12-31T22:13:00+09:00", "2026-12-31T22:43:00+09:00", "2026-12-31T23:13:00+09:00", "2026-12-31T23:43:00+09:00", "2027-01-01T09:13:00+09:00", "2027-01-01T09:43:00+09:00", "2027-01-01T17:13:00+09:00", "2027-01-01T17:43:00+09:00", "2027-01-02T09:05:00+09:00", "2027-01-02T17:05:00+09:00", "2027-01-03T09:05:00+09:00", "2027-01-03T17:05:00+09:00", "2027-01-04T08:13:00+09:00", "2027-01-04T08:43:00+09:00", "2027-01-04T09:13:00+09:00", "2027-01-04T09:43:00+09:00", "2027-01-04T10:13:00+09:00", "2027-01-04T10:43:00+09:00", "2027-01-04T11:13:00+09:00", "2027-01-04T11:43:00+09:00", "2027-01-04T12:13:00+09:00", "2027-01-04T12:43:00+09:00", "2027-01-04T13:13:00+09:00", "2027-01-04T13:43:00+09:00", "2027-01-04T14:13:00+09:00", "2027-01-04T14:43:00+09:00", "2027-01-04T15:13:00+09:00", "2027-01-04T15:43:00+09:00", "2027-01-04T16:13:00+09:00", "2027-01-04T16:43:00+09:00", "2027-01-04T17:13:00+09:00", "2027-01-04T17:43:00+09:00", "2027-01-04T18:13:00+09:00", "2027-01-04T18:43:00+09:00", "2027-01-04T19:13:00+09:00", "2027-01-04T19:43:00+09:00", "2027-01-04T20:13:00+09:00", "2027-01-04T20:43:00+09:00", "2027-01-04T21:13:00+09:00", "2027-01-04T21:43:00+09:00", "2027-01-04T22:13:00+09:00", "2027-01-04T22:43:00+09:00", "2027-01-04T23:13:00+09:00", "2027-01-04T23:43:00+09:00"]};
   
+// Leave cross-origin file handling to the browser. Touch browsers don't need a popup.
+const touchSpecs = matchMedia('(max-width:1024px), (any-pointer:coarse)');
+function setSpecTargets(root) {
+  for (const link of root.querySelectorAll('.spec-links a')) {
+    if (touchSpecs.matches) link.removeAttribute('target');
+    else link.target = '_blank';
+  }
+}
+setSpecTargets(document);
+touchSpecs.addEventListener?.('change', () => setSpecTargets(document));
+function appendSpecs(body, files) {
+  const group = document.createElement('div');
+  group.className = 'spec-links';
+  files.forEach((url, i) => {
+    if (!/^https?:[/][/]/i.test(url)) return;
+    const link = document.createElement('a');
+    link.className = 'dl-btn';
+    link.href = url;
+    link.rel = 'noopener';
+    link.textContent = '규격서 '+(i+1)+' 다운로드';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'copy-btn spec-copy';
+    copy.textContent = '주소 복사';
+    copy.setAttribute('aria-label', '규격서 '+(i+1)+' 주소 복사');
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(link.href);
+        copy.textContent = '복사됨';
+        setTimeout(() => copy.textContent = '주소 복사', 1500);
+      } catch {
+        window.prompt('규격서 주소를 복사하세요.', link.href);
+      }
+    };
+    group.append(link, copy);
+  });
+  if (group.childElementCount) {
+    body.append(group);
+    setSpecTargets(body);
+  }
+}
+
 function renderMarket(period) {
  const d=MARKET_DATA[String(period)]; if(!d)return;
  document.querySelectorAll('.market-periods button').forEach(b=>{const active=b.dataset.period===String(period);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
@@ -1614,7 +1665,8 @@ setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
           content = url ? `<a class="bid-link read-target" ${attr} href="${escaped(url)}" target="_blank" rel="noopener" onclick="markRead(this)">${escaped(title)}↗</a>` :
             `<span class="read-target" ${attr}>${escaped(title)}</span><button class="copy-btn" data-copy="${escaped(title)}" onclick="copyText(this)">복사</button>`;
         }
-        if (k==='규격서첨부') content = files.map((u,i)=>link(u,'규격서'+(i+1),'dl-btn')).join(' ') || '-';
+        if (k==='규격서첨부') content = files.length ?
+          '<div class="spec-links">'+files.map((u,i)=>link(u,'규격서'+(i+1),'dl-btn')).join(' ')+'</div>' : '-';
         if (k==='마감/발주시기') content += ' '+due;
         if (k==='예산/추정가격') { cls='num'; if(amount) content=amount.toLocaleString('ko-KR'); }
         if (k==='공유') content = url ? `<button class="copy-btn" data-title="${escaped(title)}" data-cat="${escaped(r['사업분야'])}" data-org="${escaped(org)}" data-amt="${money}" data-dt="${escaped(r['마감/발주시기'])}" data-url="${escaped(url)}" onclick="shareNotice(this)">공유</button>` : '-';
@@ -1652,6 +1704,7 @@ setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
     widget('home-fav', data.home);
     widget('home-due', data.due);
     document.querySelector('#panel-4 tbody').innerHTML = data.rows;
+    setSpecTargets(byId('panel-4'));
     document.querySelector('#favMetric .metric-note').lastChild.nodeValue =
       '확인중 ' + data.check + ' · 견적중 ' + data.quote;
     document.querySelector('#dueMetric .metric-value').firstChild.nodeValue = data.dueCount;
