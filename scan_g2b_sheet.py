@@ -1255,7 +1255,7 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
     if state.get("notice_scan_complete") is False:
         status += " · 최근 입찰공고 수집 실패, 기존 이력 유지"
     counts = "".join('<button type="button" class="notice-stat" data-filter="' + k + '" onclick="document.getElementById(\'noticeKind\').value=this.dataset.filter;filterNoticeChanges()"><span>' + label + '</span><strong>' + (str(sum(not k or e["type"] == k for e in events)) if ready else "—") + '</strong></button>' for k,label in (("", "전체"), ("정정", "정정"), ("취소", "취소"), ("재공고", "재공고")))
-    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="notice-toolbar"><span class="muted">' + status + '</span><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><input id="noticeSearch" placeholder="사업명·발주기관 검색" oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button><span id="noticeCount"></span></div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
+    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="toolbar notice-searchbar"><div class="filters notice-filters"><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><input type="search" id="noticeSearch" placeholder="사업명·발주기관 검색..." oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button><span id="noticeCount"></span></div><div class="notice-check-status muted">' + status + '</div></div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
 
 
 def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
@@ -1932,6 +1932,19 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .current-tab-cap strong {{ color: var(--primary); }}
 
   .filters {{ margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }}
+  .notice-searchbar {{padding:10px 0;border-radius:0;background:transparent;backdrop-filter:none;}}
+  .notice-filters {{margin-left:0;width:100%;align-items:center;}}
+  .notice-filters label {{display:flex;align-items:center;gap:4px;font-size:13px;white-space:nowrap;}}
+  .notice-check-status {{font-size:11px;color:var(--muted);}}
+  @media(max-width:1024px) {{
+    .notice-filters > select,.notice-filters > .period-controls {{flex:1;min-width:0;}}
+    .notice-filters .period-controls select {{width:100%;}}
+    .notice-filters #noticeSearch {{flex:0 0 100%;width:100%;min-width:0;box-sizing:border-box;}}
+    .notice-filters label {{order:1;}}
+    .notice-filters #noticeCount {{order:2;font-size:12px;}}
+    .notice-searchbar {{padding:0 0 8px;gap:4px;}}
+  }}
+
   input[type="search"], select {{ padding: 8px 12px; border: 1px solid var(--border); border-radius: 11px; font-size: 13px; background: var(--card); color: var(--text); }}
   input[type="search"] {{ width: 210px; }}
   .kw-banner {{ background: var(--card); border-radius: 14px; padding: 13px 16px; margin-bottom: 12px; box-shadow: var(--shadow); }}
