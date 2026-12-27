@@ -144,3 +144,37 @@ body.dark .progress-view-switch button[aria-pressed="true"]{background:#a3c3ef;c
 @media(min-width:1101px){
   :is(#home-fav,#home-due) .home-item.home-action-item{grid-template-columns:23px minmax(0,2fr) minmax(0,.85fr) minmax(70px,.6fr) minmax(0,.9fr)}
 }
+
+/* Keep refresh information together, aligned to the right on every device. */
+header .header-right{margin-left:auto;min-width:0;width:auto;max-width:100%;justify-content:flex-end;flex-wrap:nowrap;gap:8px}
+header .refresh-details{min-width:0;text-align:right}
+header .refresh-details summary{text-align:right;line-height:1.45;white-space:normal}
+header .refresh-details .refresh-pop{right:0;left:auto;max-width:calc(100vw - 28px);width:320px;min-width:0;overflow-wrap:anywhere;max-height:65vh;overflow-y:auto}
+.refresh-schedule{display:grid;gap:2px;margin:6px 0 10px}
+.refresh-schedule b{margin-top:5px;font-size:12px;font-weight:600}
+.refresh-schedule span{font-size:12px;color:var(--text-sub)}
+@media(min-width:641px) and (max-width:1024px){
+  header.home-header .home-header-search{flex:1 1 160px;min-width:140px;max-width:325px;margin-left:auto}
+  header .header-right{flex:0 1 auto}
+}
+@media(max-width:640px){
+  header .header-right{flex:0 0 100%;width:100%;justify-content:flex-end}
+  header .refresh-details .refresh-pop{right:0;left:auto;max-width:calc(100vw - 65px)}
+}
+.home-work .home-item-body{min-width:0;max-width:100%;text-align:left}
+.home-work .home-title-link,.home-work .home-item-title,.home-work .home-item-sub{text-align:left;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;word-break:normal}
+:is(#home-fav,#home-due) .home-fav-title{display:block;text-align:left;line-height:1.55;overflow-wrap:anywhere}
+:is(#home-fav,#home-due) .home-fav-title .st-badge{display:inline-block;margin-right:5px;vertical-align:middle}
+:is(#home-fav,#home-due) .home-fav-title .home-title-link{display:inline;text-align:left;vertical-align:middle}
+:is(#home-fav,#home-due) .home-fav-title .stage-next{display:inline-block;margin-left:6px;vertical-align:middle}
+:is(#home-fav,#home-due) .home-item-meta{justify-content:flex-start;min-width:0}
+.progress-select{box-sizing:border-box;max-width:100%;min-width:0}
+@media(max-width:1024px){
+  .home-work .home-item.home-action-item{align-items:flex-start}
+  .home-work .home-item-body{flex:1 1 0;width:0}
+  :is(#home-fav,#home-due) .home-item-meta .progress-control{max-width:100%}
+  .progress-select{font-size:13px;min-height:32px;padding:4px 7px;flex:none;touch-action:manipulation}
+  #view-g2b table.card-table td.card-title{justify-content:flex-start;text-align:left}
+  #view-g2b table.card-table td.card-title .read-target{flex:1 1 0;min-width:0;text-align:left;overflow-wrap:anywhere}
+  #view-g2b table.card-table td[data-label="발굴 진행상태"] .progress-control{margin-left:auto;min-width:0}
+}

@@ -639,6 +639,20 @@ class Stars(unittest.TestCase):
                 admin.reload()
                 expect(select).to_have_value("결과대기중")
                 expect(select).to_be_enabled()
+                for width,value in ((820,"견적중"),(390,"확인중")):
+                    admin.set_viewport_size(dict(width=width,height=844))
+                    admin.evaluate("openViewByName('home')")
+                    home_select=admin.locator('#home-fav .progress-select')
+                    expect(home_select).to_be_visible()
+                    expect(home_select).to_be_enabled()
+                    home_select.select_option(value)
+                    expect(home_select).to_have_value(value)
+                    expect(home_select).to_be_enabled()
+                    expect(admin.locator('#home-due .progress-select')).to_have_value(value)
+                    self.assertEqual(call({'stats':True})['tabs'][FAVORITES][1][1],value)
+                    self.assertEqual(admin.locator('#home-fav .home-title-link').first.evaluate("el=>getComputedStyle(el).textAlign"),"left")
+                    self.assertTrue(admin.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    self.assertEqual(admin.locator('header .header-right').evaluate("el=>getComputedStyle(el).justifyContent"),"flex-end")
                 before = call({'stats':True})['writes']
                 for width, count in [(820, 0), (390, 1)]:
                     other = register(width)
