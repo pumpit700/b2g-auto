@@ -1462,8 +1462,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         <section class="home-widget"><div class="widget-head"><h3>사업분야별 비중</h3></div><p class="market-sub">선택 기간 · 수집한 발주계획·사전규격·본규격 건수 합산</p><div id="marketCategories"></div><div class="legend-row design-stage-legend"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div></section>
         <section class="home-widget"><div class="widget-head"><h3>예산 규모 (본규격)</h3></div><p class="market-sub">선택 기간 · 본규격 추정가격 기준, 금액 미확인 별도</p><div id="marketBudgets"></div></section>
       </div>
+      <div class="dashboard-pair">
       <details open class="home-widget home-fold"><summary>최근 5일 공고 추이</summary><p class="market-sub">{(today_date-datetime.timedelta(days=4)).isoformat()} ~ {today_date.isoformat()} · 현재 1~3번 시트 데이터 기준 (미수집분 미포함)</p>{trend_html}</details>
       <details open class="home-widget home-fold"><summary>주간 활동 보고</summary><div class="widget-head"><span class="muted">업무 보고용</span><button class="copy-btn big" onclick="copyWeekly()">전체 복사</button></div><textarea id="weeklySummaryBox" readonly>{html.escape(weekly_text)}</textarea></details>
+      </div>
       <p class="home-note">{star_note}</p>
     </div>'''
 
