@@ -1482,7 +1482,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       <details open class="home-widget home-fold"><summary>최근 5일 공고 추이</summary><p class="market-sub">{(today_date-datetime.timedelta(days=4)).isoformat()} ~ {today_date.isoformat()} · 현재 1~3번 시트 데이터 기준 (미수집분 미포함)</p>{trend_html}</details>
       <details open class="home-widget home-fold"><summary>주간 활동 보고</summary><div class="widget-head"><span class="muted">업무 보고용</span><button class="copy-btn big" onclick="copyWeekly()">전체 복사</button></div><textarea id="weeklySummaryBox" readonly>{html.escape(weekly_text)}</textarea></details>
       </div>
-      <p class="home-note">{star_note}</p>
+
     </div>'''
 
     kw_chip_list = "".join(f'<span class="kw-chip">{html.escape(k)}</span>' for k in (watch_keywords or []))
