@@ -5,6 +5,7 @@ on:
       - fix/dashboard-handoff-1227
       - feature/dashboard-design-v2
       - feature/market-history-backfill
+      - fix/compact-notice-cards
   pull_request:
     branches:
       - main

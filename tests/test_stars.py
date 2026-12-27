@@ -206,6 +206,12 @@ class Stars(unittest.TestCase):
                     .map(el => ({id:el.id || 'koica', ...el.getBoundingClientRect().toJSON()}))
                     .sort((a,b) => a.top-b.top || a.left-b.left).map(x=>x.id)""")
                 self.assertEqual(order[:3], ['home-latest','home-fav','home-due'])
+                if width > 1024:
+                    for selector in ('#home-keywords', '.home-koica'):
+                        self.assertLess(page.locator(selector).bounding_box()['width'], width * .6)
+                    fav = page.locator('#home-fav').bounding_box()
+                    due = page.locator('#home-due').bounding_box()
+                    self.assertAlmostEqual(fav['x'], due['x'], delta=2)
                 if width <= 1024:
                     self.assertEqual(order[-1], 'home-keywords')
                     self.assertGreater(page.locator('#home-latest').bounding_box()['width'], width * .8)
@@ -285,7 +291,7 @@ class Stars(unittest.TestCase):
                         page.evaluate("openViewByName('g2b',1)")
                     link = page.locator(selector+' .spec-links a').nth(number-1)
                     self.assertIsNone(link.get_attribute('target'))
-                    self.assertGreaterEqual(link.bounding_box()['height'],44)
+                    self.assertGreaterEqual(link.bounding_box()['height'], 44 if selector == '#homeDetail' else 32)
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     with page.expect_download() as download:
                         link.tap()
@@ -353,6 +359,14 @@ class Stars(unittest.TestCase):
             page.locator('#homeDetail .modal-close').tap()
             page.evaluate("openViewByName('g2b',1)")
             page.route('https://www.g2b.go.kr/**', lambda r:r.fulfill(body=payload,headers={'Access-Control-Allow-Origin':'*'}))
+            for width in (390, 820):
+                page.set_viewport_size(dict(width=width,height=844))
+                title=page.locator('#panel-1 td.card-title .read-target').first
+                self.assertEqual(title.evaluate("el=>getComputedStyle(el).textAlign"),"left")
+                self.assertGreaterEqual(int(title.evaluate("el=>getComputedStyle(el).fontWeight")),600)
+                alt=page.locator('#panel-1 .spec-alternate').first
+                self.assertLessEqual(alt.bounding_box()['height'],36)
+            page.set_viewport_size(dict(width=390,height=844))
             page.locator('#panel-1 .spec-alternate').tap()
             page.locator('#specActions button').last.tap()
             expect(page.locator('#specActions a')).to_have_attribute('download','R26BD00320081-2.hwpx')
