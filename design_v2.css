@@ -447,3 +447,8 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
  .notice-layout table.card-table tbody tr.notice-event.visible-even{background:var(--row-alt);}
  .notice-layout table.card-table tbody td.card-title > button.notice-history-btn{font-size:10px!important;line-height:1.2!important;padding:4px 6px!important;min-height:22px!important;height:auto!important;min-width:0!important;white-space:nowrap;}
 }
+
+.sidebar .nav-btn,.sidebar .nav-btn.active{font-weight:700!important;}
+.sidebar-actions .layout-btn{display:inline-flex;align-items:center;justify-content:center;color:var(--text);padding:5px;}
+html[data-layout="mobile"] body{max-width:420px;margin-inline:auto;}
+html[data-layout="mobile"] header{max-width:420px;margin-inline:auto;}
