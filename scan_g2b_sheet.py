@@ -2295,7 +2295,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   function showHomeDetail(btn) {{
     const d=JSON.parse(btn.dataset.detail);
     const stage = document.getElementById('homeDetailStage');
-    const badge = btn.closest('.home-item-body')?.querySelector('.home-fav-title .st-badge, .home-item-meta .st-badge');
+    const cardBody = btn.closest('.home-item-body');
+    const badge = cardBody?.querySelector('.home-fav-title .st-badge') || cardBody?.querySelector('.home-item-meta .st-badge');
     stage.className = badge?.className || 'st-badge st-default';
     stage.textContent = d.stage;
     stage.hidden = !d.stage;
