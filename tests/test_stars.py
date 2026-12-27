@@ -46,6 +46,51 @@ class Book:
 
 
 class Stars(unittest.TestCase):
+    def test_design_period_and_summary_navigation(self):
+        from dashboard_support import blank_day
+        book = Book()
+        now = dt.datetime.now(d.KST)
+        stamp = now.strftime("%Y-%m-%d %H:%M")
+        book.data[SOURCES[0]] = [{"발주계획번호":"P1","사업명":"신규 계획","진행일자":stamp}]
+        book.data[SOURCES[1]] = [{"사전규격등록번호":"S1","품명/사업명":"신규 규격","규격공개일시":stamp}]
+        fav = {k:"" for k in COLUMNS}
+        fav.update({"원본시트":SOURCES[2],"발굴 등록":"TRUE","발굴 진행상태":"확인중","공고/등록번호":"B1","사업명":"마감 테스트","등록일시":stamp,"마감/발주시기":(now.date()+dt.timedelta(days=2)).isoformat()})
+        book.data[FAVORITES]=[fav,dict(fav,**{"공고/등록번호":"B2","마감/발주시기":(now.date()+dt.timedelta(days=15)).isoformat()})]
+        one=blank_day()
+        one["counts"]=[2,3,4]
+        one["categories"]={"ICT·인프라":[2,3,4]}
+        one["budgets"][0]=4
+        state={"days":{now.date().isoformat():one,(now.date()-dt.timedelta(days=15)).isoformat():one}}
+        frames={name:pd.DataFrame(rows,columns=COLUMNS if name==FAVORITES else None) for name,rows in book.data.items()}
+        with patch.object(d,"STAR_API",""),tempfile.TemporaryDirectory() as directory,chdir(directory):
+            d.generate_html_dashboard(frames,"test",dashboard_state=state)
+            html=Path("index.html").read_text()
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
+            page=browser.new_page(viewport={"width":390,"height":844})
+            page.route("https://example.org/**",lambda route:route.fulfill(content_type="text/html",body=html))
+            page.goto("https://example.org/")
+            expect(page.locator("#marketCategories svg")).to_have_count(1)
+            expect(page.locator("#marketCounts b").first).to_have_text("2건")
+            page.locator('[data-period="30"]').click()
+            expect(page.locator("#marketCounts b").first).to_have_text("4건")
+            expect(page.locator("#marketCoverage")).to_contain_text("2/30일")
+            self.assertEqual(page.locator(".home-metric").first.evaluate("el=>getComputedStyle(el).backgroundImage"),"none")
+            page.locator(".home-metric").first.click()
+            expect(page.locator("#homeListFilter")).to_be_visible()
+            expect(page.locator("#panel-0 tbody tr:visible")).to_have_count(1)
+            page.locator(".tab-btn").nth(1).click()
+            expect(page.locator("#panel-1 tbody tr:visible")).to_have_count(1)
+            page.evaluate("openView('home')")
+            page.locator("#dueMetric").click()
+            expect(page.locator("#panel-4 tbody tr:visible")).to_have_count(1)
+            page.reload()
+            expect(page.locator("#panel-4 tbody tr:visible")).to_have_count(1)
+            page.locator("#homeListFilter button").click()
+            expect(page.locator("#panel-4 tbody tr:visible")).to_have_count(2)
+            browser.close()
+
+
     def test_public_share_preview(self):
         from share_preview import build_share_page
         from html.parser import HTMLParser
