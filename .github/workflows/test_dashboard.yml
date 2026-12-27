@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - fix/dashboard-handoff-1227
+      - feature/dashboard-design-v2
   pull_request:
     branches:
       - main

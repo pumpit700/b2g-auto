@@ -395,7 +395,7 @@ function renderMarket(period) {
  const d=MARKET_DATA[String(period)]; if(!d)return;
  document.querySelectorAll('.market-periods button').forEach(b=>{const active=b.dataset.period===String(period);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
  const el=document.getElementById('marketCoverage');
- el.textContent=`${d.start} ~ ${d.end} · 수집 공고 기준 · ${d.covered}/${d.period}일 기록`+(d.covered<d.period?(d.covered?` (${d.first} ~ ${d.last} 중 기록 있는 날만, 미확보 제외)`:' (집계 기록 없음)'):'')+' · 당일 잠정 집계';
+ el.textContent=`${d.start} ~ ${d.end} · 수집 공고 기준 · ${d.covered}/${d.period}일 기록`+(d.covered<d.period?(d.covered?` (${d.first} ~ ${d.last} 중 기록 있는 날만, 미확보 제외)`:' (집계 기록 없음)'):'')+' · 당일 잠정 집계'+(d.covered<d.period?' · 미확보 기간은 합계에 포함되지 않습니다.':'');
  const counts=document.querySelectorAll('#marketCounts b');counts.forEach((b,i)=>b.textContent=d.covered?d.counts[i].toLocaleString('ko-KR')+'건':'—');
  const cats=document.getElementById('marketCategories'), amounts=document.getElementById('marketBudgets');
  cats.replaceChildren();amounts.replaceChildren();
@@ -404,7 +404,26 @@ function renderMarket(period) {
  if(!d.covered){cats.append(text('p','아직 집계 기록이 없습니다.','muted'));amounts.append(text('p','아직 집계 기록이 없습니다.','muted'));return;}
  const total=d.counts.reduce((a,b)=>a+b,0), maxCat=Math.max(1,...Object.values(d.categories).map(v=>v.reduce((a,b)=>a+b,0)));
  const catEntries=Object.entries(d.categories).sort((a,b)=>b[1].reduce((x,y)=>x+y,0)-a[1].reduce((x,y)=>x+y,0));
- catEntries.forEach(([c,v])=>{const n=v.reduce((a,b)=>a+b,0);row(cats,c,`${n.toLocaleString()}건 (${total?(n/total*100).toFixed(1):0}%) · 발주 ${v[0]} / 사전 ${v[1]} / 본 ${v[2]}`,v.map((x,i)=>[x/maxCat*100,['lg-plan','lg-pre','lg-bid'][i]]));});
+ if(total){
+   const wrap=text('div','','design-donut-wrap'), svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+   svg.setAttribute('viewBox','0 0 120 120');svg.setAttribute('role','img');svg.setAttribute('aria-label','사업분야별 비중');
+   const colors=['#365f9c','#7296c5','#a1b5d1','#647d9f','#91a6bd','#bac8d9','#7d93ae','#4f729e'];
+   let offset=0;const ring=2*Math.PI*43,legend=text('div','','design-donut-legend');
+   catEntries.forEach(([c,v],i)=>{
+     const count=v.reduce((x,y)=>x+y,0),part=count/total,color=colors[i%colors.length];
+     const seg=document.createElementNS(svg.namespaceURI,'circle');
+     for(const [k,val] of Object.entries({cx:60,cy:60,r:43,fill:'none',stroke:color,'stroke-width':19,'stroke-dasharray':(part*ring)+' '+ring,'stroke-dashoffset':-offset,transform:'rotate(-90 60 60)'}))seg.setAttribute(k,String(val));
+     const tip=document.createElementNS(svg.namespaceURI,'title');tip.textContent=c+' '+count+'건';seg.append(tip);svg.append(seg);offset+=part*ring;
+     const line=text('div','','design-donut-line'),swatch=text('i','');swatch.style.backgroundColor=color;
+     line.append(swatch,text('span',c),text('span',count.toLocaleString('ko-KR')+'건 · '+(part*100).toFixed(1)+'%'));legend.append(line);
+   });
+   for(const [y,val,sz] of [[55,'총 공고',10],[72,total.toLocaleString('ko-KR')+'건',16]]){
+     const node=document.createElementNS(svg.namespaceURI,'text');node.setAttribute('x','60');node.setAttribute('y',String(y));node.setAttribute('text-anchor','middle');node.setAttribute('fill','currentColor');node.setAttribute('font-size',String(sz));node.textContent=val;svg.append(node);
+   }
+   wrap.append(svg,legend);cats.append(wrap);
+ }
+ const breakdown=text('details','','design-breakdown'),sum=text('summary','단계별 세부 집계');breakdown.append(sum);cats.append(breakdown);
+ catEntries.forEach(([c,v])=>{const n=v.reduce((a,b)=>a+b,0);row(breakdown,c,`${n.toLocaleString()}건 (${total?(n/total*100).toFixed(1):0}%) · 발주 ${v[0]} / 사전 ${v[1]} / 본 ${v[2]}`,v.map((x,i)=>[x/maxCat*100,['lg-plan','lg-pre','lg-bid'][i]]));});
  if(!catEntries.length)cats.append(text('p','집계된 공고 없음','muted'));
  const bt=d.budgets.reduce((a,b)=>a+b,0);
  MARKET_BUCKETS.forEach((k,i)=>{const n=d.budgets[i],p=bt?n/bt*100:0;row(amounts,k,`${n.toLocaleString()}건 (${p.toFixed(1)}%)`,[[p,'lg-bid']]);});
@@ -459,6 +478,7 @@ function refreshNewBadges(){
  items.forEach(el=>el.hidden=Number(el.dataset.latestUntil)<=now);
  const visible=items.filter(el=>!el.hidden), plan=visible.filter(el=>el.dataset.latestStage==='발주계획').length, pre=visible.length-plan;
  document.getElementById('latestCount').textContent=visible.length+'건';
+ if(typeof homeListMode!=='undefined'&&homeListMode==='new'&&document.getElementById('view-g2b').classList.contains('active'))applyFilter(false);
  const v=document.getElementById('newMetricValue'),n=document.getElementById('newMetricNote');
  if(v)v.innerHTML=visible.length+'<span>건</span>';if(n)n.innerHTML=`현재 NEW · 발주 ${plan} · 사전 ${pre}<br>동일 사업 최신 단계만`;
  const more=list.querySelector('.home-more');
