@@ -1043,9 +1043,11 @@ def build_awards_stats_html(df_awards):
     df["_amt"] = df["낙찰금액"].apply(parse_num_safe) if "낙찰금액" in df.columns else 0.0
 
     top_rows_html = ""
+    company_options = ""
     if "1순위낙찰업체" in df.columns:
         valid_co = df[df["1순위낙찰업체"].astype(str).str.strip() != ""]
         if not valid_co.empty:
+            company_options = "".join(f'<option value="{html.escape(str(name), quote=True)}"></option>' for name in sorted(valid_co["1순위낙찰업체"].astype(str).unique()))
             grp = valid_co.groupby("1순위낙찰업체").agg(
                 건수=("공고번호", "count"),
                 총낙찰금액=("_amt", "sum"),
@@ -1053,7 +1055,7 @@ def build_awards_stats_html(df_awards):
             ).sort_values(["건수", "총낙찰금액"], ascending=False).head(10).reset_index()
             for idx, r in grp.iterrows():
                 rate_str = f"{r['평균투찰률']:.2f}%" if r['평균투찰률'] > 0 else "알수없음"
-                top_rows_html += f'<tr><td class="ctr" data-label="순위">{idx+1}</td><td data-label="업체명">{html.escape(str(r["1순위낙찰업체"]))}</td><td class="ctr" data-label="건수">{int(r["건수"])}건</td><td class="num" data-label="총 낙찰금액">{int(r["총낙찰금액"]):,}</td><td class="ctr" data-label="평균 투찰률">{rate_str}</td></tr>'
+                top_rows_html += f'<tr><td class="ctr" data-label="순위">{idx+1}</td><td data-label="업체명"><button type="button" class="org-btn" data-company="{html.escape(str(r["1순위낙찰업체"]), quote=True)}" onclick="showCompanyHist(this.dataset.company)">{html.escape(str(r["1순위낙찰업체"]))}</button></td><td class="ctr" data-label="건수">{int(r["건수"])}건</td><td class="num" data-label="총 낙찰금액">{int(r["총낙찰금액"]):,}</td><td class="ctr" data-label="평균 투찰률">{rate_str}</td></tr>'
 
     cat_rows_html = ""
     if "사업분야" in df.columns:
@@ -1071,6 +1073,7 @@ def build_awards_stats_html(df_awards):
     <div class="stat-grid">
       <div class="stat-panel">
         <h3>1순위 낙찰업체 TOP 10 (최대 {AWARD_KEEP_DAYS}일 누적)</h3>
+        <div class="widget-head"><input id="companySearch" type="search" list="companyOptions" placeholder="업체명 검색" aria-label="업체명 검색"><datalist id="companyOptions">{company_options}</datalist><button type="button" class="org-btn" onclick="showCompanyHist(document.getElementById(\'companySearch\').value)">이력 조회</button></div>
         <div class="table-wrap" style="max-height:none;">
           <table class="card-table">
             <thead><tr><th>순위</th><th>업체명</th><th>낙찰건수</th><th>총 낙찰금액</th><th>평균 투찰률</th></tr></thead>
@@ -1162,6 +1165,13 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     df_aw_tmp = tabs_dict.get("6. 낙찰결과", pd.DataFrame())
     org_history_map = build_org_history_map(df_aw_tmp)
+    company_history_map = {}
+    for org, info in org_history_map.items():
+        for detail in info["details"]:
+            company = detail["company"]
+            if company != "알수없음":
+                company_history_map.setdefault(company, []).append(dict(detail, org=org))
+    company_hist_json = json.dumps(company_history_map, ensure_ascii=False).replace("<", "\\u003c")
 
     def fmt_cell(tab_name, row, col, val):
         v = clean_val(val)
@@ -2321,6 +2331,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   document.addEventListener('keydown',e=>{{if(e.key==='Escape'){{ if(document.getElementById('orgModal').classList.contains('open')) closeOrgModal(); else closeHomeDetail(); }}}});
 
   const ORG_HISTORY = {org_hist_json};
+  const COMPANY_HISTORY = {company_hist_json};
   const CAL_EVENTS = {cal_events_json};
   const TODAY_Y = {today_date.year}, TODAY_M = {today_date.month - 1}, TODAY_D = {today_date.day};
   let calYear = TODAY_Y, calMonth = TODAY_M;
@@ -2422,6 +2433,26 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     }});
   }}
 
+  function showCompanyHist(name) {{
+    name = String(name || '').trim();
+    const names = Object.keys(COMPANY_HISTORY);
+    const exact = names.find(n => n === name);
+    const matches = name ? names.filter(n => n.toLowerCase().includes(name.toLowerCase())) : [];
+    document.getElementById('orgModalTitle').textContent = '업체 낙찰 이력';
+    const body = document.getElementById('orgModalBody');
+    if (!exact && matches.length !== 1) {{
+      body.replaceChildren();
+      if (!matches.length) body.textContent = '조회할 업체명이 없거나 수집된 이력이 없습니다.';
+      else matches.forEach(n => {{ const b=document.createElement('button'); b.className='org-btn'; b.textContent=n; b.onclick=()=>showCompanyHist(n); const row=document.createElement('div'); row.append(b); body.append(row); }});
+    }} else {{
+      const company = exact || matches[0];
+      const items = COMPANY_HISTORY[company].slice().sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+      document.getElementById('orgModalTitle').textContent = company + ' 낙찰 이력';
+      const rates = items.map(d=>parseFloat(d.rate)).filter(v=>Number.isFinite(v)&&v>0);
+      body.innerHTML = `<div class="org-stat-box"><div>수집된 1순위 낙찰 이력 · 최대 {AWARD_KEEP_DAYS}일</div><div>낙찰건수: ${{items.length}}건</div><div>평균 투찰률: ${{rates.length ? (rates.reduce((a,b)=>a+b,0)/rates.length).toFixed(2)+'%' : '알수없음'}}</div></div><div style="max-height:46vh;overflow-y:auto">${{items.map(d=>`<div class="org-detail-item"><strong>${{escaped(d.title)}}</strong><div>${{escaped(d.org)}} · ${{escaped(d.date)}}</div><div class="muted">낙찰금액: ${{escaped(d.amt)}} · 투찰률: ${{escaped(d.rate)}}</div></div>`).join('')}}</div>`;
+    }}
+    document.getElementById('orgModal').classList.add('open');
+  }}
   function showOrgHist(btn) {{
     const org = btn.getAttribute('data-org');
     const info = ORG_HISTORY[org];
