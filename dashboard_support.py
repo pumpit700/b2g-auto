@@ -233,6 +233,15 @@ header { backdrop-filter:none; padding:12px 22px; }
 .nav-btn.active {background:var(--seg-bg);color:var(--primary);}
 .nav-icon {width:19px;height:19px;flex:none;opacity:.8;}
 .nav-btn {display:flex;align-items:center;gap:10px;text-align:left;}
+#homeDetail .spec-links {flex-wrap:wrap;}
+.spec-copy {display:none;}
+@media(max-width:1024px), (any-pointer:coarse) {
+  .spec-links {flex-wrap:wrap;gap:7px;max-width:100%;}
+  .spec-links .dl-btn, .spec-copy {display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-size:13px;padding:6px 10px;touch-action:manipulation;}
+  #homeDetail .spec-links {display:grid;grid-template-columns:minmax(0,1fr) auto;margin-top:10px;}
+  .spec-copy {margin:0;border-radius:8px;}
+  .home-item-foot button[data-detail] {min-height:44px;padding:0 6px;}
+}
 #view-koica tr[hidden] {display:none!important;}
 .koica-scope {white-space:pre-wrap;line-height:1.65;text-align:left;overflow-wrap:anywhere;word-break:keep-all;}
 @media(min-width:1025px) {
@@ -321,6 +330,48 @@ tbody tr:nth-child(even),table.card-table tbody tr:nth-child(even) {background:v
 '''
 
 MARKET_JS = '''
+// Leave cross-origin file handling to the browser. Touch browsers don't need a popup.
+const touchSpecs = matchMedia('(max-width:1024px), (any-pointer:coarse)');
+function setSpecTargets(root) {
+  for (const link of root.querySelectorAll('.spec-links a')) {
+    if (touchSpecs.matches) link.removeAttribute('target');
+    else link.target = '_blank';
+  }
+}
+setSpecTargets(document);
+touchSpecs.addEventListener?.('change', () => setSpecTargets(document));
+function appendSpecs(body, files) {
+  const group = document.createElement('div');
+  group.className = 'spec-links';
+  files.forEach((url, i) => {
+    if (!/^https?:[/][/]/i.test(url)) return;
+    const link = document.createElement('a');
+    link.className = 'dl-btn';
+    link.href = url;
+    link.rel = 'noopener';
+    link.textContent = '규격서 '+(i+1)+' 다운로드';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'copy-btn spec-copy';
+    copy.textContent = '주소 복사';
+    copy.setAttribute('aria-label', '규격서 '+(i+1)+' 주소 복사');
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(link.href);
+        copy.textContent = '복사됨';
+        setTimeout(() => copy.textContent = '주소 복사', 1500);
+      } catch {
+        window.prompt('규격서 주소를 복사하세요.', link.href);
+      }
+    };
+    group.append(link, copy);
+  });
+  if (group.childElementCount) {
+    body.append(group);
+    setSpecTargets(body);
+  }
+}
+
 function renderMarket(period) {
  const d=MARKET_DATA[String(period)]; if(!d)return;
  document.querySelectorAll('.market-periods button').forEach(b=>{const active=b.dataset.period===String(period);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});

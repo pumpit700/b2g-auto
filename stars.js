@@ -169,7 +169,8 @@
           content = url ? `<a class="bid-link read-target" ${attr} href="${escaped(url)}" target="_blank" rel="noopener" onclick="markRead(this)">${escaped(title)}↗</a>` :
             `<span class="read-target" ${attr}>${escaped(title)}</span><button class="copy-btn" data-copy="${escaped(title)}" onclick="copyText(this)">복사</button>`;
         }
-        if (k==='규격서첨부') content = files.map((u,i)=>link(u,'규격서'+(i+1),'dl-btn')).join(' ') || '-';
+        if (k==='규격서첨부') content = files.length ?
+          '<div class="spec-links">'+files.map((u,i)=>link(u,'규격서'+(i+1),'dl-btn')).join(' ')+'</div>' : '-';
         if (k==='마감/발주시기') content += ' '+due;
         if (k==='예산/추정가격') { cls='num'; if(amount) content=amount.toLocaleString('ko-KR'); }
         if (k==='공유') content = url ? `<button class="copy-btn" data-title="${escaped(title)}" data-cat="${escaped(r['사업분야'])}" data-org="${escaped(org)}" data-amt="${money}" data-dt="${escaped(r['마감/발주시기'])}" data-url="${escaped(url)}" onclick="shareNotice(this)">공유</button>` : '-';
@@ -207,6 +208,7 @@
     widget('home-fav', data.home);
     widget('home-due', data.due);
     document.querySelector('#panel-4 tbody').innerHTML = data.rows;
+    setSpecTargets(byId('panel-4'));
     document.querySelector('#favMetric .metric-note').lastChild.nodeValue =
       '확인중 ' + data.check + ' · 견적중 ' + data.quote;
     document.querySelector('#dueMetric .metric-value').firstChild.nodeValue = data.dueCount;

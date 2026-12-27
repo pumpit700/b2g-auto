@@ -1204,7 +1204,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             return html.escape(bid_no_s)
         if col == "규격서첨부":
             urls = [str(row.get(k, "") or "").strip() for k in ("규격서링크1", "규격서링크2", "규격서링크3")]
-            urls = [u for u in urls if u.startswith("http")]
+            urls = [u for u in urls if u.lower().startswith(("https://", "http://"))]
             if not urls:
                 return "-"
             links = [f'<a class="dl-btn" href="{html.escape(u)}" target="_blank" rel="noopener">규격서{i+1}</a>' for i, u in enumerate(urls)]
@@ -2247,7 +2247,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     document.getElementById('homeDetailTitle').textContent=d.title;
     const body=document.getElementById('homeDetailBody'); body.replaceChildren();
     d.fields.forEach(([k,v])=>{{ if(v===''||v==null)return; const row=document.createElement('div'); row.className='home-detail-row'; const a=document.createElement('span'), b=document.createElement('span'); a.textContent=k;b.textContent=String(v); row.append(a,b);body.append(row); }});
-    d.files.forEach((url,i)=>{{ if(!/^https?:\/\//i.test(url))return; const a=document.createElement('a');a.className='dl-btn';a.textContent='규격서 '+(i+1)+' 다운로드';a.href=url;a.target='_blank';a.rel='noopener';body.append(a,document.createTextNode(' ')); }});
+    appendSpecs(body, d.files);
     document.getElementById('homeDetail').classList.add('open');
   }}
   document.addEventListener('keydown',e=>{{if(e.key==='Escape')closeHomeDetail();}});

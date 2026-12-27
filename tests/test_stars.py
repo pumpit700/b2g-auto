@@ -119,6 +119,42 @@ class Stars(unittest.TestCase):
                 expect(page.locator(f'#panel-{i}')).to_be_visible()
             browser.close()
 
+    def test_spec_downloads(self):
+        book = Book()
+        base = 'https://files.example.org/downloadFile.do?number=S1&fileSeq='
+        book.data[SOURCES[1]] = [{
+            '사전규격등록번호':'S1', '품명/사업명':'시범 공고',
+            '규격공개일시':dt.datetime.now(d.KST).strftime('%Y-%m-%d %H:%M'),
+            **{f'규격서링크{i}':base+str(i) for i in (1,2,3)}}]
+        with patch.object(d, 'STAR_API', ''):
+            html = book.page()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+            for width in (320, 820, 1194):
+                page = browser.new_page(viewport=dict(width=width, height=844), has_touch=True, is_mobile=True)
+                page.set_default_timeout(4000)
+                page.route('https://example.org/', lambda r: r.fulfill(content_type='text/html', body=html))
+                page.route('https://files.example.org/**', lambda r: r.fulfill(
+                    headers={'Content-Disposition':'attachment; filename=test.hwp'},
+                    content_type='application/octet-stream', body=b'test document'))
+                page.goto('https://example.org/')
+                page.locator('#home-latest .home-item-foot .link-btn').tap()
+                for selector, number in [('#homeDetail', 3), ('#panel-1', 2)]:
+                    if number == 2:
+                        page.locator('#homeDetail .modal-close').tap()
+                        page.evaluate("openViewByName('g2b',1)")
+                    link = page.locator(selector+' .spec-links a').nth(number-1)
+                    self.assertIsNone(link.get_attribute('target'))
+                    self.assertGreaterEqual(link.bounding_box()['height'],44)
+                    self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    with page.expect_download() as download:
+                        link.tap()
+                    self.assertEqual(download.value.url, base+str(number))
+                    self.assertEqual(download.value.path().read_bytes(), b'test document')
+                    self.assertEqual(len(page.context.pages),1)
+                page.context.close()
+            browser.close()
+
     def test_scan_during_change(self):
         book = Book()
         def change(number, value):
@@ -234,6 +270,10 @@ class Stars(unittest.TestCase):
                     button.click()
                 expect(admin.locator('#panel-4 [data-star]')).to_have_count(1)
                 expect(admin.locator('#panel-3 [data-star]')).to_have_text("★")
+                spec = admin.locator('#panel-4 .spec-links a')
+                expect(spec).to_have_attribute('target','_blank')
+                expect(viewer.locator('#panel-4 .spec-links a')).to_have_count(1, timeout=12000)
+                self.assertIsNone(viewer.locator('#panel-4 .spec-links a').get_attribute('target'))
                 expect(admin.locator('#panel-2 [data-star="3:B2"]')).to_have_text("☆")
                 expect(admin.locator('#home-due [data-star]')).to_have_text("★")
                 expect(admin.locator('#favMetric .metric-value')).to_have_text("1건")
