@@ -1182,7 +1182,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
 def notice_changes_html(state, favorites, bids=None, awards=None):
     esc = lambda x: html.escape(str(x), quote=True)
     favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
-    events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: x["date"], reverse=True)
+    events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: date_sort_key(x.get("published")), reverse=True)
     def index_rows(frame):
         result = {}
         if frame is not None:
