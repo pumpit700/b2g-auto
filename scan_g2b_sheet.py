@@ -26,7 +26,7 @@ GCP_SA_KEY = os.environ.get("GCP_SA_KEY", "")
 SPREADSHEET_NAME = "나라장터_공고_모니터링"
 KOICA_EXCEL_PATH = "koica_plan.xlsx"
 EXT_ORGS_EXCEL_PATH = "ext_orgs.xlsx"
-GITHUB_REPO_URL = "https://github.com/pumpit700/g2b-auto"
+GITHUB_REPO_URL = "https://github.com/pumpit700/b2g-auto"
 AWARD_KEEP_DAYS = 365  # 6. 낙찰결과 누적 보관 기간(일) - 1년
 # ==========================================
 
