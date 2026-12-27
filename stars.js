@@ -261,29 +261,27 @@
     function cards(items,empty) {
       const list = items.map(e=>e.card);
       if (!list.length) return '<div class="muted home-empty">'+empty+'</div>';
-      return list.slice(0,3).join('')+(list.length>3 ? `<div class="home-more" hidden>${list.slice(3).join('')}</div><button type="button" class="home-toggle" aria-expanded="false">더 보기 · ${list.length-3}건</button>` : '');
+      return '<div class="home-page-list">'+list.join('')+'</div><div class="home-pagination" hidden><button type="button" data-home-page="-1" aria-label="이전 페이지">‹</button><span class="home-page-number" aria-live="polite"></span><button type="button" data-home-page="1" aria-label="다음 페이지">›</button></div>';
     }
     const lines = entries.slice(0,10).map(e=>`- [${e.status}] ${e.title} (${e.org})`);
     return {...data,ids:entries.map(e=>e.id), count:entries.length,
       check:entries.filter(e=>e.status==='확인중').length, quote:entries.filter(e=>e.status==='견적중').length,
       dueCount:soon.length, calendar:entries.filter(e=>e.date),
       rows:entries.map(e=>e.row).join('')||`<tr><td colspan="${headers.length}" class="empty">표시할 데이터가 없습니다.</td></tr>`,
-      home:cards(sorted,'등록된 발굴대상 사업이 없습니다.'), due:cards(soon,'7일 이내 마감 없음'),
+      home:cards(sorted,'등록된 발굴대상 사업이 없습니다.'),
       summary:`[주간 활동 현황 - ${today}]\n\n1. 발굴대상 사업 진행 현황\n`+(lines.join('\n')||'- 등록된 발굴대상 사업 없음')};
   }
 
   function widget(id, html) {
     const box = byId(id);
-    const expanded = box.querySelector('.home-more:not([hidden])');
+    const page=Number(box.dataset.homePage||0);
     box.replaceChildren(box.querySelector('.widget-head'));
     box.insertAdjacentHTML('beforeend', html);
-    const toggle = box.querySelector('.home-toggle');
-    if (expanded && toggle) updateHomeToggle(toggle, true);
+    renderHomePage(box,page);
   }
   function render(data) {
     state = data;
     widget('home-fav', data.home);
-    widget('home-due', data.due);
     document.querySelector('#panel-4 tbody').innerHTML = data.rows;
     setSpecTargets(byId('panel-4'));
     document.querySelector('#favMetric .metric-note').lastChild.nodeValue =

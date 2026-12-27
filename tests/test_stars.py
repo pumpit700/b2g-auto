@@ -149,7 +149,7 @@ class Stars(unittest.TestCase):
                 json={"device":fingerprint,"tag":"test","version":"test","records":records,"koicaIds":[]}))
             page.goto(site)
             expect(page.locator("#pageTitle")).to_have_text("홈")
-            for panel in ("#home-fav", "#home-due"):
+            for panel in ("#home-fav",):
                 expect(page.locator(panel+" .home-item-meta .st-badge")).to_have_text("확인중")
                 expect(page.locator(panel+" .home-fav-title .st-badge, "+panel+" .stage-next")).to_have_count(0)
                 expect(page.locator(panel+" .progress-select")).to_have_count(0)
@@ -215,16 +215,16 @@ class Stars(unittest.TestCase):
                 order = page.locator('.home-work > section').evaluate_all("""items => items
                     .map(el => ({id:el.id || 'koica', ...el.getBoundingClientRect().toJSON()}))
                     .sort((a,b) => a.top-b.top || a.left-b.left).map(x=>x.id)""")
-                self.assertEqual(order[:3], ['home-latest','home-fav','home-due'])
-                if width > 1024:
-                    for selector in ('#home-keywords', '.home-koica'):
-                        self.assertLess(page.locator(selector).bounding_box()['width'], width * .6)
-                    fav = page.locator('#home-fav').bounding_box()
-                    due = page.locator('#home-due').bounding_box()
-                    self.assertAlmostEqual(fav['x'], due['x'], delta=2)
-                if width <= 1024:
-                    self.assertEqual(order[-1], 'home-keywords')
-                    self.assertGreater(page.locator('#home-latest').bounding_box()['width'], width * .8)
+                self.assertEqual(order, ['home-latest','home-fav','koica','home-keywords'])
+                self.assertEqual(page.locator('#home-due').count(),0)
+                if width>780:
+                    latest=page.locator('#home-latest').bounding_box()
+                    fav=page.locator('#home-fav').bounding_box()
+                    self.assertAlmostEqual(latest['y'],fav['y'],delta=2)
+                    self.assertAlmostEqual(latest['width'],fav['width'],delta=2)
+                    self.assertAlmostEqual(latest['height'],fav['height'],delta=2)
+                else:
+                    self.assertGreater(page.locator('#home-latest').bounding_box()['width'],width*.8)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
             for selector, label, cls in [
                 ('#home-latest [data-latest-stage="사전규격"] .home-title-link','사전규격','st-check'),
@@ -241,7 +241,7 @@ class Stars(unittest.TestCase):
 
     def test_home_toggle_and_navigation(self):
         book = Book()
-        book.data[MATCH] = [dict(book.data[MATCH][0], 사업명=f"항목 {i}", **{"공고/등록번호":str(i)}) for i in range(5)]
+        book.data[MATCH] = [dict(book.data[MATCH][0], 사업명=f"항목 {i}", **{"공고/등록번호":str(i)}) for i in range(12)]
         with patch.object(d, "STAR_API", ""):
             html = book.page()
         with sync_playwright() as pw:
@@ -250,17 +250,20 @@ class Stars(unittest.TestCase):
             page.route("https://example.org/", lambda route: route.fulfill(content_type="text/html", body=html))
             page.goto("https://example.org/")
             page.set_default_timeout(3000)
-            toggle = page.locator('#home-keywords .home-toggle')
-            cards = page.locator('#home-keywords .home-item:visible')
-            expect(cards).to_have_count(3)
-            expect(toggle).to_have_text("더 보기 · 2건")
-            toggle.click()
+            cards=page.locator('#home-keywords .home-item:visible')
+            nav=page.locator('#home-keywords .home-pagination')
             expect(cards).to_have_count(5)
-            expect(toggle).to_have_text("다시 접기")
-            self.assertGreater(toggle.bounding_box()['y'], cards.last.bounding_box()['y'])
-            toggle.click()
-            expect(cards).to_have_count(3)
-            expect(toggle).to_have_text("더 보기 · 2건")
+            expect(nav.locator('.home-page-number')).to_have_text("1 / 3")
+            first=cards.first.inner_text()
+            nav.locator('[data-home-page="1"]').click()
+            expect(cards).to_have_count(5)
+            expect(nav.locator('.home-page-number')).to_have_text("2 / 3")
+            self.assertNotEqual(cards.first.inner_text(),first)
+            nav.locator('[data-home-page="1"]').click()
+            expect(cards).to_have_count(2)
+            expect(nav.locator('[data-home-page="1"]')).to_be_disabled()
+            nav.locator('[data-home-page="-1"]').click()
+            expect(cards).to_have_count(5)
             page.evaluate("openViewByName('g2b',0)")
             expect(page.locator('.tab-btn')).to_have_count(3)
             for i in (1,2,0):
@@ -546,7 +549,7 @@ class Stars(unittest.TestCase):
                 expect(viewer.locator('#panel-4 .spec-links a')).to_have_count(1, timeout=12000)
                 self.assertIsNone(viewer.locator('#panel-4 .spec-links a').get_attribute('target'))
                 expect(admin.locator('#panel-2 [data-star="3:B2"]')).to_have_text("☆")
-                expect(admin.locator('#home-due [data-star]')).to_have_text("★")
+                expect(admin.locator('#dueMetric .metric-value')).to_have_text("1건")
                 expect(admin.locator('#favMetric .metric-value')).to_have_text("1건")
                 expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_have_text("★",timeout=12000)
                 print("Viewer sync seconds", round(time.monotonic()-start,2))
@@ -652,7 +655,7 @@ class Stars(unittest.TestCase):
                     expect(select).to_have_value(value)
                     expect(select).to_be_enabled()
                     admin.evaluate("openViewByName('home')")
-                    for panel in ("#home-fav","#home-due"):
+                    for panel in ("#home-fav",):
                         expect(admin.locator(panel+" .progress-select")).to_have_count(0)
                         expect(admin.locator(panel+" .progress-read")).to_have_text(value)
                         expect(admin.locator(panel+" .home-fav-title .st-badge, "+panel+" .stage-next, "+panel+" .dday")).to_have_count(0)

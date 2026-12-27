@@ -477,41 +477,47 @@ window.addEventListener('DOMContentLoaded',()=>{
  document.addEventListener('click',e=>boxes.forEach(b=>{if(b.open&&!b.contains(e.target))b.open=false;}));
  document.addEventListener('keydown',e=>{if(e.key==='Escape')boxes.forEach(b=>b.open=false);});
 });
-function updateHomeToggle(button, expanded) {
- const more=button.previousElementSibling;
- const count=more.querySelectorAll('.home-item:not([hidden])').length;
- button.hidden=count===0;
- more.hidden=!expanded || !count;
- button.setAttribute('aria-expanded', String(!more.hidden));
- button.textContent=more.hidden ? '더 보기 · '+count+'건' : '다시 접기';
+const HOME_PAGE_SIZE=5;
+function renderHomePage(box,requested=Number(box.dataset.homePage||0)){
+ const list=box.querySelector('.home-page-list');
+ if(!list)return;
+ const all=[...list.children].filter(el=>el.classList.contains('home-item'));
+ const eligible=all.filter(el=>!el.hasAttribute('data-latest-until')||Number(el.dataset.latestUntil)>Date.now());
+ const pages=Math.max(1,Math.ceil(eligible.length/HOME_PAGE_SIZE));
+ list.style.setProperty('--home-slots',String(Math.min(HOME_PAGE_SIZE,eligible.length)));
+ const page=Math.max(0,Math.min(pages-1,requested||0));
+ box.dataset.homePage=String(page);
+ const visible=new Set(eligible.slice(page*HOME_PAGE_SIZE,(page+1)*HOME_PAGE_SIZE));
+ all.forEach(el=>{el.hidden=!visible.has(el);el.classList.remove('home-visible-even');});
+ [...visible].forEach((el,i)=>el.classList.toggle('home-visible-even',i%2===1));
+ const nav=box.querySelector('.home-pagination');
+ if(nav){
+   nav.hidden=pages<=1;
+   nav.querySelector('.home-page-number').textContent=(page+1)+' / '+pages;
+   nav.querySelector('[data-home-page="-1"]').disabled=page===0;
+   nav.querySelector('[data-home-page="1"]').disabled=page>=pages-1;
+ }
 }
-document.addEventListener('click', event => {
- const button=event.target.closest('.home-toggle');
- if(!button)return;
- const opening=button.previousElementSibling.hidden;
- updateHomeToggle(button, opening);
- if(!opening)button.scrollIntoView({block:'nearest'});
+document.addEventListener('click',event=>{
+ const button=event.target.closest('[data-home-page]');
+ if(!button||button.disabled)return;
+ const box=button.closest('.home-widget');
+ if(box)renderHomePage(box,Number(box.dataset.homePage||0)+Number(button.dataset.homePage));
 });
 function refreshNewBadges(){
  const now=Date.now();document.querySelectorAll('.new-badge[data-new-until]').forEach(b=>b.hidden=Number(b.dataset.newUntil)<=now);
  const list=document.getElementById('latestEligibleList');
  if(!list)return;
  const items=[...list.querySelectorAll('[data-latest-until]')];
- items.forEach(el=>el.hidden=Number(el.dataset.latestUntil)<=now);
- const visible=items.filter(el=>!el.hidden), plan=visible.filter(el=>el.dataset.latestStage==='발주계획').length, pre=visible.length-plan;
+ const visible=items.filter(el=>Number(el.dataset.latestUntil)>now), plan=visible.filter(el=>el.dataset.latestStage==='발주계획').length, pre=visible.length-plan;
+ renderHomePage(list.closest('.home-widget'));
  document.getElementById('latestCount').textContent=visible.length+'건';
  if(typeof homeListMode!=='undefined'&&homeListMode==='new'&&document.getElementById('view-g2b').classList.contains('active'))applyFilter(false);
  const v=document.getElementById('newMetricValue'),n=document.getElementById('newMetricNote');
  if(v)v.innerHTML=visible.length+'<span>건</span>';if(n)n.innerHTML=`현재 NEW · 발주 ${plan} · 사전 ${pre}<br>동일 사업 최신 단계만`;
- const more=list.querySelector('.home-more');
- if(more){
-   // Keep the first three current notices visible as NEW badges expire.
-   visible.slice(0,3).forEach(item=>{if(more.contains(item))list.insertBefore(item,more);});
-   updateHomeToggle(more.nextElementSibling,!more.hidden);
- }
  let empty=list.querySelector('.latest-expired');if(!empty&&items.length){empty=document.createElement('div');empty.className='muted home-empty latest-expired';empty.textContent='현재 NEW 대상 발주계획·사전규격이 없습니다.';list.append(empty);}if(empty)empty.hidden=visible.length!==0;
 
 }
-window.addEventListener('DOMContentLoaded',()=>{renderMarket(7);refreshStatus();refreshNewBadges();});
+window.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.home-work .home-widget').forEach(box=>renderHomePage(box));renderMarket(7);refreshStatus();refreshNewBadges();});
 setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
 '''

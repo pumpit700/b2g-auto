@@ -1325,19 +1325,15 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     due_records = [pair for pair in fav_records_home if actual_deadline(pair) and 0 <= (actual_deadline(pair) - today_date).days <= 7]
     due_records.sort(key=actual_deadline)
     fav_records_home.sort(key=lambda pair: (actual_deadline(pair) is None, actual_deadline(pair) or datetime.date.max))
-    def item_list(records, empty, limit=3):
-        if not records:
+    def summary_pages(items, empty):
+        if not items:
             return f'<div class="muted home-empty">{html.escape(empty)}</div>'
-        first = "".join(home_item(*pair) for pair in records[:limit])
-        if len(records) > limit:
-            rest = "".join(home_item(*pair) for pair in records[limit:])
-            first += f'<div class="home-more" hidden>{rest}</div><button type="button" class="home-toggle" aria-expanded="false">더 보기 · {len(records)-limit}건</button>'
-        return first
-    latest_html = item_list(latest_records, "현재 NEW 대상 발주계획·사전규격이 없습니다.")
-    latest_html = '<div id="latestEligibleList">' + latest_html + '</div>' 
+        return '<div class="home-page-list">' + "".join(items) + '</div><div class="home-pagination" hidden><button type="button" data-home-page="-1" aria-label="이전 페이지">‹</button><span class="home-page-number" aria-live="polite"></span><button type="button" data-home-page="1" aria-label="다음 페이지">›</button></div>'
+    def item_list(records, empty):
+        return summary_pages([home_item(*pair) for pair in records], empty)
+    latest_html = '<div id="latestEligibleList">' + item_list(latest_records, "현재 NEW 대상 발주계획·사전규격이 없습니다.") + '</div>'
     track_today_html = item_list(match_records, "키워드에 매칭된 공고가 없습니다.")
     fav_home_html = item_list(fav_records_home, "등록된 발굴대상 사업이 없습니다.")
-    due_html = item_list(due_records, "7일 이내 마감 없음")
 
     p_cnt, s_cnt, b_cnt = {}, {}, {}
     for df_tmp, col_name, target in (
@@ -1383,7 +1379,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     check_cnt = status_counts.get("확인중", 0)
 
     koica_posted_cnt = 0
-    koica_hl_html = ""
+    koica_items = []
     koica_stars = []
     if df_koica is not None and not df_koica.empty:
         if "나라장터상태" in df_koica.columns:
@@ -1392,7 +1388,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             koica_stars = [koica_star(row) for _, row in df_koica.iterrows()]
         positions = list(range(len(df_koica)))
         positions.sort(key=lambda i: ("게시" not in str(df_koica.iloc[i].get("나라장터상태", "")), str(df_koica.iloc[i].get("발주예정시기", ""))))
-        for i in positions[:4]:
+        for i in positions:
             r = df_koica.iloc[i]
             st_txt = str(clean_val(r.get("나라장터상태", "대기중")))
             st_cls = "st-bid" if "게시" in st_txt else "st-hold"
@@ -1407,9 +1403,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             else:
                 title_html = f'<button class="home-title-link" type="button" data-koica-row="{i}" onclick="jumpKoica(this)">{html.escape(title)}</button>'
             star = koica_stars[i] if live else ""
-            koica_hl_html += f'<div class="home-item">{star}<span class="st-badge {st_cls}">{html.escape(st_txt)}</span><div class="home-item-body">{title_html}<div class="home-item-sub">{html.escape(str(clean_val(r.get("수원국", ""))))} · 발주예정 {html.escape(month)}</div></div></div>'
-    if not koica_hl_html:
-        koica_hl_html = '<div class="muted" style="padding:12px 0;">koica_plan.xlsx 데이터가 아직 없습니다.</div>'
+            budget = clean_val(r.get("입찰한도액(원)", r.get("입찰한도액", "")))
+            budget_text = f'{int(parse_num_safe(budget)):,}원' if str(budget).strip() and parse_num_safe(budget) else ""
+            koica_items.append(f'<div class="home-item">{star}<span class="st-badge {st_cls}">{html.escape(st_txt)}</span><div class="home-item-body">{title_html}<div class="home-item-sub">{html.escape(str(clean_val(r.get("수원국", ""))))} · 발주예정 {html.escape(month)}</div><div class="home-item-foot"><strong>{html.escape(budget_text)}</strong></div></div></div>')
+    koica_hl_html = summary_pages(koica_items, "koica_plan.xlsx 데이터가 아직 없습니다.")
 
     weekly_lines = [f"[주간 활동 현황 - {today.strftime('%Y-%m-%d')}]", "", "1. 발굴대상 사업 진행 현황"]
     if not df_fav_tmp.empty:
@@ -1456,8 +1453,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       <div class="dashboard-pair home-work">
         <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><button class="link-btn" onclick="openHomeList('new')">공고 목록 →</button></div><p class="market-sub">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</p>{latest_html}</section>
         <section class="home-widget" id="home-fav"><div class="widget-head"><h3>발굴대상 사업</h3><button class="link-btn" onclick="openViewByName('g2b', 4)">전체보기 →</button></div>{fav_home_html}</section>
-        <section class="home-widget" id="home-due"><div class="widget-head"><h3>발굴사업 마감 임박 · 7일 이내</h3><button class="link-btn" onclick="openViewByName('calendar')">캘린더 →</button></div>{due_html}</section>
-        <section class="home-widget home-koica"><div class="widget-head"><h3>KOICA 발주계획</h3><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button></div><p class="market-sub">2027년 수집 발주계획 · 게시 사업 우선, 발주예정월 순 · 최대 4건</p>{koica_hl_html}</section>
+        <section class="home-widget home-koica"><div class="widget-head"><h3>KOICA 발주계획</h3><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button></div><p class="market-sub">2027년 수집 발주계획 · 게시 사업 우선, 발주예정월 순</p>{koica_hl_html}</section>
         <section class="home-widget" id="home-keywords"><div class="widget-head"><h3>키워드 매칭 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 3)">전체보기 →</button></div>{track_today_html}</section>
       </div>
       <div class="market-heading"><h2>02. 시장 현황</h2><div class="market-periods" role="group" aria-label="시장 집계 기간"><button type="button" data-period="7" onclick="renderMarket(7)">7일</button><button type="button" data-period="30" onclick="renderMarket(30)">30일</button><button type="button" data-period="90" onclick="renderMarket(90)">90일</button><button type="button" data-period="365" onclick="renderMarket(365)">1년</button></div></div>

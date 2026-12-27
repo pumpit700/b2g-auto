@@ -217,3 +217,40 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
 
 /* Home progress is a fixed display badge; actions and deadline details live in the list. */
 :is(#home-fav,#home-due) .home-item-meta .st-badge{display:inline-flex;align-items:center;justify-content:center;min-width:66px;padding:3px 7px;white-space:nowrap;font-size:11px;font-weight:600;line-height:1.35}
+
+/* Home overview: independent equal-width panels, five items per page. */
+.home-work{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"latest fav" "koica keywords";align-items:stretch}
+.home-work #home-latest{grid-area:latest}.home-work #home-fav{grid-area:fav}.home-work .home-koica{grid-area:koica}.home-work #home-keywords{grid-area:keywords}
+.home-work .home-widget{min-width:0;display:flex;flex-direction:column}
+.home-work .home-page-list{flex:1;display:flex;flex-direction:column;min-width:0}
+.home-work .home-page-list .home-item{background:var(--card);min-height:68px;box-sizing:border-box}
+.home-work .home-page-list .home-item.home-visible-even{background:var(--row-alt)}
+.home-work .home-page-list .home-item:hover{background:var(--row-hover)}
+.home-work .home-page-list .home-item[hidden],.home-pagination[hidden]{display:none!important}
+.home-pagination{display:flex;justify-content:center;align-items:center;gap:14px;border-top:1px solid var(--border-light);margin-top:auto;min-height:35px;padding:2px 8px}
+.home-pagination button{border:0;background:transparent;color:var(--primary);font-size:23px;line-height:1;width:36px;min-height:32px;border-radius:5px;cursor:pointer}
+.home-pagination button:disabled{color:var(--muted);opacity:.4;cursor:default}
+.home-pagination button:focus-visible{outline:2px solid var(--primary)}
+.home-page-number{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.home-work .home-title-link{font-weight:600}
+.home-work .home-page-list .home-action-item{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:5px 8px;align-items:center}
+.home-work .home-action-item .home-item-body{display:contents}
+.home-work .home-action-item .home-item-body>div:nth-child(2){grid-column:2;grid-row:1;min-width:0}
+.home-work .home-action-item .home-item-meta{grid-column:3;grid-row:1 / span 3;align-self:center;justify-content:flex-end;flex-direction:column;margin:0}
+.home-work .home-action-item .home-item-sub{grid-column:2;grid-row:2;line-height:1.35}
+.home-work .home-action-item .home-item-foot{grid-column:2;grid-row:3;flex-direction:row;align-items:center;gap:4px;margin:0}
+.home-work .home-action-item .home-star{grid-column:1;grid-row:1 / span 3;align-self:center}
+.home-work .home-item .st-badge{white-space:nowrap}
+.home-work .home-action-item .home-title-link{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:left;max-width:100%;line-height:1.4}
+.home-work .home-action-item .home-item-sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-work .home-koica .home-item{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center}
+.home-work .home-koica .home-item .home-star{grid-column:1;grid-row:1}
+.home-work .home-koica .home-item>.st-badge{grid-column:3;grid-row:1}
+.home-work .home-koica .home-item-body{grid-column:2;grid-row:1;width:auto}
+.home-work .home-koica .home-title-link{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;line-height:1.4}
+@media(max-width:780px){.home-work{grid-template-columns:minmax(0,1fr);grid-template-areas:"latest" "fav" "koica" "keywords"}.home-work .home-page-list .home-item{min-height:76px}}
+
+/* Reserve the five-row viewport on a short final page as well. */
+.home-work .home-page-list{--home-row-size:84px;min-height:calc(var(--home-slots,0)*var(--home-row-size))}
+.home-work .home-page-list .home-item{min-height:var(--home-row-size);flex:0 0 auto}
+@media(max-width:1024px){.home-work .home-page-list{--home-row-size:98px}}
