@@ -484,6 +484,7 @@ function renderHomePage(box,requested=Number(box.dataset.homePage||0)){
  const all=[...list.children].filter(el=>el.classList.contains('home-item'));
  const eligible=all.filter(el=>!el.hasAttribute('data-latest-until')||Number(el.dataset.latestUntil)>Date.now());
  const pages=Math.max(1,Math.ceil(eligible.length/HOME_PAGE_SIZE));
+ list.style.setProperty('--home-slots',String(Math.min(HOME_PAGE_SIZE,eligible.length)));
  const page=Math.max(0,Math.min(pages-1,requested||0));
  box.dataset.homePage=String(page);
  const visible=new Set(eligible.slice(page*HOME_PAGE_SIZE,(page+1)*HOME_PAGE_SIZE));
