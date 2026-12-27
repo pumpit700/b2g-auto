@@ -3099,41 +3099,6 @@ def run_scan():
         "bid_frgcpt": (bid_base, "getBidPblancListInfoFrgcpt02", "외자", None, 10),
     }
 
-    history_state = read_json(STATE)
-    history_done = history_state.get("history_windows_v1", {})
-    history_floor = today.date() - datetime.timedelta(days=364)
-
-    def collect_history(base, path, category, extra=None):
-        if HISTORY_BATCH == 0:
-            return []
-        collected = []
-        attempted = 0
-        # One missing five-day window per endpoint per run; retry incomplete windows.
-        completed = set(history_done.get(path, []))
-        end = today.date() - datetime.timedelta(days=6)
-        while end >= history_floor:
-            begin = max(history_floor, end - datetime.timedelta(days=4))
-            token = begin.isoformat() + "/" + end.isoformat()
-            # Fixed calendar windows prevent a moving daily cursor from re-fetching everything.
-            if all((begin + datetime.timedelta(days=i)).isoformat() in completed for i in range((end-begin).days+1)):
-                end = begin - datetime.timedelta(days=1)
-                continue
-            params = dict(extra or {})
-            params.update(inqryBgnDt=begin.strftime("%Y%m%d0000"), inqryEndDt=end.strftime("%Y%m%d2359"))
-            if "orderBgnYm" in params:
-                params.update(orderBgnYm=begin.strftime("%Y%m"), orderEndYm=end.strftime("%Y%m"))
-            rows = fetch_g2b_api(base, path, category, params, max_pages=10)
-            attempted += 1
-            if API_COMPLETE.get((path, category), False):
-                completed.update((begin + datetime.timedelta(days=i)).isoformat() for i in range((end-begin).days+1))
-                history_done[path] = sorted(d for d in completed if d >= history_floor.isoformat())
-            print(f"   -> 과거 수집 {path} {token}: {len(rows)}건")
-            collected.extend(rows)
-            if attempted >= HISTORY_BATCH:
-                break
-            end = begin - datetime.timedelta(days=1)
-        return collected
-
     results_map = {}
     with ThreadPoolExecutor(max_workers=2) as executor:
         future_to_key = {executor.submit(fetch_g2b_api, *args): key for key, args in tasks.items()}
@@ -3144,21 +3109,29 @@ def run_scan():
             except Exception:
                 results_map[key] = []
 
-    recent_complete = all(API_COMPLETE.get((args[1], args[2]), False) for args in tasks.values())
-    recent_bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt"))
-    for key, (base, path, category, extra, pages) in tasks.items():
-        results_map[key] = collect_history(base, path, category, extra) + results_map[key]
-
     raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", [])
     raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", [])
     raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", [])
 
 
     def fetch_awards_1year(base_url, api_path, category_name):
-        recent = fetch_g2b_api(base_url, api_path, category_name, max_pages=10)
-        return collect_history(base_url, api_path, category_name) + recent
+        items_all = []
+        cur_end = today
+        while cur_end.date() > award_cutoff_date:
+            cur_start = max(
+                cur_end - datetime.timedelta(days=29),
+                datetime.datetime(award_cutoff_date.year, award_cutoff_date.month, award_cutoff_date.day, 0, 0, tzinfo=KST),
+            )
+            ep = {
+                "inqryBgnDt": cur_start.strftime("%Y%m%d0000"),
+                "inqryEndDt": cur_end.strftime("%Y%m%d2359"),
+            }
+            items_all.extend(fetch_g2b_api(base_url, api_path, category_name, extra_params=ep, max_pages=10))
+            cur_end = cur_start - datetime.timedelta(days=1)
+        return items_all
 
-    print("   -> 낙찰결과 최근분 및 미수집 과거 구간 수집 중...")
+
+    print("   -> 낙찰결과 최근 1년치(30일 단위 분할) 수집 중...")
     award_tasks = [
         (scs_base, "getScsbidListSttusThng", "물품"),
         (scs_base, "getScsbidListSttusServc", "용역"),
@@ -3476,23 +3449,6 @@ def run_scan():
     df_track_out = sorted_notice_frame(df_track_out, "등록일시")
     df_fav_out = sorted_notice_frame(df_fav_out, "등록일시")
 
-    def merge_history(name, fresh, keys, date_field):
-        old = load_existing_sheet_df(sh, name)
-        if fresh.empty:
-            return old
-        combined = pd.concat([old, fresh], ignore_index=True).fillna("")
-        valid_keys = [k for k in keys if k in combined.columns]
-        if valid_keys:
-            combined = combined.drop_duplicates(subset=valid_keys, keep="last")
-        if date_field in combined:
-            combined = combined[combined[date_field].map(lambda v: (parse_date_safe(v) or today.date()) >= history_floor)]
-        return sorted_notice_frame(combined, date_field)
-
-    df_plan_out = merge_history("1. 발주계획", df_plan_out, ["발주계획번호", "사업명"], "진행일자")
-    df_pre_out = merge_history("2. 사전규격", df_pre_out, ["사전규격등록번호", "품명/사업명"], "규격공개일시")
-    df_bid_out = merge_history("3. 본규격", df_bid_out, ["공고번호"], "공고일시")
-    df_track_out = merge_history("4. 키워드 매칭 공고", df_track_out, ["현재단계", "공고/등록번호", "사업명"], "등록일시")
-
     if plan_results:
         write_and_style_sheet(sh, "1. 발주계획", df_plan_out, use_checkbox=True)
     else:
@@ -3536,15 +3492,14 @@ def run_scan():
         "5. 발굴대상 사업": df_fav_out,
         "6. 낙찰결과": df_awards if not df_awards.empty else pd.DataFrame(),
     }
-    scan_complete = recent_complete and all((plan_results, prespec_results, bid_results))
+    scan_complete = all(API_COMPLETE.get((args[1], args[2]), False) for args in tasks.values()) and all((plan_results, prespec_results, bid_results))
     if STAR_API:
         # A star may have changed during collection. Never publish the early snapshot.
         current, _, _ = load_and_sync_favorites_gsheet(sh)
         dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS, fill_value="").fillna("")
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
-    bid_complete = recent_bid_complete
-    next_state["history_windows_v1"] = history_done
+    bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt"))
     notice_rows = raw_bids
     if bid_complete and not next_state.get("notice_backfill_30_complete"):
         notice_rows = []
