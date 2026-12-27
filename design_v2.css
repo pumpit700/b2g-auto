@@ -419,3 +419,10 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
 
 @media(min-width:1025px){.notice-layout table.card-table td.card-title .read-target{max-width:clamp(250px,27vw,570px);}.notice-history-btn{display:inline-block;white-space:nowrap;vertical-align:middle;}}
 @media(max-width:1024px){.notice-layout table.card-table td.card-title>.notice-history-btn{grid-column:4;grid-row:2;justify-self:end;white-space:nowrap;}}
+
+/* Compact mobile/tablet listing typography; desktop and project titles unchanged. */
+@media(max-width:1024px){
+ .table-wrap table :is(td,th):not(.card-title),.table-wrap table td:not(.card-title) :is(.org-val,.company-val,.read-target,.bid-link,.num){font-size:12px!important;line-height:1.35!important;}
+ .table-wrap table.card-table tbody td:not(.card-title)::before{font-size:11px!important;}
+ .table-wrap table td:not(.card-title) :is(.org-btn,.copy-btn,.dl-btn,.stage-next){font-size:10px!important;}
+}
