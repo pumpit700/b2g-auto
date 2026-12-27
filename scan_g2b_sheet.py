@@ -1189,6 +1189,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     live = bool(STAR_API)
     dashboard_state = dashboard_state if dashboard_state is not None else read_json(STATE)
     koica_state = koica_state if koica_state is not None else read_json(KOICA_STATE)
+    change_events = list(dashboard_state.get("notice_changes", {}).values())
+    change_total = len(change_events) if dashboard_state.get("notice_last_complete") else "—"
+    change_counts = " · ".join(k + " " + str(sum(e.get("type") == k for e in change_events)) for k in ("정정", "취소", "재공고")) if dashboard_state.get("notice_last_complete") else "정상 수집 대기 중"
     changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"))
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
     bucket_json = json.dumps(BUCKETS, ensure_ascii=False)
@@ -1520,7 +1523,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     <div class="home-summary">
       <button class="home-metric" onclick="openHomeList('new')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg>신규 공고</div><div class="metric-value" id="newMetricValue">{new_plan_cnt+new_pre_cnt}<span>건</span></div><div class="metric-note" id="newMetricNote">현재 NEW · 발주 {new_plan_cnt} · 사전 {new_pre_cnt}<br>동일 사업 최신 단계만</div></button>
       <button class="home-metric" id="favMetric" onclick="openViewByName('g2b', 4)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
-      <button class="home-metric" onclick="openViewByName('koica')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg>KOICA 발주</div><div class="metric-value">{len(df_koica) if df_koica is not None else 0}<span>건</span></div><div class="metric-note">2027년 발주계획 · 수집 목록<br>게시 {koica_posted_cnt}건</div></button>
+      <button class="home-metric" onclick="openViewByName('changes')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg>변경된 공고</div><div class="metric-value">{change_total}<span>건</span></div><div class="metric-note">{change_counts}<br>수집된 변경이력 전체</div></button>
       <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13m5.5 12 5 5"/></svg>키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
     </div>
     <div class="dashboard-home">
