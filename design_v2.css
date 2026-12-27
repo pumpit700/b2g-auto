@@ -401,3 +401,18 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
  .table-wrap table.card-table tbody td.card-title > .stage-next{grid-column:4;grid-row:2;justify-self:end;}
  .table-wrap table.card-table tbody td.card-title:not(:has(> .stage-next)) > .copy-btn{grid-column:4;}
 }
+
+/* Match the main procurement listing: compact single-line desktop rows. */
+@media(min-width:1025px){
+ .notice-layout .table-wrap{overflow-x:auto;}
+ .notice-layout table.card-table{table-layout:auto;width:100%;min-width:1200px;}
+ .notice-layout table.card-table :is(th,td){white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important;padding:10px 8px;}
+ .notice-layout table.card-table tbody td.card-title{min-width:clamp(360px,34vw,680px);}
+ .notice-layout table.card-table td.card-title .read-target{max-width:clamp(340px,33vw,660px);}
+ .notice-layout table.card-table td[data-label="변경내용"]{min-width:180px;max-width:300px;overflow:hidden;text-overflow:ellipsis;}
+ .notice-layout table.card-table td[data-label="변경내용"]>div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px;}
+ .notice-layout table.card-table td:is([data-label="공고일시"],[data-label="확인일시"]){min-width:145px;}
+}
+.notice-layout .bid-link{color:var(--text);text-decoration:none;}
+.notice-layout .bid-link:hover{text-decoration:underline;}
+@media(max-width:1024px){.notice-layout .notice-event td:not(.card-title){word-break:keep-all;}.notice-layout .notice-event td:is([data-label="공고일시"],[data-label="확인일시"]){white-space:nowrap!important;}}
