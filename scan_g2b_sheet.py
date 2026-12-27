@@ -962,13 +962,15 @@ def resolve_direct_bid_link(row):
     return ""
 
 
-def status_badge_html(val):
+def display_progress(val):
     s = str(val or "").strip()
+    return {"투찰예정": "입찰예정", "영업보호 걸림": "영업보호걸림"}.get(s, s)
+
+def status_badge_html(val):
+    s = display_progress(val)
     if not s:
         return ""
-    if s == "영업보호 걸림":
-        s = "영업보호걸림"
-    cls_map = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","투찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"}
+    cls_map = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"}
     return f'<span class="st-badge {cls_map.get(s, "st-default")}">{html.escape(s)}</span>'
 
 
@@ -1371,8 +1373,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     status_counts = {}
     if not df_fav_tmp.empty and "발굴 진행상태" in df_fav_tmp.columns:
-        for st in STATUS_OPTIONS:
-            status_counts[st] = int((df_fav_tmp["발굴 진행상태"].astype(str).str.strip() == st).sum())
+        for st in map(display_progress, STATUS_OPTIONS):
+            status_counts[st] = int((df_fav_tmp["발굴 진행상태"].map(display_progress) == st).sum())
     fav_status_html = "".join(
         f'<div class="status-pill-row">{status_badge_html(st)}<span>{cnt}건</span></div>'
         for st, cnt in status_counts.items() if cnt > 0
@@ -1412,7 +1414,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     weekly_lines = [f"[주간 활동 현황 - {today.strftime('%Y-%m-%d')}]", "", "1. 발굴대상 사업 진행 현황"]
     if not df_fav_tmp.empty:
         for _, r in df_fav_tmp.head(10).iterrows():
-            weekly_lines.append(f"- [{r.get('발굴 진행상태', '확인중')}] {r.get('사업명', '')} ({r.get('발주/수요기관', '')})")
+            weekly_lines.append(f"- [{display_progress(r.get('발굴 진행상태', '확인중'))}] {r.get('사업명', '')} ({r.get('발주/수요기관', '')})")
     else:
         weekly_lines.append("- 등록된 발굴대상 사업 없음")
     weekly_lines.extend(["", "2. 주요 키워드 매칭 공고"])
@@ -1432,7 +1434,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     "date": d.strftime("%Y-%m-%d"),
                     "title": str(r.get("사업명", "")),
                     "org": str(r.get("발주/수요기관", "")),
-                    "status": str(r.get("발굴 진행상태", "") or "확인중"),
+                    "status": display_progress(r.get("발굴 진행상태", "") or "확인중"),
                 })
     cal_events_json = json.dumps(cal_events_list, ensure_ascii=False).replace("<", "\\u003c")
 
@@ -1556,7 +1558,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             due_attr = f' data-home-due="{due_date.isoformat()}"' if due_date else ""
             progress_attr = ""
             if tab_name == fav_name:
-                progress = str(row.get("발굴 진행상태", "") or "").strip().replace("영업보호 걸림", "영업보호걸림")
+                progress = display_progress(row.get("발굴 진행상태", ""))
                 progress_deadline = parse_date_safe(row.get("마감/발주시기", "")) if stage_of(tab_name, row) != "1. 발주계획" else None
                 progress_attr = f' data-progress-status="{html.escape(progress, quote=True)}" data-progress-deadline="{progress_deadline.isoformat() if progress_deadline else ""}"'
             rows_html.append(f'<tr data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}{progress_attr}>{"".join(tds)}</tr>')
@@ -2572,7 +2574,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
 
   const progressGroups = [
-    ['확인중','check'],['견적중','quote'],['영업보호걸림','lock'],['투찰예정','bid'],
+    ['확인중','check'],['견적중','quote'],['영업보호걸림','lock'],['입찰예정','bid'],
     ['입찰완료','done'],['결과대기중','wait'],['보류','hold'],['포기','drop'],['미지정','hold']
   ];
   let groupedProgress = true;

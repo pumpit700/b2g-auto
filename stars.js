@@ -44,10 +44,12 @@
   }
 
   const isAdmin = () => Boolean(device?.key && state?.device && device.fingerprint === state.device);
-  const progressOptions = ["확인중","견적중","영업보호걸림","투찰예정","보류","포기","입찰완료","결과대기중"];
-  const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","투찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
-  const normalizeProgress = s => s === '영업보호 걸림' ? '영업보호걸림' : String(s || '');
-  const supportsProgress = () => Array.isArray(state?.statusOptions) && progressOptions.every(s=>state.statusOptions.includes(s));
+  const progressOptions = ["확인중","견적중","영업보호걸림","입찰예정","보류","포기","입찰완료","결과대기중"];
+  const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
+  const normalizeProgress = s => s === '영업보호 걸림' ? '영업보호걸림' : s === '투찰예정' ? '입찰예정' : String(s || '');
+  // Keep the deployed Apps Script protocol compatible with existing stored values.
+  const apiProgress = s => s === '입찰예정' && !state?.statusOptions?.includes(s) ? '투찰예정' : s;
+  const supportsProgress = () => Array.isArray(state?.statusOptions) && progressOptions.every(s=>state.statusOptions.includes(apiProgress(s)));
 
   function showAccess() {
     const admin = isAdmin();
@@ -218,7 +220,7 @@
       const files = [1,2,3].map(n=>safe(r['규격서링크'+n])).filter(Boolean);
       const url = stage==='본규격' && /^https?:\/\/(www\.)?g2b\.go\.kr\/link\//i.test(r['링크']) ? r['링크'] : '';
       const link = (url, label, cls) => `<a class="${cls}" href="${escaped(url)}" target="_blank" rel="noopener">${escaped(label)}</a>`;
-      const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크')).map(([k,v])=>[k==='발주/수요기관'?'발주기관':k,v])}));
+      const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크')).map(([k,v])=>[k==='발주/수요기관'?'발주기관':k,k==='발굴 진행상태'?normalizeProgress(v):v])}));
       const homeTitle = url ? link(url,title,'home-title-link') :
         `<button class="home-title-link" data-detail="${detail}" onclick="showHomeDetail(this)">${escaped(title)}</button>`;
       const statusHtml = '<span class="st-badge progress-read '+(progressClass[status]||'progress-hold')+'">'+escaped(status||'미지정')+'</span>';
@@ -336,7 +338,8 @@
   }
 
   async function signed(change) {
-    const message = JSON.stringify({...change, version:state.version,
+    const wireChange = change.status ? {...change, status:apiProgress(change.status)} : change;
+    const message = JSON.stringify({...wireChange, version:state.version,
       origin:location.origin, time:Math.floor(Date.now()/1000)});
     const bytes = await crypto.subtle.sign('HMAC', device.key,
       new TextEncoder().encode(message));

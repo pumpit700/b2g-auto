@@ -617,11 +617,11 @@ class Stars(unittest.TestCase):
                 expect(select).to_be_enabled()
                 expect(select.locator('option')).to_have_count(8)
                 expect(viewer.locator('#panel-4 .progress-select')).to_be_hidden()
-                for value in ("견적중","영업보호걸림","입찰완료","결과대기중"):
+                for value in ("견적중","영업보호걸림","입찰예정","입찰완료","결과대기중"):
                     select.select_option(value)
                     expect(select).to_be_enabled()
                     expect(select).to_have_value(value)
-                    self.assertEqual(call({'stats':True})['tabs'][FAVORITES][1][1],value)
+                    self.assertEqual(call({'stats':True})['tabs'][FAVORITES][1][1],"투찰예정" if value=="입찰예정" else value)
                 expect(viewer.locator('#panel-4 .progress-read')).to_have_text("결과대기중",timeout=12000)
                 expect(admin.locator('#home-fav .progress-read')).to_have_text("결과대기중")
                 group=admin.locator('#panel-4 [data-progress-group="결과대기중"]')
