@@ -390,3 +390,14 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
 }
 
 .period-search{background:#345b91;color:#fff;border:1px solid #345b91;border-radius:5px;padding:8px 14px;font:inherit;cursor:pointer;white-space:nowrap}
+
+/* Consistent mobile title width, independent of action count. */
+@media(max-width:1024px){
+ .table-wrap table.card-table tbody td.card-title:has(> .read-target){display:grid!important;grid-template-columns: max-content minmax(0,1fr) max-content max-content;align-items:start!important;column-gap:6px;row-gap:3px;}
+ .table-wrap table.card-table tbody td.card-title > .new-badge{grid-column:1;grid-row:1;align-self:start!important;}
+ .table-wrap table.card-table tbody td.card-title > .read-target{grid-column:2 / -1;grid-row:1;min-width:0!important;white-space:normal!important;line-height:1.35!important;}
+ .table-wrap table.card-table tbody td.card-title:not(:has(> .new-badge:not([hidden]))) > .read-target{grid-column:1 / -1;}
+ .table-wrap table.card-table tbody td.card-title > .copy-btn{grid-column:3;grid-row:2;justify-self:end;}
+ .table-wrap table.card-table tbody td.card-title > .stage-next{grid-column:4;grid-row:2;justify-self:end;}
+ .table-wrap table.card-table tbody td.card-title:not(:has(> .stage-next)) > .copy-btn{grid-column:4;}
+}
