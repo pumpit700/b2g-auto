@@ -218,6 +218,51 @@ class Stars(unittest.TestCase):
             expect(page.locator('#specActions a')).to_have_attribute('download','R26BD00320081-2.hwpx')
             browser.close()
 
+    def test_star_registration_between_tabs(self):
+        import base64
+        import hashlib
+        import secrets
+        code = secrets.token_urlsafe(48)
+        fingerprint = base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+        api = 'http://127.0.0.1:8600'
+        with patch.object(d, 'STAR_API', api):
+            html = Book().page()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+            context = browser.new_context()
+            site = 'http://127.0.0.1:8500/'
+            context.route(site+'**', lambda r:r.fulfill(content_type='text/html', body=html))
+            def response(r):
+                r.fulfill(headers={'Access-Control-Allow-Origin':'*'},
+                          json={'device':fingerprint,'tag':'test','version':'test','records':[],'koicaIds':[]})
+            context.route(api+'/**',response)
+            first = context.new_page()
+            first.goto(site+'#g2b-2')
+            expect(first.locator('#starRole')).to_contain_text('등록 정보가 없습니다')
+            star = first.locator('#panel-2 [data-star]').first
+            expect(star).to_be_disabled()
+            star.dispatch_event('pointerup')
+            expect(first.locator('#starMessage')).to_contain_text('보기 전용')
+            second = context.new_page()
+            second.goto(site+'#admin')
+            second.locator('#starSetup').click()
+            second.fill('#starCode', code)
+            second.locator('#starSetup').click()
+            expect(star).to_be_enabled()
+            first.goto(site+'?v=updated#admin')
+            expect(first.locator('#starRole')).to_contain_text('관리할 수 있습니다')
+            first.route(api+'/**',lambda r:r.abort())
+            first.reload()
+            expect(first.locator('#starRole')).to_contain_text('등록 정보가 남아 있습니다')
+            first.unroute(api+'/**')
+            first.locator('#starRetry').click()
+            expect(star).to_be_enabled()
+            fingerprint = 'other-registration'
+            first.reload()
+            expect(first.locator('#starRole')).to_contain_text('현재 코드와 다릅니다')
+            expect(star).to_be_disabled()
+            browser.close()
+
     def test_scan_during_change(self):
         book = Book()
         def change(number, value):

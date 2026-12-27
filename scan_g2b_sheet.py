@@ -1613,8 +1613,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     star_admin = ""
     if live:
         star_script = Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
-        star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole">보기 전용</p>
-        <button class="copy-btn" id="starSetup">관리자 브라우저 등록</button>
+        star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole" role="status">별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…</p>
+        <button type="button" class="copy-btn" id="starRetry">등록 상태 다시 확인</button>
+        <button class="copy-btn" id="starSetup" hidden>관리자 브라우저 등록</button>
         <input hidden type="password" autocomplete="off" placeholder="시트에서 발급한 코드 입력" id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
     page = f'''<!DOCTYPE html>
 <html lang="ko">
@@ -2063,6 +2064,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .home-star {{ color:var(--muted); font-size:23px; text-decoration:none!important; line-height:1; display:inline-flex; align-items:center; justify-content:center; min-width:30px; min-height:32px; }}
   button.home-star {{ background:none; padding:0; border:0; cursor:pointer; }}
   button.home-star:disabled {{ opacity:1; cursor:default; }}
+  #starRetry, #starSetup {{ margin:0 4px 6px 0; padding:8px 12px; font-size:13px; }}
   #starMessage {{ position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#182435; color:white; padding:12px 18px; border-radius:12px; z-index:10000; width:max-content; max-width:90vw; font-size:14px; }}
   .home-star.registered {{ color:#d29b10; }}
   .home-title-link {{ display:inline; padding:0; background:none; border:0; text-align:left; color:var(--text); text-decoration:none; font:inherit; font-size:14px; font-weight:600; line-height:1.5; overflow-wrap:anywhere; cursor:pointer; }}

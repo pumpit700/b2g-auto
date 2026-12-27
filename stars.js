@@ -3,6 +3,8 @@
   const byId = id => document.getElementById(id);
   const role = byId('starRole');
   const setup = byId('starSetup');
+  const retry = byId('starRetry');
+  let storage = 'loading', connectionError = '', readId = 0;
   const status = document.createElement('div');
   status.id = 'starMessage';
   status.setAttribute('role', 'status');
@@ -41,7 +43,60 @@
     });
   }
 
-  const isAdmin = () => Boolean(device && state && device.fingerprint === state.device);
+  const isAdmin = () => Boolean(device?.key && state?.device && device.fingerprint === state.device);
+
+  function showAccess() {
+    const admin = isAdmin();
+    const code = byId('starCode');
+    setup.hidden = admin || !state || storage !== 'ready';
+    if (setup.hidden) {
+      code.hidden = true;
+      code.value = '';
+      setup.textContent = '관리자 브라우저 등록';
+    }
+    if (connectionError) {
+      role.textContent = connectionError + (device?.key ? ' 이 브라우저에 등록 정보가 남아 있습니다.' : '');
+    } else if (!state || storage === 'loading') {
+      role.textContent = '별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…';
+    } else if (storage === 'failed') {
+      role.textContent = '이 브라우저의 저장소를 읽지 못했습니다. 일반 창에서 등록 상태를 다시 확인하세요.';
+    } else if (admin) {
+      role.textContent = '이 브라우저에서 별표를 관리할 수 있습니다.';
+    } else if (device?.key) {
+      role.textContent = '보기 전용 · 저장된 등록 코드가 현재 코드와 다릅니다. 가장 최근에 발급한 코드로 등록하세요.';
+    } else {
+      role.textContent = '보기 전용 · 이 브라우저에 저장된 등록 정보가 없습니다. 등록했던 브라우저와 프로필을 확인하거나 기존 코드를 입력하세요.';
+    }
+  }
+
+  // Other tabs and restored pages can outlive a registration. Read the local
+  // non-exportable key again without sending the code or key to another tab.
+  async function readDevice() {
+    const current = ++readId;
+    const before = device;
+    try {
+      const saved = await keyStore();
+      if (current !== readId) return;
+      device = saved;
+      storage = 'ready';
+    } catch {
+      if (current !== readId) return;
+      storage = 'failed';
+      device = undefined;
+    }
+    if (state && (before?.fingerprint !== device?.fingerprint || !!before?.key !== !!device?.key)) paint();
+    else showAccess();
+  }
+  function checkAccess() {
+    readDevice();
+    sync();
+  }
+  retry.onclick = checkAccess;
+  // Broadcast only a change notification. Each tab reads its own origin's key store.
+  const registrationEvent = 'g2b-star-registration-updated';
+  window.addEventListener('storage', event => {
+    if (event.key === registrationEvent) checkAccess();
+  });
   setup.onclick = async () => {
     const code = byId('starCode');
     if (code.hidden) {
@@ -60,8 +115,13 @@
         return;
       }
       const key = await crypto.subtle.importKey('raw', bytes, {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
-      device = await keyStore({key, fingerprint});
+      const saved = await keyStore({key, fingerprint});
+      ++readId;
+      device = saved;
+      storage = 'ready';
       paint();
+      try { localStorage.setItem(registrationEvent, String(Date.now())); } catch { /* recheck on focus */ }
+      notify('이 브라우저에 관리자 등록을 저장했습니다.', 3000);
     } catch {
       notify('이 브라우저에서는 기기 등록 정보를 저장할 수 없습니다.', 6000);
     }
@@ -93,9 +153,7 @@
   function paint() {
     if (!state) return;
     const admin = isAdmin();
-    role.textContent = admin ? '이 브라우저에서 별표를 관리할 수 있습니다.' : '보기 전용';
-    setup.hidden = admin;
-    if (admin) byId('starCode').hidden = true;
+    showAccess();
     const ready = Array.isArray(state.koicaIds);
     const selected = new Set([...state.ids, ...(ready ? state.koicaIds : [])]);
     if (pending) {
@@ -259,6 +317,7 @@
     if (!change) readController = controller;
     const timeout = setTimeout(() => controller.abort(), 15000);
     busy = true;
+    retry.disabled = true;
     let refresh = false;
     const previous = state;
     try {
@@ -271,7 +330,7 @@
       const url = change ? endpoint : endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
       const response = await fetch(url, {...options, credentials:'omit', redirect:'follow', signal:controller.signal});
       if (!response.ok) throw new Error();
-      const data = await response.json();
+      const data = await response.json().catch(() => { throw Error('format'); });
       if (!change && pending) return;
       if (change && (data.error===409 || data.error===403)) {
         refresh = true;
@@ -279,7 +338,8 @@
           '공고 또는 목록이 변경됐습니다. 최신 상태를 확인하고 다시 눌러 주세요.', 6000);
         return;
       }
-      if (data.error) throw new Error();
+      if (data.error) throw Error('service');
+      connectionError = '';
       if (!data.unchanged) {
         render(project(data));
         etag = data.tag;
@@ -287,8 +347,13 @@
       if (change) notify('별표를 저장했습니다.', 1800);
       else if (failures) notify('최신 별표를 확인했습니다.', 2800);
       failures = 0;
-    } catch {
+    } catch (error) {
       if (!change && pending) return;
+      if (!change) {
+        connectionError = error.message === 'format' ? '구글 웹 앱 응답을 읽을 수 없습니다. 배포 권한을 확인하세요.' :
+          error.message === 'service' ? '구글 웹 앱이 별표 목록을 불러오지 못했습니다.' :
+          '별표 서버에 연결하지 못했습니다. 잠시 후 다시 확인하세요.';
+      }
       failures++;
       notify(change ? '저장을 확인하지 못했습니다. 다시 조회 후 별표를 확인해 주세요.' :
         '별표 연결이 끊겼습니다. 자동으로 다시 확인합니다.');
@@ -297,8 +362,10 @@
       if (!change) readController = null;
       if (!change && pending) return;
       busy = false;
+      retry.disabled = false;
       pending = null;
       if (change || previous !== state) paint();
+      else showAccess();
       schedule(refresh && change ? 50 : Math.min(60000, 5000 * 2 ** Math.min(failures,4)));
     }
   }
@@ -313,7 +380,15 @@
       }
     } else sync({id, active:!state.ids.includes(id)});
   });
-  document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : sync());
-  window.addEventListener('online', () => sync());
-  keyStore().then(saved => device = saved).catch(() => { role.textContent = '이 브라우저는 보기 전용입니다.'; }).finally(() => sync());
+  document.addEventListener('pointerup', event => {
+    const button = event.target.closest('[data-star]:disabled');
+    if (!button || pending) return;
+    const reason = !isAdmin() || !state ? role.textContent : button.title;
+    notify(reason, 5500);
+    if (!isAdmin()) readDevice();
+  }, true);
+  document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : checkAccess());
+  window.addEventListener('pageshow', e => { if (e.persisted) checkAccess(); });
+  window.addEventListener('online', checkAccess);
+  checkAccess();
 })();
