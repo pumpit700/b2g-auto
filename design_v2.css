@@ -178,3 +178,8 @@ header .refresh-details .refresh-pop{right:0;left:auto;max-width:calc(100vw - 28
   #view-g2b table.card-table td.card-title .read-target{flex:1 1 0;min-width:0;text-align:left;overflow-wrap:anywhere}
   #view-g2b table.card-table td[data-label="발굴 진행상태"] .progress-control{margin-left:auto;min-width:0}
 }
+
+/* KOICA row striping follows visible rows, not the original unfiltered row numbers. */
+#view-koica table.card-table tbody tr:not([hidden]){background:var(--card)}
+#view-koica table.card-table tbody tr:nth-child(even of :not([hidden])){background:var(--row-alt)}
+#view-koica table.card-table tbody tr:not([hidden]):hover{background:var(--row-hover)}
