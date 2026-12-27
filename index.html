@@ -1063,9 +1063,10 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
 }
 
 @media(max-width:1024px){
- .notice-layout .table-wrap{border:0!important;background:transparent!important;box-shadow:none!important;}
- .notice-layout table.card-table tbody tr.notice-event{border:1px solid var(--border)!important;border-radius:10px!important;margin-bottom:6px!important;padding:8px 12px!important;background:var(--card)!important;box-sizing:border-box;}
- .notice-layout table.card-table tbody tr.notice-event:nth-child(even){background:var(--row-alt)!important;}
+ .table-wrap:has(>table.card-table),.table-wrap>table.card-table,.table-wrap>table.card-table>tbody{border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;}
+ .notice-layout{padding:10px 14px;}
+ .notice-layout table.card-table tbody tr.notice-event{border:1px solid var(--border);border-radius:10px;padding:5px 10px!important;margin-bottom:5px!important;background:var(--card);box-sizing:border-box;}
+ .notice-layout table.card-table tbody tr.notice-event.visible-even{background:var(--row-alt);}
  .notice-layout table.card-table tbody td.card-title > button.notice-history-btn{font-size:10px!important;line-height:1.2!important;padding:4px 6px!important;min-height:22px!important;height:auto!important;min-width:0!important;white-space:nowrap;}
 }
 
@@ -1736,7 +1737,7 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
     const totals={'':0,'정정':0,'취소':0,'재공고':0};
     document.querySelectorAll('.notice-event').forEach(el=>{if(periodMatch('noticePeriod',el.dataset.periodDate)){totals['']++;if(el.dataset.kind in totals)totals[el.dataset.kind]++;}});
     document.querySelectorAll('.notice-stat').forEach(el=>{if(el.querySelector('strong').textContent!=='—')el.querySelector('strong').textContent=totals[el.dataset.filter]||0;});
-    document.querySelectorAll('.notice-event').forEach(el=>{const show=periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show)count++;});
+    document.querySelectorAll('.notice-event').forEach(el=>{const show=periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show){el.classList.toggle('visible-even',count%2===1);count++;}});
     document.getElementById('noticeCount').textContent=count+'건';
     document.getElementById('noticeEmpty').style.display=count?'none':'';
   }
