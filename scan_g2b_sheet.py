@@ -1837,7 +1837,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>입찰 모니터링 통합 대시보드</title>
-<style>
+<style id="dashboardCss">
   :root {{
     --bg: #f2f2f7; --card: #ffffff; --text: #1c1c1e; --text-sub: #3a3a3c; --muted: #8e8e93;
     --border: rgba(60, 60, 67, 0.12); --border-light: rgba(60, 60, 67, 0.07);
@@ -2341,13 +2341,47 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 {design_css}
 .new-badge[hidden] {{ display:none!important; }}
 </style>
+<script>
+function layoutCssForMode(css, mode) {{
+  if(mode!=='pc'&&mode!=='mobile')return css;
+  const width=mode==='pc'?1440:420;
+  return css.replace(/@media\s*([^\x7b]+)(?=\x7b)/g,(all,query)=>{{
+    if(!/\((?:min|max)-width:/.test(query))return all;
+    const branches=query.split(',').map(branch=>{{
+      const checks=[...branch.matchAll(/\((min|max)-width:\s*(\d+)px\)/g)];
+      if(!checks.length)return mode==='pc'&&/pointer:\s*coarse/.test(branch)?'not all':branch.trim();
+      const pass=checks.every(m=>m[1]==='min'?width>=Number(m[2]):width<=Number(m[2]));
+      return pass?'all':'not all';
+    }});
+    return '@media '+branches.join(', ')+' ';
+  }});
+}}
+function preferredLayout() {{
+  try {{ const v=localStorage.getItem('g2b_layout');return v==='pc'||v==='mobile'?v:'auto'; }} catch(e){{return 'auto';}}
+}}
+const displayLayout=preferredLayout();
+if(displayLayout!=='auto'){{
+  document.documentElement.dataset.layout=displayLayout;
+  if(displayLayout==='pc')document.querySelector('meta[name="viewport"]').content='width=1440';
+  const style=document.getElementById('dashboardCss');
+  style.textContent=layoutCssForMode(style.textContent,displayLayout);
+}}
+function layoutIsMobile(limit=1024){{
+  return displayLayout==='pc'?false:displayLayout==='mobile'?420<=limit:window.innerWidth<=limit;
+}}
+function toggleLayout(){{
+  try {{localStorage.setItem('g2b_layout',layoutIsMobile()?'pc':'mobile');}}
+  catch(e){{return;}}
+  location.reload();
+}}
+</script>
 </head>
 <body>
 <div id="backdrop" class="backdrop" onclick="toggleMenu(false)"></div>
 <nav id="sidebar" class="sidebar">
   <div class="sidebar-head">
     <div class="brand">사업발굴 대시보드</div>
-    <div class="sidebar-actions"><button type="button" class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="다크모드 전환" aria-label="다크모드 전환">🌙</button><button class="close-btn" onclick="toggleMenu(false)" aria-label="메뉴 닫기">×</button></div>
+    <div class="sidebar-actions"><button type="button" class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="다크모드 전환" aria-label="다크모드 전환">🌙</button><button type="button" class="theme-btn layout-btn" id="layoutToggle" onclick="toggleLayout()" title="PC·모바일 보기 전환" aria-label="PC·모바일 보기 전환"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="3" width="16" height="12" rx="1.5"/><path d="M6 19h8M10 15v4"/><rect x="16" y="10" width="6" height="11" rx="1.5"/></svg></button><button class="close-btn" onclick="toggleMenu(false)" aria-label="메뉴 닫기">×</button></div>
   </div>
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></svg><span>홈</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>나라장터 공고</span></button>
@@ -2768,7 +2802,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   document.querySelectorAll('.table-wrap td .org-val,.table-wrap td.card-title .read-target').forEach(el => el.title ||= el.textContent.trim());
   function positionHomeSearch() {{
     const form = document.getElementById('homeHeaderSearch');
-    if (mobileSearch.matches) document.getElementById('homeSearchToggle').after(form);
+    if (layoutIsMobile(640)) document.getElementById('homeSearchToggle').after(form);
     else document.querySelector('.home-summary').before(form);
   }}
   mobileSearch.addEventListener('change', positionHomeSearch);
@@ -2781,7 +2815,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     hd.classList.toggle('search-open', open);
     toggle.setAttribute('aria-expanded', String(open));
     syncHeaderOffset();
-    if (open && window.matchMedia('(max-width:640px)').matches) document.getElementById('homeQuickSearch').focus();
+    if (open && layoutIsMobile(640)) document.getElementById('homeQuickSearch').focus();
   }}
   function jumpToSearch() {{
     const q = (document.getElementById('homeQuickSearch')?.value || '').trim();
@@ -2933,7 +2967,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const cap=panel.querySelector(".current-tab-cap");if(cap){{const title=cap.querySelector("strong")?.textContent||"";cap.replaceChildren(document.createTextNode("현재 보기: "),Object.assign(document.createElement("strong"),{{textContent:title}}),document.createTextNode(" (총 "+matchedRows.length+"건)"));}}
     refreshHomeListLabel();
     matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
-    const isMobile = window.innerWidth <= 1024;
+    const isMobile = layoutIsMobile();
     let pager = panel.querySelector('.pager');
 
     if(isFav && groupedProgress && allRows.some(tr=>tr.hasAttribute('data-progress-status'))) {{
