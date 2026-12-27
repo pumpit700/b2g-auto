@@ -1,40 +1,115 @@
-name: KOICA Daily Plan Scan (09:00 KST)
+name: KOICA Daily Plan Scan (09:07 KST + backup)
 
 on:
   schedule:
-    - cron: '0 0 * * *' # 매일 한국시간(KST) 오전 09:00 (UTC 00:00)
+    - cron: '7 0 * * *'
+    - cron: '37 0 * * *'
   workflow_dispatch:
+    inputs:
+      target:
+        description: 'Update target (all = G2B + KOICA; koica = KOICA only)'
+        required: true
+        type: choice
+        default: koica
+        options:
+          - koica
+          - all
+
+concurrency:
+  group: g2b-auto-scan
+  queue: max
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   koica-scan:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Check if today's KOICA update already succeeded
+        id: daily
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          python - <<'PYTHON'
+          import datetime as d, json, os
+          from pathlib import Path
+          tz = d.timezone(d.timedelta(hours=9))
+          done = False
+          try:
+              stamp = d.datetime.fromisoformat(json.loads(Path('koica_scan_status.json').read_text())['last_complete'])
+              done = stamp.astimezone(tz).date() == d.datetime.now(tz).date() and Path('koica_plan.xlsx').is_file() and Path('index.html').is_file()
+          except (OSError, ValueError, KeyError, TypeError):
+              pass
+          needed = os.environ['EVENT'] == 'workflow_dispatch' or not done
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('needed=' + str(needed).lower() + '\n')
+          print('Collection needed:', needed)
+          PYTHON
 
       - name: Setup Python
+        if: steps.daily.outputs.needed == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: Setup Chrome
+        if: steps.daily.outputs.needed == 'true'
         uses: browser-actions/setup-chrome@v1
 
       - name: Install dependencies
-        run: pip install pandas openpyxl xlrd lxml html5lib requests selenium webdriver-manager
+        if: steps.daily.outputs.needed == 'true'
+        run: pip install pandas openpyxl xlrd lxml html5lib requests selenium webdriver-manager gspread google-auth google-generativeai holidays
 
       - name: Run KOICA scan
+        if: steps.daily.outputs.needed == 'true'
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
         run: python koica_plan_scan.py
 
-      - name: Commit updated koica_plan.xlsx
+      - name: Rebuild dashboard (full only when manually requested)
+        if: steps.daily.outputs.needed == 'true'
+        env:
+          UI_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'all' && '0' || '1' }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+        run: python scan_g2b_sheet.py
+
+      - name: Prepare public dashboard
+        if: steps.daily.outputs.needed == 'true'
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add koica_plan.xlsx
-          git diff --staged --quiet || git commit -m "chore: update koica_plan.xlsx (daily 09:00)"
+          mkdir -p _site
+          cp index.html _site/index.html
+      - name: Configure Pages
+        if: steps.daily.outputs.needed == 'true'
+        uses: actions/configure-pages@v5
+      - name: Upload dashboard
+        if: steps.daily.outputs.needed == 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - name: Deploy dashboard
+        if: steps.daily.outputs.needed == 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
+      - name: Save completed update after successful deployment
+        if: steps.daily.outputs.needed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add koica_plan.xlsx koica_scan_status.json index.html
+          if [ -f dashboard_state.json ]; then git add dashboard_state.json; fi
+          git diff --staged --quiet || git commit -m "Update KOICA and dashboard"
           git push
