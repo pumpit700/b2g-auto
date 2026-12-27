@@ -199,7 +199,7 @@ def market_payload(state, now):
                 target=total['categories'].setdefault(c,[0,0,0])
                 for i,x in enumerate(nums): target[i]+=x
             for i,x in enumerate(v['budgets']): total['budgets'][i] += x
-        out[str(n)] = dict(total, start=start.isoformat(), end=end.isoformat(), covered=len(selected), first=selected[0][0] if selected else '', last=selected[-1][0] if selected else '', period=n)
+        out[str(n)] = dict(total, start=start.isoformat(), end=end.isoformat(), covered=len(selected), backfilled=sum(bool(v.get('backfill')) for _,v in selected), first=selected[0][0] if selected else '', last=selected[-1][0] if selected else '', period=n)
     return out
 
 def iso_label(value):
@@ -395,7 +395,7 @@ function renderMarket(period) {
  const d=MARKET_DATA[String(period)]; if(!d)return;
  document.querySelectorAll('.market-periods button').forEach(b=>{const active=b.dataset.period===String(period);b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
  const el=document.getElementById('marketCoverage');
- el.textContent=`${d.start} ~ ${d.end} · 수집 공고 기준 · ${d.covered}/${d.period}일 기록`+(d.covered<d.period?(d.covered?` (${d.first} ~ ${d.last} 중 기록 있는 날만, 미확보 제외)`:' (집계 기록 없음)'):'')+' · 당일 잠정 집계'+(d.covered<d.period?' · 미확보 기간은 합계에 포함되지 않습니다.':'');
+ el.textContent=`${d.start} ~ ${d.end} · 수집 공고 기준 · ${d.covered}/${d.period}일 기록`+(d.covered<d.period?(d.covered?` (${d.first} ~ ${d.last} 중 기록 있는 날만, 미확보 제외)`:' (집계 기록 없음)'):'')+' · 당일 잠정 집계'+(d.backfilled?' · 소급 '+d.backfilled+'일 (현재 분류 기준 적용)':'')+(d.covered<d.period?' · 미확보 기간은 합계에 포함되지 않습니다.':'');
  const counts=document.querySelectorAll('#marketCounts b');counts.forEach((b,i)=>b.textContent=d.covered?d.counts[i].toLocaleString('ko-KR')+'건':'—');
  const cats=document.getElementById('marketCategories'), amounts=document.getElementById('marketBudgets');
  cats.replaceChildren();amounts.replaceChildren();
