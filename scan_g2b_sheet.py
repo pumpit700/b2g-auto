@@ -813,6 +813,7 @@ UNQUOTED_KEY = requests.utils.unquote(DATA_GO_KR_KEY)
 
 
 API_COMPLETE = {}
+HISTORY_BATCH = max(0, min(5, int(os.environ.get("G2B_HISTORY_BATCH", "0") or "0")))
 
 def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_pages=10):
     api_key = (api_path, category_name)
@@ -844,10 +845,13 @@ def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_page
                     return all_items
                 body = data.get("response", {}).get("body", {})
                 items = body.get("items", [])
+                total_count = int(body["totalCount"])
+                if total_count < 0 or (not items and len(all_items) < total_count):
+                    raise ValueError("Incomplete API response")
                 success = True
                 break
             except Exception as e:
-                print(f"   [{category_name}:{api_path}] {page}p 시도 {attempt}/3 실패: {e}")
+                print(f"   [{category_name}:{api_path}] {page}p 시도 {attempt}/3 실패: {type(e).__name__}")
                 if attempt < 3:
                     time.sleep(4 * attempt)
 
@@ -861,8 +865,10 @@ def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_page
         for item in items:
             item["업무구분"] = category_name
         all_items.extend(items)
-        if len(items) < 999:
+        if len(all_items) >= total_count:
             API_COMPLETE[api_key] = True
+            break
+        if len(items) < 999:
             break
     print(f"   [{category_name}:{api_path}] 수집 {len(all_items)}건")
     return all_items
@@ -3043,6 +3049,10 @@ def run_scan():
     history_floor = today.date() - datetime.timedelta(days=364)
 
     def collect_history(base, path, category, extra=None):
+        if HISTORY_BATCH == 0:
+            return []
+        collected = []
+        attempted = 0
         # One missing five-day window per endpoint per run; retry incomplete windows.
         completed = set(history_done.get(path, []))
         end = today.date() - datetime.timedelta(days=6)
@@ -3058,12 +3068,16 @@ def run_scan():
             if "orderBgnYm" in params:
                 params.update(orderBgnYm=begin.strftime("%Y%m"), orderEndYm=end.strftime("%Y%m"))
             rows = fetch_g2b_api(base, path, category, params, max_pages=10)
+            attempted += 1
             if API_COMPLETE.get((path, category), False):
                 completed.update((begin + datetime.timedelta(days=i)).isoformat() for i in range((end-begin).days+1))
                 history_done[path] = sorted(d for d in completed if d >= history_floor.isoformat())
             print(f"   -> 과거 수집 {path} {token}: {len(rows)}건")
-            return rows
-        return []
+            collected.extend(rows)
+            if attempted >= HISTORY_BATCH:
+                break
+            end = begin - datetime.timedelta(days=1)
+        return collected
 
     results_map = {}
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -3078,7 +3092,7 @@ def run_scan():
     recent_complete = all(API_COMPLETE.get((args[1], args[2]), False) for args in tasks.values())
     recent_bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt"))
     for key, (base, path, category, extra, pages) in tasks.items():
-        results_map[key].extend(collect_history(base, path, category, extra))
+        results_map[key] = collect_history(base, path, category, extra) + results_map[key]
 
     raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", [])
     raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", [])
@@ -3087,7 +3101,7 @@ def run_scan():
 
     def fetch_awards_1year(base_url, api_path, category_name):
         recent = fetch_g2b_api(base_url, api_path, category_name, max_pages=10)
-        return recent + collect_history(base_url, api_path, category_name)
+        return collect_history(base_url, api_path, category_name) + recent
 
     print("   -> 낙찰결과 최근분 및 미수집 과거 구간 수집 중...")
     award_tasks = [
