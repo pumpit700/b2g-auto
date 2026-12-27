@@ -1,4 +1,5 @@
 import os
+import hashlib
 import re
 import json
 import time
@@ -1095,6 +1096,29 @@ def build_awards_stats_html(df_awards):
     </div>'''
 
 
+def format_koica_scope(value):
+    # Keep the source's paragraphs and indentation. Restore flattened list separators.
+    text = str(value).strip()
+    text = re.sub(r"(?<=\S)[ \t]+(?=[ㅇ○●▪■▲◆]|[-•][ \t])", "\n", text)
+    if re.search(r"(?:^|\s)1[.)][ \t]", text):
+        text = re.sub(r"(?<=\S)[ \t]+(?=\d{1,2}[.)][ \t])", "\n", text)
+    return text
+
+
+def koica_star(row):
+    # Duplicate titles can describe different contracts. Ignore row order, dates and budget.
+    def norm(column):
+        return " ".join(str(clean_val(row.get(column, ""))).split())
+    plan = ["2027", norm("수원국"), norm("입찰구분"), norm("발주명") or norm("사업명")]
+    if not plan[-1]:
+        return ""
+    identity = json.dumps([*plan, norm("입찰범위")], ensure_ascii=False)
+    key = hashlib.sha256(identity.encode()).hexdigest()
+    meta = html.escape(json.dumps(plan, ensure_ascii=False), quote=True)
+    return (f'<button type="button" class="home-star" disabled data-star="K:{key}" '
+            f'data-plan="{meta}" aria-label="관심사업 연결 확인 중">☆</button>')
+
+
 def format_koica_month(value):
     text = str(clean_val(value))
     digits = re.sub(r"[^0-9]", "", text)
@@ -1292,7 +1316,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         first = "".join(home_item(*pair) for pair in records[:limit])
         if len(records) > limit:
             rest = "".join(home_item(*pair) for pair in records[limit:])
-            first += f'<details class="home-more"><summary>더 보기 · {len(records)-limit}건</summary>{rest}</details>'
+            first += f'<div class="home-more" hidden>{rest}</div><button type="button" class="home-toggle" aria-expanded="false">더 보기 · {len(records)-limit}건</button>'
         return first
     latest_html = item_list(latest_records, "현재 NEW 대상 발주계획·사전규격이 없습니다.")
     latest_html = '<div id="latestEligibleList">' + latest_html + '</div>' 
@@ -1345,9 +1369,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     koica_posted_cnt = 0
     koica_hl_html = ""
+    koica_stars = []
     if df_koica is not None and not df_koica.empty:
         if "나라장터상태" in df_koica.columns:
             koica_posted_cnt = int(df_koica["나라장터상태"].astype(str).str.contains("게시").sum())
+        if live:
+            koica_stars = [koica_star(row) for _, row in df_koica.iterrows()]
         positions = list(range(len(df_koica)))
         positions.sort(key=lambda i: ("게시" not in str(df_koica.iloc[i].get("나라장터상태", "")), str(df_koica.iloc[i].get("발주예정시기", ""))))
         for i in positions[:4]:
@@ -1364,7 +1391,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 title_html = f'<a class="home-title-link" href="{html.escape(url,quote=True)}" target="_blank" rel="noopener">{html.escape(title)}</a>'
             else:
                 title_html = f'<button class="home-title-link" type="button" data-koica-row="{i}" onclick="jumpKoica(this)">{html.escape(title)}</button>'
-            koica_hl_html += f'<div class="home-item"><span class="st-badge {st_cls}">{html.escape(st_txt)}</span><div class="home-item-body">{title_html}<div class="home-item-sub">{html.escape(str(clean_val(r.get("수원국", ""))))} · 발주예정 {html.escape(month)}</div></div></div>'
+            star = koica_stars[i] if live else ""
+            koica_hl_html += f'<div class="home-item">{star}<span class="st-badge {st_cls}">{html.escape(st_txt)}</span><div class="home-item-body">{title_html}<div class="home-item-sub">{html.escape(str(clean_val(r.get("수원국", ""))))} · 발주예정 {html.escape(month)}</div></div></div>'
     if not koica_hl_html:
         koica_hl_html = '<div class="muted" style="padding:12px 0;">koica_plan.xlsx 데이터가 아직 없습니다.</div>'
 
@@ -1403,20 +1431,20 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     home_html = f'''
     <div class="home-summary">
       <button class="home-metric" onclick="jumpHomeSection('home-latest')"><div class="metric-label">신규 공고</div><div class="metric-value" id="newMetricValue">{new_plan_cnt+new_pre_cnt}<span>건</span></div><div class="metric-note" id="newMetricNote">현재 NEW · 발주 {new_plan_cnt} · 사전 {new_pre_cnt}<br>동일 사업 최신 단계만</div></button>
-      <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label">키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
       <button class="home-metric" id="favMetric" onclick="openViewByName('g2b', 4)"><div class="metric-label">발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
       <button class="home-metric" id="dueMetric" onclick="jumpHomeSection('home-due')"><div class="metric-label">마감 임박</div><div class="metric-value">{len(due_records)}<span>건</span></div><div class="metric-note">발굴대상 · {today_date.strftime("%m/%d")}~{(today_date+datetime.timedelta(days=7)).strftime("%m/%d")} (D-7 이내)</div></button>
       <button class="home-metric" onclick="openViewByName('koica')"><div class="metric-label">KOICA 발주</div><div class="metric-value">{len(df_koica) if df_koica is not None else 0}<span>건</span></div><div class="metric-note">2027년 발주계획 · 수집 목록<br>게시 {koica_posted_cnt}건</div></button>
+      <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label">키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
     </div>
     <div class="dashboard-home">
       <h2>01. 업무 현황</h2>
-      <div class="dashboard-pair">
+      <div class="dashboard-pair home-work">
+        <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><button class="link-btn" onclick="openViewByName('g2b', 0)">공고 목록 →</button></div><p class="market-sub">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</p>{latest_html}</section>
         <section class="home-widget" id="home-fav"><div class="widget-head"><h3>발굴대상 사업</h3><button class="link-btn" onclick="openViewByName('g2b', 4)">전체보기 →</button></div>{fav_home_html}</section>
-        <section class="home-widget" id="home-due"><div class="widget-head"><h3>마감 임박 · 7일 이내</h3><button class="link-btn" onclick="openViewByName('calendar')">캘린더 →</button></div>{due_html}</section>
-        <section class="home-widget"><div class="widget-head"><h3>키워드 매칭 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 3)">전체보기 →</button></div>{track_today_html}</section>
-        <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 0)">공고 목록 →</button></div><p class="market-sub">발주계획·사전규격 · 현재 NEW 기준 · 현재 수집 목록에서 확인된 동일 사업의 최신 단계만 표시</p>{latest_html}</section>
+        <section class="home-widget" id="home-due"><div class="widget-head"><h3>발굴사업 마감 임박 · 7일 이내</h3><button class="link-btn" onclick="openViewByName('calendar')">캘린더 →</button></div>{due_html}</section>
+        <section class="home-widget home-koica"><div class="widget-head"><h3>KOICA 발주계획</h3><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button></div><p class="market-sub">2027년 수집 발주계획 · 게시 사업 우선, 발주예정월 순 · 최대 4건</p>{koica_hl_html}</section>
+        <section class="home-widget" id="home-keywords"><div class="widget-head"><h3>키워드 매칭 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 3)">전체보기 →</button></div>{track_today_html}</section>
       </div>
-      <section class="home-widget home-koica"><div class="widget-head"><h3>KOICA 발주계획</h3><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button></div><p class="market-sub">2027년 수집 발주계획 · 게시 사업 우선, 발주예정월 순 · 최대 4건</p>{koica_hl_html}</section>
       <div class="market-heading"><h2>02. 시장 현황</h2><div class="market-periods" role="group" aria-label="시장 집계 기간"><button type="button" data-period="7" onclick="renderMarket(7)">7일</button><button type="button" data-period="30" onclick="renderMarket(30)">30일</button><button type="button" data-period="90" onclick="renderMarket(90)">90일</button><button type="button" data-period="365" onclick="renderMarket(365)">1년</button></div></div>
       <p class="market-coverage" id="marketCoverage">집계 기록을 불러오는 중</p>
       <div class="market-counts" id="marketCounts"><div>발주계획<b>—</b></div><div>사전규격<b>—</b></div><div>본규격<b>—</b></div></div>
@@ -1446,7 +1474,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     for idx, (tab_name, df) in enumerate(tabs_dict.items()):
         active = "active" if idx == 0 else ""
-        tab_buttons.append(f'<button class="tab-btn {active}" onclick="openTab({idx})">{html.escape(tab_name.split(". ", 1)[-1])} <span class="cnt">{len(df)}</span></button>')
+        if idx < 3:
+            tab_buttons.append(f'<button class="tab-btn {active}" onclick="openTab({idx})">{html.escape(tab_name.split(". ", 1)[-1])} <span class="cnt">{len(df)}</span></button>')
 
         headers = [c for c in df.columns if c not in HIDE_COLS]
         if any(k in df.columns for k in ("규격서링크1", "규격서링크2", "규격서링크3")) and "규격서첨부" not in headers:
@@ -1521,16 +1550,27 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if df is None or df.empty:
             return empty_html
         hdrs = list(df.columns)
-        th_s = "".join(f'<th class="sortable" onclick="sortTable(this, {ci})">{html.escape(c)}</th>' for ci, c in enumerate(hdrs))
+        is_koica = title_text.startswith("KOICA")
+        show_stars = is_koica and live
+        controls = ""
+        if show_stars:
+            controls = f'''<div class="koica-filters" role="group" aria-label="관심사업 필터">
+              <button type="button" id="koicaAll" aria-pressed="true">전체 {len(df)}건</button>
+              <button type="button" id="koicaOnly" aria-pressed="false" disabled>관심사업 <span id="koicaCount">–</span></button>
+            </div><span class="muted" id="koicaNote" role="status">관심사업 확인 중…</span>'''
+        th_s = '<th>관심</th>' if show_stars else ""
+        th_s += "".join(f'<th class="sortable" onclick="sortTable(this, {ci + int(show_stars)})">{html.escape(c)}</th>' for ci, c in enumerate(hdrs))
         rows_s = []
         for r_i, (_, row) in enumerate(df.iterrows()):
             row_lk = links[r_i] if links and r_i < len(links) else {}
-            tr_cls = f' data-koica-row="{r_i}"' if title_text.startswith("KOICA") else ""
-            tds = []
+            tr_cls = f' data-koica-row="{r_i}"' if is_koica else ""
+            tds = [f'<td class="ctr" data-label="관심">{koica_stars[r_i]}</td>'] if show_stars else []
             for c in hdrs:
                 v = format_koica_month(row[c]) if c == "발주예정시기" else clean_val(row[c])
                 cls = "num" if "입찰한도액" in c or "금액" in c else ("ctr" if any(k in c for k in CENTER_KEYS) or "링크" in c else "")
-                if c in row_lk:
+                if is_koica and c == "입찰범위":
+                    cell_html = f'<div class="koica-scope">{html.escape(format_koica_scope(v))}</div>'
+                elif c in row_lk:
                     cell_html = f'<a class="dl-btn" href="{html.escape(row_lk[c])}" target="_blank" rel="noopener">{html.escape(str(v) if v else "바로가기")}</a>'
                 elif isinstance(v, (int, float)) and ("입찰한도액" in c or "금액" in c):
                     cell_html = f"{int(v):,}"
@@ -1542,7 +1582,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 tds.append(f'<td class="{cls}" data-label="{html.escape(c, quote=True)}">{cell_html}</td>')
             rows_s.append(f'<tr{tr_cls}>{"".join(tds)}</tr>')
         return f'''
-        <div class="toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div></div>
+        <div class="toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div>{controls}</div>
         <div class="panel-pad"><div class="table-wrap"><table class="card-table"><thead><tr>{th_s}</tr></thead><tbody>{"".join(rows_s)}</tbody></table></div></div>'''
 
     koica_section_html = build_excel_section(
@@ -2032,13 +2072,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .home-item-foot strong {{ color:var(--text); font-size:13px; }}
   .home-keyword {{ background:var(--seg-bg); padding:2px 5px; border-radius:4px; }}
   .home-empty {{ padding:18px 0; }}
-  .home-more summary,.home-fold summary {{ cursor:pointer; font-weight:700; color:var(--text); padding:7px 0; }}
-  .home-more summary {{ color:var(--primary); text-align:center; font-size:12px; }}
+  .home-fold summary {{ cursor:pointer; font-weight:700; color:var(--text); padding:7px 0; }}
+  .home-work .home-widget, #latestEligibleList {{ display:flex; flex-direction:column; }}
+  #latestEligibleList {{ flex:1; }}
+  .home-toggle {{ margin-top:auto; min-height:42px; background:none; border:0; font:inherit; font-size:13px; font-weight:700; color:var(--primary); cursor:pointer; }}
+  .home-toggle::after {{ content:""; display:inline-block; width:6px; height:6px; margin:0 0 3px 8px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }}
+  .home-toggle[aria-expanded="true"]::after {{ transform:rotate(225deg); margin-bottom:0; }}
   .home-fold {{ margin-top:16px; }}
   .market-counts {{ display:flex; background:var(--card); border-radius:12px; margin-bottom:16px; }}
   .market-counts button {{ flex:1; border:0; border-right:1px solid var(--border-light); background:none; color:var(--text); padding:12px; cursor:pointer; font:inherit; }}
   .market-counts button:last-child {{ border:0; }}
   .home-note {{ font-size:11.5px; color:var(--muted); }}
+  #homeDetailStage {{ margin-bottom:8px; font-size:12px; }}
   .home-detail-row {{ display:grid; grid-template-columns:110px 1fr; gap:10px; padding:10px 0; border-top:1px solid var(--border-light); overflow-wrap:anywhere; font-size:13px; }}
   .home-detail-row span:first-child {{ color:var(--muted); }}
   #home-due,#home-latest {{ scroll-margin-top:120px; }}
@@ -2057,15 +2102,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     <button class="close-btn" onclick="toggleMenu(false)">×</button>
   </div>
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></svg><span>홈</span></button>
-  <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>발주계획</span></button>
-  <button class="nav-btn" data-view="g2b" data-tab="1" onclick="openViewByName('g2b',1)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5z M9 12h6 M9 16h6"/></svg><span>사전규격</span></button>
-  <button class="nav-btn" data-view="g2b" data-tab="2" onclick="openViewByName('g2b',2)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h10l4 4v14H5z M9 12h6 M9 16h6"/></svg><span>본규격</span></button>
+  <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>나라장터 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="3" onclick="openViewByName('g2b',3)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0"/></svg><span>키워드 매칭 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="4" onclick="openViewByName('g2b',4)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/></svg><span>발굴대상 사업</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="5" onclick="openViewByName('g2b',5)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>낙찰결과</span></button>
   <div class="nav-separator"></div>
   <button class="nav-btn" data-view="koica" onclick="openView('koica', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20 M2 12h20 M12 2c-6 5-6 15 0 20 M12 2c6 5 6 15 0 20"/></svg><span>KOICA 발주계획</span></button>
   <button class="nav-btn" data-view="ext" onclick="openView('ext', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V3h16v18 M9 7h1 M14 7h1 M9 12h1 M14 12h1 M10 21v-5h4v5"/></svg><span>유관기관 공고</span></button>
+  <div class="nav-separator"></div>
   <button class="nav-btn" data-view="calendar" onclick="openView('calendar', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>일정 캘린더</span></button>
   <button class="nav-btn" data-view="stats" onclick="openView('stats', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18 M7 16v-5 M12 16V6 M17 16v-8"/></svg><span>낙찰 통계</span></button>
   <div class="sidebar-footer" style="flex-direction:column; align-items:stretch; gap:8px;">
@@ -2158,7 +2202,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 <div id="homeDetail" class="modal-bg" onclick="if(event.target===this) closeHomeDetail()">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="homeDetailTitle">
     <button class="modal-close" onclick="closeHomeDetail()" aria-label="닫기">×</button>
-    <div id="homeDetailStage" class="muted"></div><h3 id="homeDetailTitle"></h3><div id="homeDetailBody"></div>
+    <span id="homeDetailStage" class="st-badge"></span><h3 id="homeDetailTitle"></h3><div id="homeDetailBody"></div>
   </div>
 </div>
 <div id="orgModal" class="modal-bg" onclick="if(event.target===this) closeOrgModal()">
@@ -2186,6 +2230,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     setTimeout(()=>rows[pos].classList.remove('stage-highlight'),2500);
   }}
   function jumpKoica(btn) {{
+    document.getElementById('koicaAll')?.click();
     openViewByName('koica');
     const row=document.querySelector('#view-koica tr[data-koica-row="'+Number(btn.dataset.koicaRow)+'"]');
     if(row){{row.classList.add('stage-highlight');row.scrollIntoView({{block:'center',behavior:'smooth'}});setTimeout(()=>row.classList.remove('stage-highlight'),2500);}}
@@ -2194,7 +2239,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   function closeHomeDetail() {{ document.getElementById('homeDetail').classList.remove('open'); }}
   function showHomeDetail(btn) {{
     const d=JSON.parse(btn.dataset.detail);
-    document.getElementById('homeDetailStage').textContent=d.stage;
+    const stage = document.getElementById('homeDetailStage');
+    const badge = btn.closest('.home-item-body')?.querySelector('.home-item-meta .st-badge');
+    stage.className = badge?.className || 'st-badge st-default';
+    stage.textContent = d.stage;
+    stage.hidden = !d.stage;
     document.getElementById('homeDetailTitle').textContent=d.title;
     const body=document.getElementById('homeDetailBody'); body.replaceChildren();
     d.fields.forEach(([k,v])=>{{ if(v===''||v==null)return; const row=document.createElement('div'); row.className='home-detail-row'; const a=document.createElement('span'), b=document.createElement('span'); a.textContent=k;b.textContent=String(v); row.append(a,b);body.append(row); }});
@@ -2361,14 +2410,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   }}
   function renderView(name, tabIdx) {{
     if (!titles[name]) name = 'home';
-    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === name && (name !== 'g2b' || Number(b.dataset.tab) === (typeof tabIdx === 'number' ? tabIdx : currentTabIdx))));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === name));
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.getElementById('view-' + name).classList.add('active');
     document.getElementById('pageTitle').textContent = titles[name] || '';
     document.querySelector('header').classList.toggle('home-header', name === 'home');
     toggleHomeSearch(false);
     syncHeaderOffset();
-    if (name === 'g2b' && typeof tabIdx === 'number') renderTab(tabIdx);
+    if (name === 'g2b') renderTab(tabIdx ?? 0);
     if (name === 'calendar') renderCalendar();
     toggleMenu(false);
     window.scrollTo(0, 0);
@@ -2395,8 +2444,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     applyFilter();
   }}
   function renderTab(idx) {{
+    if (!document.getElementById('panel-' + idx)) idx = 0;
     currentTabIdx = idx;
-    document.querySelectorAll('.nav-btn[data-view="g2b"]').forEach(b => b.classList.toggle('active', Number(b.dataset.tab) === idx));
+    const navIndex = idx < 3 ? 0 : idx;
+    document.querySelector('#view-g2b .tabs-scroll').style.display = idx < 3 ? '' : 'none';
+    document.getElementById('pageTitle').textContent = document.querySelector('.nav-btn[data-tab="'+navIndex+'"] span').textContent;
+    document.querySelectorAll('.nav-btn[data-view="g2b"]').forEach(b => b.classList.toggle('active', Number(b.dataset.tab) === navIndex));
     document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
     document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === idx));
     applyFilter();

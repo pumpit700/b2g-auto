@@ -233,8 +233,42 @@ header { backdrop-filter:none; padding:12px 22px; }
 .nav-btn.active {background:var(--seg-bg);color:var(--primary);}
 .nav-icon {width:19px;height:19px;flex:none;opacity:.8;}
 .nav-btn {display:flex;align-items:center;gap:10px;text-align:left;}
+#view-koica tr[hidden] {display:none!important;}
+.koica-scope {white-space:pre-wrap;line-height:1.65;text-align:left;overflow-wrap:anywhere;word-break:keep-all;}
+@media(min-width:1025px) {
+  .koica-scope {min-width:clamp(290px,24vw,420px);}
+  #view-koica td[data-label="발주명"] {min-width:176px;word-break:keep-all;overflow-wrap:anywhere;}
+  #view-koica td, #view-koica th {padding-left:7px;padding-right:7px;}
+}
+.koica-filters {display:flex;gap:4px;border-radius:6px;padding:4px;background:var(--seg-bg);}
+.koica-filters button {background:transparent;border:0;color:var(--text-sub);padding:8px 12px;font:inherit;font-size:14px;line-height:1.4;font-weight:600;cursor:pointer;border-radius:5px;}
+.koica-filters button[aria-pressed="true"] {background:var(--card);color:var(--primary);}
+.koica-filters button:disabled {cursor:default;color:var(--muted);}
+#koicaNote:empty {display:none;}
+@media(max-width:1024px) {
+  #view-koica td[data-label="입찰범위"] {display:block;padding:9px 2px;border-top:1px solid var(--border-light);margin-top:6px;}
+  #view-koica td[data-label="입찰범위"]::before {display:block;margin-bottom:4px;}
+  .koica-filters button {flex:1;}
+  [data-plan].home-star {min-width:40px;min-height:40px;}
+}
+@media(max-width:480px) {
+  #view-g2b .tab-btn {flex:1;font-size:12px;padding:9px 2px;}
+  #view-g2b .tab-btn .cnt {margin-left:0;padding:1px 3px;}
+}
+#view-g2b .tab-btn.active .cnt {color:inherit;}
 .nav-separator {border-top:1px solid var(--border-light);margin:9px 4px;}
-.home-koica {margin-top:16px;}
+#home-latest {border-top:3px solid var(--primary);}
+#home-latest h3 {font-size:18px;}
+#latestCount {color:var(--primary);font-size:15px;white-space:nowrap;}
+.home-work .widget-head {gap:6px;flex-wrap:wrap;}
+.home-work .home-koica {grid-column:1/-1;}
+@media(min-width:1025px) {
+  .home-work .home-koica {order:1;}
+}
+@media(max-width:1024px), (pointer:coarse) and (max-width:1366px) {
+  #home-latest,#home-keywords {grid-column:1/-1;}
+  .home-work .home-koica {order:0;}
+}
 .stage-next {display:inline-block;margin-left:6px;padding:3px 6px;border:0;border-radius:4px;cursor:pointer;font:inherit;font-size:11px;font-weight:700;color:#94600f;background:#fff0d8;}
 .stage-next.stage-2 {color:#245d91;background:#e3eef9;}
 .stage-highlight td {background:#fff2c5!important;color:#242424!important;}
@@ -332,6 +366,21 @@ window.addEventListener('DOMContentLoaded',()=>{
  document.addEventListener('click',e=>boxes.forEach(b=>{if(b.open&&!b.contains(e.target))b.open=false;}));
  document.addEventListener('keydown',e=>{if(e.key==='Escape')boxes.forEach(b=>b.open=false);});
 });
+function updateHomeToggle(button, expanded) {
+ const more=button.previousElementSibling;
+ const count=more.querySelectorAll('.home-item:not([hidden])').length;
+ button.hidden=count===0;
+ more.hidden=!expanded || !count;
+ button.setAttribute('aria-expanded', String(!more.hidden));
+ button.textContent=more.hidden ? '더 보기 · '+count+'건' : '다시 접기';
+}
+document.addEventListener('click', event => {
+ const button=event.target.closest('.home-toggle');
+ if(!button)return;
+ const opening=button.previousElementSibling.hidden;
+ updateHomeToggle(button, opening);
+ if(!opening)button.scrollIntoView({block:'nearest'});
+});
 function refreshNewBadges(){
  const now=Date.now();document.querySelectorAll('.new-badge[data-new-until]').forEach(b=>b.hidden=Number(b.dataset.newUntil)<=now);
  const list=document.getElementById('latestEligibleList');
@@ -339,9 +388,15 @@ function refreshNewBadges(){
  const items=[...list.querySelectorAll('[data-latest-until]')];
  items.forEach(el=>el.hidden=Number(el.dataset.latestUntil)<=now);
  const visible=items.filter(el=>!el.hidden), plan=visible.filter(el=>el.dataset.latestStage==='발주계획').length, pre=visible.length-plan;
+ document.getElementById('latestCount').textContent=visible.length+'건';
  const v=document.getElementById('newMetricValue'),n=document.getElementById('newMetricNote');
  if(v)v.innerHTML=visible.length+'<span>건</span>';if(n)n.innerHTML=`현재 NEW · 발주 ${plan} · 사전 ${pre}<br>동일 사업 최신 단계만`;
- const more=list.querySelector('.home-more');if(more){const count=[...more.querySelectorAll('[data-latest-until]')].filter(el=>!el.hidden).length;more.hidden=count===0;more.querySelector('summary').textContent='더 보기 · '+count+'건';}
+ const more=list.querySelector('.home-more');
+ if(more){
+   // Keep the first three current notices visible as NEW badges expire.
+   visible.slice(0,3).forEach(item=>{if(more.contains(item))list.insertBefore(item,more);});
+   updateHomeToggle(more.nextElementSibling,!more.hidden);
+ }
  let empty=list.querySelector('.latest-expired');if(!empty&&items.length){empty=document.createElement('div');empty.className='muted home-empty latest-expired';empty.textContent='현재 NEW 대상 발주계획·사전규격이 없습니다.';list.append(empty);}if(empty)empty.hidden=visible.length!==0;
 
 }

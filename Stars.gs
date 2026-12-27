@@ -23,7 +23,7 @@ function issueCode() {
   lock.waitLock(10000);
   try {
     PropertiesService.getScriptProperties().setProperties({book:book.getId(), key:code, revision:Utilities.getUuid()});
-    CacheService.getScriptCache().remove('favorites');
+    CacheService.getScriptCache().remove('favorites-v2');
   } finally { lock.releaseLock(); }
   ui.showModalDialog(HtmlService.createHtmlOutput(
     '<p>홈페이지 관리자 메뉴에만 입력하세요. 채팅이나 캡처로 공유하지 마세요.</p>' +
@@ -60,13 +60,30 @@ function read_(sheet, accept) {
   return result;
 }
 function checked_(r) { return /^(true|★|1|y|yes|ㅇ)$/i.test(r['발굴 등록'].trim()); }
-function state_(rows, config) {
+// KOICA annual plans do not belong to the G2B pipeline or its deadline calendar.
+const KOICA_FAV = 'KOICA 관심사업';
+const KOICA_HEAD = ['사업ID','관심','연도','수원국','입찰구분','발주명','최초 등록일'];
+function koicaRows_(book) {
+  const sheet = book.getSheetByName(KOICA_FAV);
+  if (!sheet) return [];
+  const [headers,...rows] = sheet.getDataRange().getDisplayValues();
+  if (headers.join('|') !== KOICA_HEAD.join('|')) throw Error('KOICA 열 확인 필요');
+  return rows.map(([id,flag],i)=>({id,active:/^true$/i.test(flag),row:i+2}));
+}
+function revise_(config, cache, properties) {
+  cache.remove('favorites-v2');
+  config.revision = Utilities.getUuid();
+  properties.setProperty('revision',config.revision);
+}
+function state_(rows, config, koicaRows) {
   const records = rows.filter(r => checked_(r) && (r['공고/등록번호'] || r['사업명'])).map(r => {
     const out = {};
     HEAD.forEach(k => { if (k !== '발굴 등록') out[k] = r[k]; });
     return out;
   });
-  return {records, version:config.revision, device:hash_(config.key), tag:hash_(JSON.stringify([config.revision,records]))};
+  const koicaIds = koicaRows.filter(r=>r.active).map(r=>r.id);
+  return {records, koicaIds, version:config.revision, device:hash_(config.key),
+    tag:hash_(JSON.stringify([config.revision,records,koicaIds]))};
 }
 function lookup_(book, id) {
   const name = SOURCE[Number(id[0])-1], no = id.slice(2);
@@ -98,8 +115,13 @@ function verify_(body, config) {
     for (let i=0;i<mac.length;i++) mismatch |= signature.charCodeAt(i) ^ mac.charCodeAt(i);
     if (mismatch) return null;
     const op = JSON.parse(message);
-    if (typeof op.id !== 'string' || !/^[123]:.{1,148}$/.test(op.id) || typeof op.active !== 'boolean' ||
+    if (typeof op.id !== 'string' || typeof op.active !== 'boolean' ||
         !Number.isInteger(op.time) || Math.abs(Date.now()/1000-op.time)>90) return null;
+    if (/^K:[0-9a-f]{64}$/.test(op.id)) {
+      if (!Array.isArray(op.plan) || op.plan.length !== 4 ||
+          !op.plan.every(v=>typeof v === 'string' && v.length <= 512) ||
+          !/^\d{4}$/.test(op.plan[0]) || !op.plan[3].trim()) return null;
+    } else if (!/^[123]:.{1,148}$/.test(op.id)) return null;
     return op;
   } catch (_) { return null; }
 }
@@ -114,23 +136,39 @@ function serve_(event, write) {
     const op = write && verify_(event.postData && event.postData.contents, config);
     if (write && !op) return json_({error:403});
     if (write && op.version !== config.revision) return json_({error:409});
-    const cached = !write && cache.get('favorites');
+    const cached = !write && cache.get('favorites-v2');
     let data;
     if (cached) data = JSON.parse(cached);
     else {
       const book = SpreadsheetApp.openById(config.book);
       const sheet = book.getSheetByName(FAV);
       const rows = read_(sheet);
-      if (write) {
+      let koicaRows = koicaRows_(book);
+      if (write && op.id.startsWith('K:')) {
+        const matches = koicaRows.filter(r=>r.id===op.id);
+        if (matches.length > 1) return json_({error:409});
+        const row = matches[0];
+        if (Boolean(row && row.active) !== op.active) {
+          revise_(config, cache, properties);
+          let plans = book.getSheetByName(KOICA_FAV);
+          if (!plans) {
+            plans = book.insertSheet(KOICA_FAV);
+            plans.appendRow(KOICA_HEAD);
+          }
+          if (row) plans.getRange(row.row,2).setValue(op.active);
+          else plans.appendRow([op.id,true,...op.plan.map(v=>v.startsWith('=') ? "'"+v : v),
+            Utilities.formatDate(new Date(),'Asia/Seoul','yyyy-MM-dd HH:mm')]);
+          SpreadsheetApp.flush();
+          koicaRows = koicaRows_(book);
+        }
+      } else if (write) {
         const found = rows.filter(r => r['원본시트'] === SOURCE[Number(op.id[0])-1] && r['공고/등록번호'].trim() === op.id.slice(2));
         if (found.length>1) return json_({error:409});
         const row = found[0];
         if (!!(row && checked_(row)) !== op.active) {
           const values = !row && lookup_(book, op.id);
           if (!row && !values) return json_({error:409});
-          cache.remove('favorites');
-          config.revision = Utilities.getUuid();
-          properties.setProperty('revision',config.revision);
+          revise_(config, cache, properties);
           if (!book.getRangeByName('G2B_STAR_VERSION')) book.setNamedRange('G2B_STAR_VERSION',sheet.getRange('A1'));
           if (row) {
             sheet.getRange(row._row,1).setValue(op.active);
@@ -142,9 +180,9 @@ function serve_(event, write) {
           SpreadsheetApp.flush();
         }
       }
-      data = state_(write ? read_(sheet) : rows,config);
+      data = state_(write && !op.id.startsWith('K:') ? read_(sheet) : rows,config,koicaRows);
       const value = JSON.stringify(data);
-      if (value.length < 24000) cache.put('favorites',value,10);
+      if (value.length < 24000) cache.put('favorites-v2',value,10);
     }
     return json_(!write && event.parameter.tag === data.tag ? {unchanged:true} : data);
   } catch (_) { return json_({error:503}); }

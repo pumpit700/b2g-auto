@@ -67,13 +67,37 @@
     }
   };
 
+  let onlyInterested = false;
+  function filterPlans(selected, ready) {
+    if (!byId('koicaOnly')) return;
+    if (!ready) onlyInterested = false;
+    let count = 0;
+    for (const row of document.querySelectorAll('#view-koica tr[data-koica-row]')) {
+      const active = selected.has(row.querySelector('[data-star]')?.dataset.star);
+      if (active) count++;
+      row.hidden = onlyInterested && !active;
+    }
+    byId('koicaAll').setAttribute('aria-pressed', String(!onlyInterested));
+    byId('koicaOnly').setAttribute('aria-pressed', String(onlyInterested));
+    byId('koicaOnly').disabled = !ready;
+    byId('koicaCount').textContent = ready ? count+'건' : '–';
+    byId('koicaNote').textContent = !ready ? '관심사업 저장 기능을 연결하기 전입니다.' :
+      onlyInterested && !count ? '별표를 등록한 사업이 없습니다.' : '';
+  }
+  for (const id of ['koicaAll','koicaOnly']) {
+    byId(id)?.addEventListener('click', () => {
+      onlyInterested = id === 'koicaOnly';
+      paint();
+    });
+  }
   function paint() {
     if (!state) return;
     const admin = isAdmin();
     role.textContent = admin ? '이 브라우저에서 별표를 관리할 수 있습니다.' : '보기 전용';
     setup.hidden = admin;
     if (admin) byId('starCode').hidden = true;
-    const selected = new Set(state.ids);
+    const ready = Array.isArray(state.koicaIds);
+    const selected = new Set([...state.ids, ...(ready ? state.koicaIds : [])]);
     if (pending) {
       if (pending.active) selected.add(pending.id);
       else selected.delete(pending.id);
@@ -81,17 +105,24 @@
     for (const button of document.querySelectorAll('[data-star]')) {
       const id = button.dataset.star;
       const active = id ? selected.has(id) : button.classList.contains('registered');
-      const label = active ? '발굴 등록 해제' : '발굴 등록';
+      const plan = id.startsWith('K:');
+      if (plan && !ready) {
+        button.disabled = true;
+        button.title = '관심사업 연결 대기 중';
+        button.setAttribute('aria-label', button.title);
+        continue;
+      }
+      const label = (plan ? '관심사업' : '발굴') + (active ? ' 등록 해제' : ' 등록');
       button.disabled = !admin || !id || Boolean(pending);
       button.title = !id ? '공고번호 확인 필요' : admin ? label : '보기 전용';
-      button.setAttribute('aria-label', admin ? label : (active ? '발굴 등록됨' : '미등록'));
+      button.setAttribute('aria-label', admin ? label : (active ? (plan ? '관심사업' : '발굴 등록됨') : '미등록'));
       button.setAttribute('aria-pressed', String(active));
       button.classList.toggle('registered', active);
       button.textContent = active ? '★' : '☆';
     }
-    const count = state.count + (pending ? (pending.active ? 1 : -1) : 0);
+    filterPlans(selected, ready);
+    const count = state.count + (pending && !pending.id.startsWith('K:') ? (pending.active ? 1 : -1) : 0);
     document.querySelector('#favMetric .metric-value').firstChild.nodeValue = count;
-    document.querySelectorAll('.tab-btn .cnt')[4].textContent = count;
     document.querySelector('#panel-4 .current-tab-cap').lastChild.nodeValue = ' (총 ' + count + '건)';
   }
 
@@ -152,7 +183,7 @@
     function cards(items,empty) {
       const list = items.map(e=>e.card);
       if (!list.length) return '<div class="muted home-empty">'+empty+'</div>';
-      return list.slice(0,3).join('')+(list.length>3 ? `<details class="home-more"><summary>더 보기 · ${list.length-3}건</summary>${list.slice(3).join('')}</details>` : '');
+      return list.slice(0,3).join('')+(list.length>3 ? `<div class="home-more" hidden>${list.slice(3).join('')}</div><button type="button" class="home-toggle" aria-expanded="false">더 보기 · ${list.length-3}건</button>` : '');
     }
     const lines = entries.slice(0,10).map(e=>`- [${e.status}] ${e.title} (${e.org})`);
     return {...data,ids:entries.map(e=>e.id), count:entries.length,
@@ -165,10 +196,11 @@
 
   function widget(id, html) {
     const box = byId(id);
-    const expanded = box.querySelector('details[open]');
+    const expanded = box.querySelector('.home-more:not([hidden])');
     box.replaceChildren(box.querySelector('.widget-head'));
     box.insertAdjacentHTML('beforeend', html);
-    if (expanded && box.querySelector('details')) box.querySelector('details').open = true;
+    const toggle = box.querySelector('.home-toggle');
+    if (expanded && toggle) updateHomeToggle(toggle, true);
   }
   function render(data) {
     state = data;
@@ -273,7 +305,11 @@
     if (!button || button.disabled || !isAdmin()) return;
     if (pending) return;
     const id = button.dataset.star;
-    sync({id, active:!state.ids.includes(id)});
+    if (id.startsWith('K:')) {
+      if (Array.isArray(state.koicaIds)) {
+        sync({id, active:!state.koicaIds.includes(id), plan:JSON.parse(button.dataset.plan)});
+      }
+    } else sync({id, active:!state.ids.includes(id)});
   });
   document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : sync());
   window.addEventListener('online', () => sync());

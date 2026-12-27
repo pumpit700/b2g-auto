@@ -13,7 +13,6 @@ from unittest.mock import Mock, patch
 import pandas as pd
 from flask import Flask, request, jsonify
 from playwright.sync_api import sync_playwright, expect
-from flask import Flask
 from werkzeug.serving import make_server
 
 import scan_g2b_sheet as d
@@ -38,15 +37,88 @@ class Book:
                      "사업명":bid["공고명"], "등록일시":bid["공고일시"]}],
             FAVORITES: [], d.FINAL_SHEET_ORDER[5]: []}
 
-    def page(self):
+    def page(self, plans=None):
         frames = {name:pd.DataFrame(rows, columns=COLUMNS if name == FAVORITES else None)
                   for name, rows in self.data.items()}
         with tempfile.TemporaryDirectory() as directory, chdir(directory):
-            d.generate_html_dashboard(frames, "test")
+            d.generate_html_dashboard(frames, "test", df_koica=plans)
             return Path("index.html").read_text()
 
 
 class Stars(unittest.TestCase):
+    def test_home_priority_and_stage(self):
+        book = Book()
+        now = dt.datetime.now(d.KST).strftime("%Y-%m-%d %H:%M")
+        book.data[SOURCES[0]] = [{"발주계획번호":"P1", "사업명":"계획", "진행일자":now}]
+        book.data[SOURCES[1]] = [{"사전규격등록번호":"S1", "품명/사업명":"규격", "규격공개일시":now,
+                                  "규격서링크1":"https://example.org/spec"}]
+        with patch.object(d, "STAR_API", ""):
+            html = book.page()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+            page = browser.new_page()
+            page.set_default_timeout(3500)
+            page.set_content(html)
+            expect(page.locator('#latestCount')).to_have_text('2건')
+            for width in [1440, 1024, 820, 390, 320]:
+                page.set_viewport_size(dict(width=width, height=880))
+                order = page.locator('.home-work > section').evaluate_all("""items => items
+                    .map(el => ({id:el.id || 'koica', ...el.getBoundingClientRect().toJSON()}))
+                    .sort((a,b) => a.top-b.top || a.left-b.left).map(x=>x.id)""")
+                self.assertEqual(order[:3], ['home-latest','home-fav','home-due'])
+                if width <= 1024:
+                    self.assertEqual(order[-1], 'home-keywords')
+                    self.assertGreater(page.locator('#home-latest').bounding_box()['width'], width * .8)
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+            for selector, label, cls in [
+                ('#home-latest .home-item-foot .link-btn','사전규격','st-check'),
+                ('#home-latest [data-latest-stage="발주계획"] .home-title-link','발주계획','st-hold'),
+                ('#home-keywords .home-item-foot .link-btn','본규격','st-quote')]:
+                page.locator(selector).first.click()
+                badge = page.locator('#homeDetailStage')
+                expect(badge).to_be_visible()
+                expect(badge).to_have_text(label)
+                expect(badge).to_have_class('st-badge ' + cls)
+                page.keyboard.press('Escape')
+            page.evaluate("document.querySelector('#home-latest [data-latest-until]').dataset.latestUntil='0'; refreshNewBadges()")
+            expect(page.locator('#latestCount')).to_have_text('1건')
+            browser.close()
+
+    def test_home_toggle_and_navigation(self):
+        book = Book()
+        book.data[MATCH] = [dict(book.data[MATCH][0], 사업명=f"항목 {i}", **{"공고/등록번호":str(i)}) for i in range(5)]
+        with patch.object(d, "STAR_API", ""):
+            html = book.page()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+            page = browser.new_page(viewport=dict(width=390,height=850))
+            page.route("https://example.org/", lambda route: route.fulfill(content_type="text/html", body=html))
+            page.goto("https://example.org/")
+            page.set_default_timeout(3000)
+            toggle = page.locator('#home-keywords .home-toggle')
+            cards = page.locator('#home-keywords .home-item:visible')
+            expect(cards).to_have_count(3)
+            expect(toggle).to_have_text("더 보기 · 2건")
+            toggle.click()
+            expect(cards).to_have_count(5)
+            expect(toggle).to_have_text("다시 접기")
+            self.assertGreater(toggle.bounding_box()['y'], cards.last.bounding_box()['y'])
+            toggle.click()
+            expect(cards).to_have_count(3)
+            expect(toggle).to_have_text("더 보기 · 2건")
+            page.evaluate("openViewByName('g2b',0)")
+            expect(page.locator('.tab-btn')).to_have_count(3)
+            for i in (1,2,0):
+                page.locator('.tab-btn').nth(i).click()
+                expect(page.locator('#pageTitle')).to_have_text('나라장터 공고')
+                expect(page.locator('.nav-btn.active')).to_have_attribute('data-tab','0')
+                expect(page.locator(f'#panel-{i}')).to_be_visible()
+            for i in (3,4,5):
+                page.evaluate(f"openViewByName('g2b',{i})")
+                expect(page.locator('.tabs-scroll')).to_be_hidden()
+                expect(page.locator(f'#panel-{i}')).to_be_visible()
+            browser.close()
+
     def test_scan_during_change(self):
         book = Book()
         def change(number, value):
@@ -125,7 +197,10 @@ class Stars(unittest.TestCase):
         self.addCleanup(server.shutdown)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         with patch.object(d, "STAR_API", f"http://127.0.0.1:{server.server_port}"):
-            page = book.page()
+            plan = dict(수원국="페루", 입찰구분="물품", 발주명="관심 <사업>", 발주예정시기="202701")
+            plans = pd.DataFrame([dict(plan, 입찰범위="1. 구매 2. 설치 3. 검수"),
+                                  dict(plan, 입찰범위="ㅇ 관리\n    - 점검")])
+            page = book.page(plans)
             self.assertNotIn("구글 시트에서 체크 변경", page)
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
@@ -135,14 +210,21 @@ class Stars(unittest.TestCase):
                     p.on("pageerror", lambda exc: errors.append(str(exc)))
                     p.goto(origin+"/#"+path)
                     return p
-                admin = open_page(1440, "admin")
-                admin.locator("#starSetup").click()
-                expect(admin.locator("#starCode")).to_be_visible()
-                admin.fill("#starCode",code)
-                admin.locator("#starSetup").click()
-                expect(admin.locator("#starRole")).to_contain_text("관리할 수 있습니다")
-                admin.goto(origin+"/#g2b-2")
-                admin.reload()
+                def register(width):
+                    # Each new_page uses a separate browser profile with its own IndexedDB.
+                    page = open_page(width, "admin")
+                    page.wait_for_function("document.querySelector('#panel-2 [data-star]').title === '보기 전용'")
+                    page.locator("#starSetup").click()
+                    expect(page.locator("#starCode")).to_be_visible()
+                    page.fill("#starCode", code)
+                    page.locator("#starSetup").click()
+                    expect(page.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+                    page.goto(origin+"/#g2b-2")
+                    page.reload()
+                    expect(page.locator('#panel-2 [data-star="3:B1"]')).to_be_enabled()
+                    return page
+
+                admin = register(1440)
                 button = admin.locator('#panel-2 [data-star="3:B1"]')
                 expect(button).to_be_enabled(timeout=3500)
                 viewer = open_page(390, "g2b-2")
@@ -189,5 +271,48 @@ class Stars(unittest.TestCase):
                 restored = call({'stats':True})['tabs'][FAVORITES]
                 self.assertEqual(len(restored),2)
                 self.assertEqual(restored[1][1:],stats['tabs'][FAVORITES][1][1:])
+                admin.evaluate("openViewByName('koica')")
+                stars = admin.locator('#view-koica [data-plan]')
+                expect(stars).to_have_count(2)
+                expect(admin.locator('.koica-scope').first).to_have_text('1. 구매\n2. 설치\n3. 검수', use_inner_text=True)
+                self.assertEqual(admin.locator('.koica-scope').first.inner_text().count('\n'),2)
+                stars.first.click()
+                expect(admin.locator('#koicaCount')).to_have_text('1건')
+                expect(admin.locator('.home-koica [data-plan]').first).to_have_text("★")
+                expect(admin.locator('#favMetric .metric-value')).to_have_text("1건")
+                expect(stars.last).to_have_text("☆")
+                expect(stars.first).to_be_enabled()
+                viewer.goto(origin+"/#koica")
+                viewer.reload()
+                expect(viewer.locator('#view-koica [data-plan]').first).to_have_text("★")
+                expect(viewer.locator('#view-koica [data-plan]').first).to_be_disabled()
+                viewer.locator('#koicaOnly').click()
+                expect(viewer.locator('#view-koica tbody tr:visible')).to_have_count(1)
+                admin.locator('#koicaOnly').click()
+                admin.evaluate("openViewByName('home')")
+                admin.locator('.home-koica button[data-koica-row]').last.click()
+                expect(admin.locator('#view-koica tbody tr:visible')).to_have_count(2)
+                stars.first.click()
+                expect(stars.first).to_be_enabled()
+                expect(admin.locator('#koicaCount')).to_have_text("0건")
+                admin.locator('#koicaOnly').click()
+                expect(admin.locator('#koicaNote')).to_contain_text('없습니다')
+                final = call({'stats':True})['tabs']
+                self.assertEqual(final[FAVORITES],restored)
+                self.assertFalse(final['KOICA 관심사업'][1][1])
+                before = call({'stats':True})['writes']
+                for width, count in [(820, 0), (390, 1)]:
+                    other = register(width)
+                    other.locator('#panel-2 [data-star="3:B1"]').click()
+                    expect(other.locator('#panel-4 [data-star]')).to_have_count(count)
+                    other.close()
+                admin.goto(origin+"/#g2b-2")
+                admin.reload()
+                expect(button).to_be_enabled()
+                button.click()
+                expect(admin.locator('#panel-4 [data-star]')).to_have_count(0)
+                self.assertEqual(call({'stats':True})['writes'], before+3)
+                viewer.reload()
+                expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_be_disabled()
                 self.assertEqual(errors, [])
                 browser.close()

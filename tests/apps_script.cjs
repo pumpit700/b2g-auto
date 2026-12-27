@@ -6,8 +6,10 @@ const props = {book:'test',key:crypto.randomUUID()+crypto.randomUUID(),revision:
 let tabs, cached, writes=0;
 const book = {
   getRangeByName:()=>true,
+  insertSheet(name) { tabs[name]=[]; return this.getSheetByName(name); },
   getSheetByName(name) {
     const tab=tabs[name];
+    if (!tab) return null;
     return {getName:()=>name,getDataRange:()=>({getDisplayValues:()=>tab.map(r=>r.map(String))}),
       appendRow:r=>{tab.push(r);writes++},
       getRange:(i,j)=>({setValue:v=>{tab[i-1][j-1]=v;writes++}})};
