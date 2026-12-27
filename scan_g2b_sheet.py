@@ -1159,7 +1159,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
             typ = "정정"
         if typ and (not old or rev > old["rev"] or diffs):
             key = no + "-" + str(rev) + "-" + typ + "-" + json.dumps(current, ensure_ascii=False, sort_keys=True)
-            events.setdefault(key, {"published": str(b.get("bidNtceDt") or ""), "type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
+            events.setdefault(key, {"published": str(b.get("bidNtceDt") or b.get("bidNtceDate") or ""), "type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
         snapshots[no] = {"rev": rev, "fields": current, "seen": now.date().isoformat()}
     cutoff = (now.date() - datetime.timedelta(days=365)).isoformat()
     state["notice_snapshots"] = {k:v for k,v in snapshots.items() if v.get("seen", "") >= cutoff}
@@ -1169,7 +1169,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
 def notice_changes_html(state, favorites, bids=None, awards=None):
     esc = lambda x: html.escape(str(x), quote=True)
     favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
-    events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= (e.get("published") or e["date"])[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: x["date"], reverse=True)
+    events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: x["date"], reverse=True)
     def index_rows(frame):
         result = {}
         if frame is not None:
@@ -1233,7 +1233,7 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
         vals = [typ, esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), details or "변경 전후 정보 없음"]
         labels = ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
-        cards.append('<tr class="notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc((stamp or e["date"])[:10]) + '">' + cells + '</tr>')
+        cards.append('<tr class="notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc(stamp[:10]) + '">' + cells + '</tr>')
     ready = bool(state.get("notice_last_complete"))
     status = "최근 확인: " + esc(state["notice_last_complete"][:16].replace("T", " ")) if ready else "첫 정상 수집 대기 중"
     if state.get("notice_scan_complete") is False:
@@ -1248,7 +1248,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     live = bool(STAR_API)
     dashboard_state = dashboard_state if dashboard_state is not None else read_json(STATE)
     koica_state = koica_state if koica_state is not None else read_json(KOICA_STATE)
-    change_events = [e for e in dashboard_state.get("notice_changes", {}).values() if (today.date() - datetime.timedelta(days=4)).isoformat() <= (e.get("published") or e.get("date", ""))[:10] <= today.date().isoformat()]
+    change_events = [e for e in dashboard_state.get("notice_changes", {}).values() if (today.date() - datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= today.date().isoformat()]
     change_total = len(change_events) if dashboard_state.get("notice_last_complete") else "—"
     change_counts = " · ".join(k + " " + str(sum(e.get("type") == k for e in change_events)) for k in ("정정", "취소", "재공고")) if dashboard_state.get("notice_last_complete") else "정상 수집 대기 중"
     changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"), tabs_dict.get("3. 본규격"), tabs_dict.get("6. 낙찰결과"))
