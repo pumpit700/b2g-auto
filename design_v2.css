@@ -359,3 +359,8 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
   .table-wrap table.card-table tbody td.card-title > .new-badge{align-self:flex-start!important;flex:0 0 auto;margin:3px 0 0!important;line-height:14px;padding:1px 4px;}
   .table-wrap table.card-table tbody td.card-title > .read-target{align-self:flex-start;line-height:22px!important;margin-top:0;}
 }
+
+/* Shared header alignment */
+header .header-left,header.home-header .header-left{display:flex;align-items:center;}
+header .header-left #pageTitle,header.home-header .header-left #pageTitle{margin:0;align-self:center;line-height:1.25;}
+header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{display:grid;place-items:center;padding:0;align-self:center;line-height:1;}
