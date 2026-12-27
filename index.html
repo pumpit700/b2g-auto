@@ -975,6 +975,18 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
   header .refresh-times{display:flex;flex-direction:column;gap:0;font-size:10px}
 }
 
+/* Align NEW with the first title line across all notice tables. */
+@media(max-width:1024px){
+  .table-wrap table.card-table tbody td.card-title:has(> .new-badge:not([hidden])){align-items:flex-start;}
+  .table-wrap table.card-table tbody td.card-title > .new-badge{align-self:flex-start!important;flex:0 0 auto;margin:3px 0 0!important;line-height:14px;padding:1px 4px;}
+  .table-wrap table.card-table tbody td.card-title > .read-target{align-self:flex-start;line-height:22px!important;margin-top:0;}
+}
+
+/* Shared header alignment */
+header .header-left,header.home-header .header-left{display:flex;align-items:center;}
+header .header-left #pageTitle,header.home-header .header-left #pageTitle{margin:0;align-self:center;line-height:1.25;}
+header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{display:grid;place-items:center;padding:0;align-self:center;line-height:1;}
+
 .new-badge[hidden] { display:none!important; }
 </style>
 </head>
@@ -988,6 +1000,7 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></svg><span>홈</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>나라장터 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="4" onclick="openViewByName('g2b',4)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z"/></svg><span>발굴대상 사업</span></button>
+  <button class="nav-btn" data-view="changes" onclick="openView('changes', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><span>공고 변경 알림</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="3" onclick="openViewByName('g2b',3)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 15l6 6 M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0"/></svg><span>키워드 매칭 공고</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="5" onclick="openViewByName('g2b',5)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg><span>낙찰결과</span></button>
   <div class="nav-separator"></div>
@@ -1004,7 +1017,7 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
 <div class="main">
   <header class="home-header">
     <div class="header-left">
-     <button class="menu-toggle" onclick="toggleMenu()">☰</button>
+     <button class="menu-toggle" onclick="toggleMenu()" aria-label="메뉴 열기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:block;margin:auto"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
      <h1 id="pageTitle" onclick="openView('home')" title="클릭하면 홈으로 이동" style="cursor:pointer;">홈</h1>
     </div>
     <button class="home-search-toggle" id="homeSearchToggle" type="button" onclick="toggleHomeSearch()" aria-label="공고 검색" aria-expanded="false" aria-controls="homeHeaderSearch"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
@@ -1209,6 +1222,7 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
           </div>
         </div>
   </section>
+  <section id="view-changes" class="view"><div class="home-widget" style="padding:16px"><p>나라장터 수집 범위 내 확인된 변경 이력 (최근 365일)</p><label>유형 <select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체</option><option>정정</option><option>취소</option><option>재공고</option></select></label> <label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><p id="noticeCount"></p></div><p class="muted">아직 확인된 변경공고가 없습니다. 전체 수집 후 표시됩니다.</p></section>
   <section id="view-calendar" class="view">
     <div class="cal-layout">
       <div class="cal-main-card">
@@ -1440,7 +1454,7 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
   const TODAY_Y = 2026, TODAY_M = 11, TODAY_D = 27;
   let calYear = TODAY_Y, calMonth = TODAY_M;
 
-  const titles = { home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' };
+  const titles = { changes: '공고 변경 알림', home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' };
   let currentTabIdx = 0;
   let homeListMode = "";
 
@@ -1618,6 +1632,12 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
     sb.classList.toggle('open', willOpen);
     bd.classList.toggle('open', willOpen);
   }
+  function filterNoticeChanges() {
+    const kind=document.getElementById('noticeKind').value, fav=document.getElementById('noticeFav').checked;
+    let count=0;
+    document.querySelectorAll('.notice-event').forEach(el=>{const show=(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1');el.style.display=show?'':'none';if(show)count++;});
+    document.getElementById('noticeCount').textContent=count+'건';
+  }
   function renderView(name, tabIdx) {
     if (!titles[name]) name = 'home';
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === name));
@@ -1629,6 +1649,7 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
     syncHeaderOffset();
     if (name === 'g2b') renderTab(tabIdx ?? 0);
     if (name === 'calendar') renderCalendar();
+    if (name === 'changes') filterNoticeChanges();
     toggleMenu(false);
     window.scrollTo(0, 0);
   }
@@ -1736,7 +1757,7 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
   ];
   let groupedProgress = true;
   try { groupedProgress = localStorage.getItem('g2b-progress-view') !== 'flat'; } catch (_) {}
-  const collapsedProgress = new Set(['보류','포기']);
+  const collapsedProgress = new Set();
   function revealProgressGroup(status) {
     collapsedProgress.delete(status);
   }
