@@ -7,6 +7,10 @@ on:
     - cron: '13,43 0-14 * * 1-5'
     # 주말(토~일) KST 09:05, 17:05 (코드 내부 시간 체크와 연동) = UTC 00:05, 08:05
     - cron: '5 0,8 * * 0,6'
+    # Recovery checks 12 minutes after each primary slot, gated by last successful collection.
+    - cron: '25,55 23 * * 0-4'
+    - cron: '25,55 0-14 * * 1-5'
+    - cron: '17 0,8 * * 0,6'
   workflow_dispatch:
 
 concurrency:

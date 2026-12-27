@@ -36,17 +36,13 @@ KST = datetime.timezone(datetime.timedelta(hours=9))
 today = datetime.datetime.now(KST)
 today_date = today.date()
 
-# Keep the existing operating schedule; holidays follow the Korean holiday calendar.
-today_str = today.strftime("%Y-%m-%d")
-is_manual_run = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+# Scheduled runs are gated by the latest due slot; manual and UI runs are unaffected.
 is_ui_only = any(os.environ.get(k) == "1" for k in ("UI_ONLY", "SKIP_API", "G2B_SKIP_API"))
-is_holiday_or_weekend = not business_day(today_date)
-schedule_expr = os.environ.get("G2B_SCHEDULE", "")
-# Scheduled weekend runs have their own cron; a delayed execution is still eligible.
-weekend_slot = schedule_expr == "5 0,8 * * 0,6"
-if __name__ == "__main__" and not is_manual_run and not is_ui_only and is_holiday_or_weekend and not weekend_slot and today.hour not in (9, 17):
-    print(f"주말/공휴일({today_str} {today.hour:02d}:{today.minute:02d}) 비운영 시간대이므로 건너뜁니다.")
-    raise SystemExit(0)
+if __name__ == "__main__" and os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not is_ui_only:
+    from dashboard_support import scheduled_scan_due
+    if not scheduled_scan_due(today, read_json(STATE)):
+        print("예약 수집 대상 없음: 운영시간 외 또는 해당 회차 수집 완료.")
+        raise SystemExit(0)
 
 if __name__ == "__main__" and not is_ui_only:
     import google.generativeai as genai
@@ -2188,7 +2184,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 {g2b_label}</span><span>KOICA {koica_label}</span></span></summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: {g2b_label}<br>최근 화면에 반영된 수집 시도: {html.escape(iso_label(dashboard_state.get("last_attempt")))}<br>KOICA 파일 수집 완료: {koica_label}<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: {html.escape(updated_at)}<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr><strong>운영시간 및 갱신주기 (한국시간)</strong><div class="refresh-schedule"><b>평일 (월~금, 공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말 (토·일)</b><span>09:05 / 17:05 · 하루 2회</span><b>평일 공휴일</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA (매일, 주말·공휴일 포함)</b><span>09:07 · 실패 시 09:37 예비 수집</span></div>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
+        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 {g2b_label}</span><span>KOICA {koica_label}</span></span></summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: {g2b_label}<br>나라장터 상태: <span id="g2bRefreshStatus">—</span><br>최근 화면에 반영된 수집 시도: {html.escape(iso_label(dashboard_state.get("last_attempt")))}<br>KOICA 파일 수집 완료: {koica_label}<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: {html.escape(updated_at)}<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr><strong>운영시간 및 갱신주기 (한국시간)</strong><div class="refresh-schedule"><b>평일 (월~금, 공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말 (토·일)</b><span>09:05 / 17:05 · 하루 2회</span><b>평일 공휴일</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA (매일, 주말·공휴일 포함)</b><span>09:07 · 실패 시 09:37 예비 수집</span></div>나라장터 정규 예약 12분 후 예비 실행 (해당 회차 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
         <details class="admin-refresh" data-admin-only {"hidden" if live else ""}><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터만 갱신</a><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
     </div>
   </header>
