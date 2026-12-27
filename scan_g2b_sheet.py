@@ -2055,6 +2055,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     }}
     table.card-table tbody td[data-label="1순위 낙찰업체"] > .org-btn {{ flex-shrink: 0; }}
     table.card-table tbody td.card-title::before {{ display: none; }}
+    table.card-table tbody td.card-title > .new-badge {{
+      flex: 0 0 auto;
+      margin: 0;
+      line-height: 1.35;
+      margin-top: 1px;
+    }}
+    table.card-table tbody td.card-title > .read-target {{
+      flex: 1 1 auto;
+      min-width: 0;
+      text-align: left;
+      overflow-wrap: anywhere;
+    }}
     table.card-table tbody td.card-title button {{
       flex-shrink: 0;
       margin-top: 1px;
