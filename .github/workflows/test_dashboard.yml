@@ -9,6 +9,7 @@ on:
       - feature/shared-progress-status
       - feature/progress-groups
       - fix/scheduled-recovery
+      - feature/home-summary-pages
   pull_request:
     branches:
       - main
