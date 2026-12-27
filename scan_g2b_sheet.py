@@ -1166,10 +1166,21 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
     state["notice_changes"] = {k:v for k,v in events.items() if v.get("date", "")[:10] >= cutoff}
 
 
-def notice_changes_html(state, favorites):
+def notice_changes_html(state, favorites, bids=None, awards=None):
     esc = lambda x: html.escape(str(x), quote=True)
     favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
     events = sorted(state.get("notice_changes", {}).values(), key=lambda x: x["date"], reverse=True)
+    def index_rows(frame):
+        result = {}
+        if frame is not None:
+            for row in frame.fillna("").to_dict("records"):
+                number = str(row.get("공고번호", "")).strip()
+                if "-" in number:
+                    base, rev = number.rsplit("-", 1)
+                    if rev.isdigit():
+                        result.setdefault(base, []).append((int(rev), row))
+        return result
+    bid_index, award_index = index_rows(bids), index_rows(awards)
     cards = []
     for e in events:
         typ = esc(e["type"])
@@ -1179,6 +1190,46 @@ def notice_changes_html(state, favorites):
         rid = "change-" + hashlib.sha256((str(e["no"]) + "-" + str(e["revision"])).encode()).hexdigest()[:20]
         title_html = '<a class="bid-link read-target" data-rid="' + rid + '" href="' + esc(url) + '" target="_blank" rel="noopener" onclick="markRead(this)">' + title + '<span class="ext-ico" aria-hidden="true">↗</span></a>' if url.startswith("https://") else '<span class="read-target" data-rid="' + rid + '">' + title + '</span>'
         stamp = e.get("published", "")
+        no = str(e["no"])
+        revision = int(e["revision"])
+        fields = [["변경유형", e["type"]], ["현재 공고번호", no + "-" + str(revision)], ["공고일시", stamp or "미확인"], ["재공고·변경 사유", e.get("reason") or "공식 사유 미확인"]]
+        previous = str(e.get("previous_no") or "").strip()
+        if previous:
+            fields.append(["API 제공 이전 공고번호", previous])
+        candidates = [(rev, row) for rev, row in bid_index.get(no, []) if rev < revision]
+        if previous and previous != no:
+            base, _, suffix = previous.partition("-")
+            candidates.extend((rev, row) for rev, row in bid_index.get(base, []) if not suffix or (suffix.isdigit() and rev == int(suffix)))
+        seen = set()
+        for rev, row in sorted(candidates, key=lambda pair: pair[0], reverse=True):
+            number = str(row.get("공고번호", ""))
+            if number in seen:
+                continue
+            seen.add(number)
+            fields.append(["이전 공고", number + " · " + str(row.get("공고명", ""))])
+            for label in ("공고일시", "마감일시", "추정가격"):
+                if row.get(label) not in ("", None):
+                    fields.append(["이전 " + label, str(row[label])])
+        current_rows = [row for rev, row in bid_index.get(no, []) if rev == revision]
+        if current_rows and current_rows[0].get("추정가격") not in ("", None):
+            fields.append(["현재 추정가격", str(current_rows[0]["추정가격"])])
+        prior_awards = [(rev, row) for rev, row in award_index.get(no, []) if rev < revision]
+        if previous and previous != no:
+            base, _, suffix = previous.partition("-")
+            prior_awards.extend((rev, row) for rev, row in award_index.get(base, []) if not suffix or (suffix.isdigit() and rev == int(suffix)))
+        for rev, row in prior_awards:
+            fields.append(["이전 개찰 기록", str(row.get("공고번호", ""))])
+            for label in ("개찰일시", "1순위낙찰업체", "낙찰금액", "참가업체수", "투찰률(%)"):
+                if row.get(label) not in ("", None):
+                    fields.append([label, str(row[label])])
+        if not prior_awards:
+            fields.append(["이전 입찰결과", "확인된 개찰·낙찰 기록 없음 (유찰 여부 미확인)"])
+        for k, old, new in e.get("diffs", []):
+            fields.append([k + " 변경", str(old) + " → " + str(new)])
+        if not candidates and not previous:
+            fields.append(["이전 공고", "공고번호로 연결된 이전 공고 없음"])
+        payload = esc(json.dumps({"title": e["title"], "stage": e["type"], "fields": fields, "files": []}, ensure_ascii=False))
+        title_html += '<button type="button" class="org-btn notice-history-btn" data-detail="' + payload + '" onclick="showHomeDetail(this)">입찰이력</button>'
         vals = [typ, esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), details or "변경 전후 정보 없음"]
         labels = ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
@@ -1200,7 +1251,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     change_events = [e for e in dashboard_state.get("notice_changes", {}).values() if (today.date() - datetime.timedelta(days=4)).isoformat() <= (e.get("published") or e.get("date", ""))[:10] <= today.date().isoformat()]
     change_total = len(change_events) if dashboard_state.get("notice_last_complete") else "—"
     change_counts = " · ".join(k + " " + str(sum(e.get("type") == k for e in change_events)) for k in ("정정", "취소", "재공고")) if dashboard_state.get("notice_last_complete") else "정상 수집 대기 중"
-    changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"))
+    changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"), tabs_dict.get("3. 본규격"), tabs_dict.get("6. 낙찰결과"))
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
     bucket_json = json.dumps(BUCKETS, ensure_ascii=False)
     refresh_json = json.dumps(status_payload(dashboard_state, today, koica_state), ensure_ascii=False).replace("<", "\\u003c")
