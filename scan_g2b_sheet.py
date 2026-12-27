@@ -1155,11 +1155,24 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
         kind = current["공고종류"] + " " + str(b.get("rgstTyNm") or "")
         typ = next((t for t, words in (("취소", ("취소",)), ("재공고", ("재공고",)), ("정정", ("정정", "변경"))) if any(w in kind for w in words)), "")
         diffs = [[k, old["fields"].get(k, ""), v] for k, v in current.items() if old and v and old["fields"].get(k) and old["fields"][k] != v]
+        if not typ and str(b.get("reNtceYn") or "").strip().upper() == "Y":
+            typ = "재공고"
         if not typ and old and diffs:
             typ = "정정"
-        if typ and (not old or rev > old["rev"] or diffs):
+        if typ:
             key = no + "-" + str(rev) + "-" + typ + "-" + json.dumps(current, ensure_ascii=False, sort_keys=True)
-            events.setdefault(key, {"published": str(b.get("bidNtceDt") or b.get("bidNtceDate") or ""), "type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
+            reason = str(b.get("chgNtceRsn") or "").strip()
+            previous_no = str(b.get("befBidBbancNo") or "").strip()
+            published = str(b.get("bidNtceDt") or b.get("rgstDt") or "").strip()
+            if typ in ("정정", "취소"):
+                published = str(b.get("chgDt") or published).strip()
+            if not old or rev > old["rev"] or diffs or key in events:
+                event = events.setdefault(key, {"type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
+                for field, value in (("published", published), ("reason", reason), ("previous_no", previous_no)):
+                    if value:
+                        event[field] = value
+                if diffs:
+                    event["diffs"] = diffs
         snapshots[no] = {"rev": rev, "fields": current, "seen": now.date().isoformat()}
     cutoff = (now.date() - datetime.timedelta(days=365)).isoformat()
     state["notice_snapshots"] = {k:v for k,v in snapshots.items() if v.get("seen", "") >= cutoff}
@@ -1230,7 +1243,7 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
             fields.append(["이전 공고", "공고번호로 연결된 이전 공고 없음"])
         payload = esc(json.dumps({"title": e["title"], "stage": e["type"], "fields": fields, "files": []}, ensure_ascii=False))
         title_html += '<button type="button" class="org-btn notice-history-btn" data-detail="' + payload + '" onclick="showHomeDetail(this)">입찰이력</button>'
-        vals = [typ, esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), details or "변경 전후 정보 없음"]
+        vals = [typ, esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), ("<div>" + esc(e["reason"]) + "</div>" if e.get("reason") else "<div>공식 사유 미제공</div>") + details]
         labels = ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
         cards.append('<tr class="notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc(stamp[:10]) + '">' + cells + '</tr>')
