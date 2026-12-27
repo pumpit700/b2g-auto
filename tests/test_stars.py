@@ -46,6 +46,101 @@ class Book:
 
 
 class Stars(unittest.TestCase):
+    def test_public_share_preview(self):
+        from share_preview import build_share_page
+        from html.parser import HTMLParser
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            url = "https://www.g2b.go.kr/link/test"
+            title = '공개 공고 <테스트> & "인용"'
+            rel = build_share_page(url, title, "공개기관", "2027-01-01", "100원", root)
+            self.assertTrue(rel.startswith("share/"))
+            self.assertEqual(rel, build_share_page(url, title, "공개기관", "2027-01-01", "100원", root))
+            self.assertEqual(build_share_page("https://www.g2b.go.kr.evil.example/link/x", title, "", "", "", root), "")
+            class Meta(HTMLParser):
+                def __init__(self):
+                    super().__init__()
+                    self.tags = {}
+                def handle_starttag(self, tag, attrs):
+                    attrs = dict(attrs)
+                    if tag == "meta" and "property" in attrs:
+                        self.tags[attrs["property"]] = attrs.get("content")
+                    if tag == "a":
+                        self.tags["href"] = attrs.get("href")
+            meta = Meta()
+            meta.feed((root / Path(rel).name).read_text())
+            self.assertEqual(meta.tags["og:title"], title)
+            self.assertEqual(meta.tags["href"], url)
+            self.assertIn("공개기관", meta.tags["og:description"])
+
+    def test_handoff_live_stage_and_admin(self):
+        import base64
+        import hashlib
+        code = "test-only-admin-code"
+        fingerprint = base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+        book = Book()
+        bid = book.data[SOURCES[2]][0]
+        now = dt.datetime.now(d.KST)
+        stamp = (now - dt.timedelta(days=1)).strftime("%Y-%m-%d %H:%M")
+        plan = {"발굴 등록":False, "발주계획번호":"P1", "사업명":bid["공고명"], "수요기관":bid["발주/수요기관"], "진행일자":stamp}
+        pre = {"발굴 등록":False, "사전규격등록번호":"S1", "품명/사업명":bid["공고명"], "발주기관":bid["발주/수요기관"], "규격공개일시":stamp, "의견등록마감일":bid["마감일시"]}
+        book.data[SOURCES[0]] = [plan]
+        book.data[SOURCES[1]] = [pre]
+        records = [{k:"" for k in COLUMNS}]
+        records[0].update({"발굴 등록":"TRUE","발굴 진행상태":"확인중","원본시트":SOURCES[1],
+                           "공고/등록번호":"S1","사업명":bid["공고명"],"발주/수요기관":bid["발주/수요기관"],
+                           "등록일시":stamp,"마감/발주시기":bid["마감일시"]})
+        api = "http://127.0.0.1:8601"
+        with patch.object(d,"STAR_API",api):
+            html = book.page()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
+            page = browser.new_page(viewport={"width":390,"height":844})
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            site = "http://127.0.0.1:8501/"
+            page.route(site+"**", lambda r:r.fulfill(content_type="text/html",body=html))
+            page.route(api+"/**", lambda r:r.fulfill(headers={"Access-Control-Allow-Origin":"*"},
+                json={"device":fingerprint,"tag":"test","version":"test","records":records,"koicaIds":[]}))
+            page.goto(site)
+            expect(page.locator("#pageTitle")).to_have_text("홈")
+            expect(page.locator("#home-fav .stage-next")).to_have_text("본규격 게시 →")
+            expect(page.locator("#home-due .stage-next")).to_have_text("본규격 게시 →")
+            share = page.locator("#panel-4 [data-label='공유'] button")
+            expect(share).to_have_attribute("data-url",bid["공고링크"])
+            self.assertTrue((share.get_attribute("data-share-url") or "").startswith("share/"))
+            page.evaluate("Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.sharedNotice=data})")
+            page.evaluate("openViewByName('g2b',4)")
+            share.click()
+            shared = page.evaluate("window.sharedNotice")
+            self.assertNotIn("title",shared)
+            self.assertEqual(shared["text"].count(bid["공고명"]),1)
+            self.assertIn("/share/",shared["text"])
+            self.assertEqual(page.locator("#panel-4 [data-label='발주/수요기관']").evaluate("el=>getComputedStyle(el).textAlign"),"left")
+            page.evaluate("openViewByName('home')")
+            page.locator("#home-fav .home-title-link").click()
+            page.locator("#homeDetail .org-btn").click()
+            expect(page.locator("#orgModal")).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(page.locator("#orgModal")).to_be_hidden()
+            expect(page.locator("#homeDetail")).to_be_visible()
+            page.keyboard.press("Escape")
+            expect(page.locator(".sidebar-footer")).to_be_hidden()
+            page.goto(site+"#admin")
+            page.locator("#starSetup").click()
+            page.fill("#starCode",code)
+            page.locator("#starSetup").click()
+            expect(page.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+            page.evaluate("openViewByName('g2b',0)")
+            expect(page.locator('#panel-0 [data-star="1:P1"]')).to_be_enabled()
+            page.reload()
+            expect(page.locator('#panel-0 [data-star="1:P1"]')).to_be_enabled()
+            page.evaluate("toggleMenu(true)")
+            expect(page.locator(".sidebar-footer")).to_be_visible()
+            expect(page.locator(".sidebar-head #themeToggle")).to_be_visible()
+            self.assertEqual(errors,[])
+            browser.close()
+
     def test_home_priority_and_stage(self):
         book = Book()
         now = dt.datetime.now(d.KST).strftime("%Y-%m-%d %H:%M")

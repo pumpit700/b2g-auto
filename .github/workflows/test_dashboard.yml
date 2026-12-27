@@ -1,0 +1,31 @@
+name: Dashboard isolated tests
+on:
+  push:
+    branches:
+      - fix/dashboard-handoff-1227
+  pull_request:
+    branches:
+      - main
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: |
+          pip install requests pandas gspread google-auth google-generativeai openpyxl holidays flask playwright
+          python -m playwright install --with-deps chromium
+      - name: Syntax and regression tests
+        run: |
+          python -m py_compile scan_g2b_sheet.py dashboard_support.py share_preview.py
+          node --check stars.js
+          python -m unittest discover -s tests -p 'test_*.py' -v

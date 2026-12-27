@@ -12,6 +12,7 @@ from gspread.http_client import HTTPClient
 from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 from pathlib import Path
+from share_preview import build_share_page
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dashboard_support import (business_day, new_expiry, read_json, write_json, update_state, market_payload, status_payload, iso_label, STATE, KOICA_STATE, BUCKETS, THEME_CSS, MARKET_JS, parse_kst_datetime, project_identity, stage_successors, date_sort_key)
 
@@ -1244,6 +1245,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     home_sections = {}
     fav_keys_home = {extract_key_from_row(r) for _, r in df_fav_tmp.iterrows()}
     selected = {star_id(r.get("원본시트"), r) for _, r in df_fav_tmp.iterrows()} if live else set()
+    def linked_bid_row(name, row):
+        current = (stage_of(name, row), extract_key_from_row(row))
+        seen = set()
+        while current not in seen:
+            seen.add(current)
+            if current[0] == source_names[2]:
+                return source_index.get(current, row if stage_of(name, row) == source_names[2] else {})
+            current = successors.get(current)
+            if not current:
+                break
+        return {}
+
     def stage_of(name, row):
         return row.get("원본시트", "") if name == fav_name else ({v: k for k, v in stage_names.items()}.get(row.get("현재단계", ""), "") if name == match_name else name)
 
@@ -1293,7 +1306,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         amount = f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else "금액 미확인"
         expiry = new_expiry(parse_datetime_safe(dt))
         eligibility = f' data-latest-until="{int(expiry.timestamp()*1000)}" data-latest-stage="{html.escape(stage, quote=True)}"' if expiry and name in source_names else ""
-        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta"><span class="st-badge {badge_cls}">{html.escape(stage)}</span>{status}<span class="home-due">{dday_badge_html(deadline, today_date)}</span></div><div>{t}</div><div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot"><strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}</div></div></div>'
+        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta"><span class="st-badge {badge_cls}">{html.escape(stage)}</span>{status}{stage_marker(name, row)}<span class="home-due">{dday_badge_html(deadline, today_date)}</span></div><div>{t}</div><div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot"><strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}</div></div></div>'
 
     latest_records = [(name, row) for name,row in stage_rows if name != source_names[2] and is_row_new(row) and (name,extract_key_from_row(row)) not in successors]
     latest_records.sort(key=lambda x: date_sort_key(favorite_source_data(x[1], x[0])["등록일시"]), reverse=True)
@@ -1489,15 +1502,20 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             tds = []
             for c in headers:
                 if c == "공유":
-                    if tab_name == "5. 발굴대상 사업" and (row.get("원본시트") != "3. 본규격" or not resolve_direct_bid_link(row)):
+                    share_row = linked_bid_row(tab_name, row)
+                    if not resolve_direct_bid_link(share_row):
                         tds.append('<td class="ctr" data-label="공유">-</td>')
                         continue
-                    s_title = str(row.get("공고명") or row.get("품명/사업명") or row.get("사업명") or "")
-                    s_cat = str(row.get("사업분야") or "")
-                    s_org = str(row.get("발주/수요기관") or row.get("발주기관") or row.get("수요기관") or "")
-                    s_amt = format_amt_kr(get_row_amount(row))
-                    s_dt = str(row.get("마감일시") or row.get("의견등록마감일") or row.get("발주시기") or row.get("마감/발주시기") or "-")
-                    s_url = resolve_direct_bid_link(row) or "https://www.g2b.go.kr/"
+                    s_title = str(share_row.get("공고명") or share_row.get("품명/사업명") or share_row.get("사업명") or "")
+                    s_cat = str(share_row.get("사업분야") or "")
+                    s_org = str(share_row.get("발주/수요기관") or share_row.get("발주기관") or share_row.get("수요기관") or "")
+                    s_amt = format_amt_kr(get_row_amount(share_row))
+                    s_dt = str(share_row.get("마감일시") or share_row.get("의견등록마감일") or share_row.get("발주시기") or share_row.get("마감/발주시기") or "-")
+                    s_url = resolve_direct_bid_link(share_row)
+                    # Publish only details from public source notices, not favorite-only data.
+                    share_path = build_share_page(s_url, s_title, s_org, s_dt, s_amt) if (
+                        (source_names[2], extract_key_from_row(share_row)) in source_index
+                    ) else ""
                     tds.append(
                         f'<td class="ctr" data-label="공유">'
                         f'<button type="button" class="copy-btn" '
@@ -1507,6 +1525,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                         f'data-amt="{html.escape(s_amt, quote=True)}" '
                         f'data-dt="{html.escape(s_dt, quote=True)}" '
                         f'data-url="{html.escape(s_url, quote=True)}" '
+                        f'data-share-url="{html.escape(share_path, quote=True)}" '
                         f'onclick="shareNotice(this)">공유</button></td>'
                     )
                     continue
@@ -1603,7 +1622,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     stats_html = build_awards_stats_html(df_aw_tmp)
     org_hist_json = json.dumps(org_history_map, ensure_ascii=False).replace("<", "\\u003c")
 
-    sheet_btn_sidebar = f'<a class="sheet-btn" href="{html.escape(sheet_url)}" target="_blank" rel="noopener" style="flex:1; text-align:center;">관리자시트 열기</a>' if sheet_url else ""
+    sheet_btn_sidebar = f'<a class="nav-btn admin-sheet-link" href="{html.escape(sheet_url, quote=True)}" target="_blank" rel="noopener"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M10 3v18"/></svg><span>관리자 시트 열기</span><span aria-hidden="true">↗</span></a>' if sheet_url else ""
     sheet_admin_btn = f'<a class="admin-btn primary" href="{html.escape(sheet_url)}" target="_blank" rel="noopener">관리자시트 열기</a>' if sheet_url else '<span class="muted">구글 시트 URL이 연결되지 않았습니다.</span>'
     g2b_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_scan.yml"
     koica_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_koica.yml"
@@ -1653,7 +1672,17 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .nav-btn:hover {{ background: var(--seg-bg); color: var(--text); }}
   .nav-btn.active {{ background: rgba(0, 122, 255, 0.15); color: var(--primary); font-size: 17.5px; font-weight: 800; box-shadow: inset 4px 0 0 var(--primary); }}
   body.dark .nav-btn.active {{ background: rgba(10, 132, 255, 0.22); }}
-  .sidebar-footer {{ margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-light); display: flex; align-items: center; gap: 8px; }}
+  .sidebar-footer {{ margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-light); display: flex; flex-direction:column; align-items:stretch; gap: 4px; }}
+  .sidebar {{ overflow-y:auto; }}
+  .sidebar > .nav-btn, .sidebar-head, .nav-separator {{ flex-shrink:0; }}
+  .sidebar-actions {{ display:flex; align-items:center; gap:4px; }}
+  .sidebar-actions .theme-btn {{ padding:5px; border:0; box-shadow:none; }}
+  .sidebar-footer .nav-btn {{ margin:0; padding:10px 14px; flex-shrink:0; }}
+  .admin-sheet-link {{ text-decoration:none; display:flex; align-items:center; gap:8px; }}
+  .admin-sheet-link span:last-child {{ margin-left:auto; }}
+  [data-admin-only][hidden] {{ display:none!important; }}
+  td[data-label="발주기관"], td[data-label="수요기관"], td[data-label="발주/수요기관"] {{ text-align:left!important; }}
+  #orgModal {{ z-index:201; }}
   .main {{ width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; display: flex; flex-direction: column; }}
   header {{ background: var(--header-bg); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); color: var(--text); border-bottom: 1px solid var(--border); padding: 14px 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; width: 100%; position: sticky; top: 0; z-index: 50; }}
   .header-left {{ display: flex; align-items: center; gap: 14px; }}
@@ -1931,7 +1960,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     }}
     table.card-table tbody td[data-label="발주기관"] .org-val,
     table.card-table tbody td[data-label="수요기관"] .org-val,
-    table.card-table tbody td[data-label="발주/수요기관"] .org-val,
+    table.card-table tbody td[data-label="발주/수요기관"] .org-val {{ flex:1; min-width:0; text-align:left; overflow-wrap:anywhere; }}
     table.card-table tbody td[data-label="의견등록마감일"] .date-val,
     table.card-table tbody td[data-label="마감일시"] .date-val,
     table.card-table tbody td[data-label="마감/발주시기"] .date-val {{
@@ -2102,7 +2131,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 <nav id="sidebar" class="sidebar">
   <div class="sidebar-head">
     <div class="brand">사업발굴 대시보드</div>
-    <button class="close-btn" onclick="toggleMenu(false)">×</button>
+    <div class="sidebar-actions"><button type="button" class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="다크모드 전환" aria-label="다크모드 전환">🌙</button><button class="close-btn" onclick="toggleMenu(false)" aria-label="메뉴 닫기">×</button></div>
   </div>
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></svg><span>홈</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>나라장터 공고</span></button>
@@ -2115,12 +2144,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   <div class="nav-separator"></div>
   <button class="nav-btn" data-view="calendar" onclick="openView('calendar', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>일정 캘린더</span></button>
   <button class="nav-btn" data-view="stats" onclick="openView('stats', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18 M7 16v-5 M12 16V6 M17 16v-8"/></svg><span>낙찰 통계</span></button>
-  <div class="sidebar-footer" style="flex-direction:column; align-items:stretch; gap:8px;">
-    <button class="nav-btn" data-view="admin" onclick="openView('admin', this)" style="margin:0; padding:10px 14px; border-radius:12px;">관리자 메뉴</button>
-    <div style="display:flex; align-items:center; gap:8px;">
-      {"" if live else sheet_btn_sidebar}
-      <button class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="다크모드 전환">🌙</button>
-    </div>
+  <div class="sidebar-footer" data-admin-only {"hidden" if live else ""}>
+    <button class="nav-btn" data-view="admin" onclick="openView('admin', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg><span>관리자 메뉴</span></button>
+    {sheet_btn_sidebar}
   </div>
 </nav>
 <div class="main">
@@ -2136,7 +2162,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     </form>
     <div class="header-right">
         <details class="refresh-details"><summary><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾<br>나라장터 {g2b_label} · KOICA {koica_label}</summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: {g2b_label}<br>최근 화면에 반영된 수집 시도: {html.escape(iso_label(dashboard_state.get("last_attempt")))}<br>KOICA 파일 수집 완료: {koica_label}<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: {html.escape(updated_at)}<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr>평일 08:13~23:43 (30분)<br>토·일 09:05 / 17:05<br>평일 공휴일 09:13 / 09:43 / 17:13 / 17:43<br>KOICA 매일 09:07 · 예비 09:37 (당일 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
-        <details class="admin-refresh"><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터만 갱신</a><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
+        <details class="admin-refresh" data-admin-only {"hidden" if live else ""}><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터만 갱신</a><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
     </div>
   </header>
 
@@ -2191,8 +2217,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   <section id="view-stats" class="view">{stats_html}</section>
   <section id="view-admin" class="view">
     {star_admin}
-    <div class="info-card"><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (발굴 진행상태는 <strong>5. 발굴대상 사업</strong> 시트에서 변경하세요.)</p></div>
-    <div class="admin-grid">
+    <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (발굴 진행상태는 <strong>5. 발굴대상 사업</strong> 시트에서 변경하세요.)</p></div>
+    <div class="admin-grid" data-admin-only {"hidden" if live else ""}>
       <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록, 시트에서 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}</div>
       <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a></div>
       <div class="admin-card"><h3>3. 코이카 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn green" href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">코이카 강제 갱신</a></div>
@@ -2254,18 +2280,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     stage.hidden = !d.stage;
     document.getElementById('homeDetailTitle').textContent=d.title;
     const body=document.getElementById('homeDetailBody'); body.replaceChildren();
-    d.fields.forEach(([k,v])=>{{ if(v===''||v==null)return; const row=document.createElement('div'); row.className='home-detail-row'; const a=document.createElement('span'), b=document.createElement('span'); a.textContent=k;b.textContent=String(v); row.append(a,b);body.append(row); }});
+    d.fields.forEach(([k,v])=>{{ if(v===''||v==null)return; const row=document.createElement('div'); row.className='home-detail-row'; const a=document.createElement('span'), b=document.createElement('span'); a.textContent=k;b.textContent=String(v); row.append(a,b); if (['기관','발주기관','수요기관','발주/수요기관'].includes(k)) {{ const historyBtn=document.createElement('button'); historyBtn.type='button'; historyBtn.className='org-btn'; historyBtn.textContent='이력'; historyBtn.dataset.org=String(v); historyBtn.onclick=()=>showOrgHist(historyBtn); b.append(' ',historyBtn); }} body.append(row); }});
     appendSpecs(body, d.files);
     document.getElementById('homeDetail').classList.add('open');
   }}
-  document.addEventListener('keydown',e=>{{if(e.key==='Escape')closeHomeDetail();}});
+  document.addEventListener('keydown',e=>{{if(e.key==='Escape'){{ if(document.getElementById('orgModal').classList.contains('open')) closeOrgModal(); else closeHomeDetail(); }}}});
 
   const ORG_HISTORY = {org_hist_json};
   const CAL_EVENTS = {cal_events_json};
   const TODAY_Y = {today_date.year}, TODAY_M = {today_date.month - 1}, TODAY_D = {today_date.day};
   let calYear = TODAY_Y, calMonth = TODAY_M;
 
-  const titles = {{ home: '사업발굴 대시보드', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' }};
+  const titles = {{ home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' }};
   let currentTabIdx = 0;
 
   function escaped(value) {{
@@ -2396,10 +2422,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const org = btn.getAttribute('data-org') || '-';
     const amt = btn.getAttribute('data-amt') || '알수없음';
     const dt = btn.getAttribute('data-dt') || '-';
-    const url = (btn.getAttribute('data-url') || 'https://www.g2b.go.kr').replace(/\/$/, '');
+    const preview = btn.getAttribute('data-share-url');
+    const url = preview ? new URL(preview, document.baseURI).href : (btn.getAttribute('data-url') || 'https://www.g2b.go.kr');
     const text = `[ ${{title}} ]\n- 사업분야: ${{cat}}\n- 수요기관: ${{org}}\n- 배정예산: ${{amt}}\n- 마감/일정: ${{dt}}\n- 링크: ${{url}}`;
     if (navigator.share) {{
-      navigator.share({{ title: title, text: text }}).catch(() => {{}});
+      navigator.share({{ text: text }}).catch(() => {{}});
     }} else {{
       navigator.clipboard.writeText(text).then(() => {{
         const orig = btn.textContent;
