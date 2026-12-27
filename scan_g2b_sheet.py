@@ -2708,7 +2708,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const totals={{'':0,'정정':0,'취소':0,'재공고':0}};
     document.querySelectorAll('.notice-event').forEach(el=>{{if(periodMatch('noticePeriod',el.dataset.periodDate)){{totals['']++;if(el.dataset.kind in totals)totals[el.dataset.kind]++;}}}});
     document.querySelectorAll('.notice-stat').forEach(el=>{{if(el.querySelector('strong').textContent!=='—')el.querySelector('strong').textContent=totals[el.dataset.filter]||0;}});
-    document.querySelectorAll('.notice-event').forEach(el=>{{const show=periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show)count++;}});
+    document.querySelectorAll('.notice-event').forEach(el=>{{const show=periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show){{el.classList.toggle('visible-even',count%2===1);count++;}}}});
     document.getElementById('noticeCount').textContent=count+'건';
     document.getElementById('noticeEmpty').style.display=count?'none':'';
   }}
