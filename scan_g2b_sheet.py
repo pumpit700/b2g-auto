@@ -1444,7 +1444,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     <div class="home-summary">
       <button class="home-metric" onclick="openHomeList('new')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg>신규 공고</div><div class="metric-value" id="newMetricValue">{new_plan_cnt+new_pre_cnt}<span>건</span></div><div class="metric-note" id="newMetricNote">현재 NEW · 발주 {new_plan_cnt} · 사전 {new_pre_cnt}<br>동일 사업 최신 단계만</div></button>
       <button class="home-metric" id="favMetric" onclick="openViewByName('g2b', 4)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
-      <button class="home-metric" id="dueMetric" onclick="openHomeList('due')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 6v6l4 2"/></svg>마감 임박</div><div class="metric-value">{len(due_records)}<span>건</span></div><div class="metric-note">발굴대상 · {today_date.strftime("%m/%d")}~{(today_date+datetime.timedelta(days=7)).strftime("%m/%d")} (D-7 이내)</div></button>
       <button class="home-metric" onclick="openViewByName('koica')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg>KOICA 발주</div><div class="metric-value">{len(df_koica) if df_koica is not None else 0}<span>건</span></div><div class="metric-note">2027년 발주계획 · 수집 목록<br>게시 {koica_posted_cnt}건</div></button>
       <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13m5.5 12 5 5"/></svg>키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
     </div>
@@ -2529,10 +2528,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     document.getElementById('homeListLabel').textContent=homeListMode==='new'?'NEW 최신 단계 · 발주 '+count(0)+'건 / 사전 '+count(1)+'건 (탭 선택)':'마감 임박 · D-7 이내 '+count(4)+'건';
   }}
   const mobileSearch = window.matchMedia('(max-width:640px)');
+  document.querySelectorAll('.table-wrap td .org-val,.table-wrap td.card-title .read-target').forEach(el => el.title ||= el.textContent.trim());
   function positionHomeSearch() {{
     const form = document.getElementById('homeHeaderSearch');
     if (mobileSearch.matches) document.getElementById('homeSearchToggle').after(form);
-    else document.querySelector('.work-heading').append(form);
+    else document.querySelector('.home-summary').before(form);
   }}
   mobileSearch.addEventListener('change', positionHomeSearch);
   positionHomeSearch();

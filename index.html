@@ -433,7 +433,7 @@
   }
   @media(max-width:640px) {
     header.home-header .header-left { gap:9px; min-width:0; }
-    header.home-header h1 { font-size:17px; }
+    header.home-header h1 { font-size:21px; }
     header.home-header .home-search-toggle { display:flex; width:38px; height:38px; margin-left:auto; border:1px solid var(--border); border-radius:10px; background:var(--card); }
     header.home-header .home-header-search { display:none; flex:1 0 100%; height:38px; min-width:0; margin:4px 0; }
     header.home-header.search-open .home-header-search { display:flex; }
@@ -809,7 +809,7 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
   header.home-header{grid-template-columns:minmax(0,1fr) auto auto minmax(0,max-content)}
   header .header-left,header.home-header .header-left{grid-column:1;grid-row:1;min-width:0;gap:5px;justify-self:stretch}
   header h1,header.home-header h1{min-width:0;font-size:16px;letter-spacing:-.025em;line-height:1.25;word-break:keep-all;overflow-wrap:anywhere}
-  header .menu-toggle{width:26px;height:34px;padding:0;display:grid;place-items:center;border:0;background:transparent;font-size:17px;flex:none}
+  header .menu-toggle{width:40px;height:42px;padding:0;display:grid;place-items:center;border:0;background:transparent;font-size:23px;flex:none}
   header .header-right{display:contents}
   header.home-header .home-search-toggle{grid-column:2;grid-row:1;margin:0;width:32px;height:34px;border:0;border-radius:5px;background:transparent;padding:0}
   header .admin-refresh{grid-column:2;grid-row:1;justify-self:end;position:static}
@@ -873,17 +873,49 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
 .home-work #home-fav .home-page-list .home-item.home-action-item{grid-template-columns:24px minmax(0,1fr) auto}
 .home-work #home-fav .home-item-meta{grid-column:3;justify-self:end;align-items:flex-end;justify-content:center}
 
-/* Navy home dashboard option */
-@media(min-width:1101px){
-  .home-summary{background:#142c50;border-radius:16px;gap:0;padding:8px}
-  .home-summary .home-metric:nth-child(n){background:transparent;border:0;border-radius:10px}
-  .home-summary .home-metric:hover{background:#ffffff14}
-  .home-summary .home-metric *{color:#fff}
-  .home-summary .home-metric .metric-note{color:#c4d6ed}
-  .home-summary .home-metric .metric-value{font-size:34px;color:#91e6ff}
+.new-badge[hidden] { display:none!important; }
+/* Improve navigation readability across procurement sheets. */
+header.home-header .header-left .menu-toggle{width:40px;height:42px;padding:0;font-size:23px}
+header.home-header #pageTitle{font-size:22px;line-height:1.25;font-weight:550}
+#view-g2b .tab-btn,#view-g2b .tab-btn.active{font-size:17px;padding:11px 17px}
+#view-g2b .tab-btn .cnt{font-size:14px;padding:2px 7px}
+@media(max-width:640px){
+  header.home-header #pageTitle{font-size:21px}
+  header.home-header .header-left .menu-toggle{width:40px;height:42px;font-size:23px}
+  #view-g2b .tab-btn,#view-g2b .tab-btn.active{font-size:16px;padding:12px 10px}
+  #view-g2b .tab-btn .cnt{font-size:14px}
 }
 
-.new-badge[hidden] { display:none!important; }
+#view-g2b table.card-table tbody td{font-weight:400!important}
+#view-g2b table.card-table tbody td.card-title,
+#view-g2b table.card-table tbody td.card-title .read-target,
+#view-g2b table.card-table tbody td .bid-link{font-weight:400!important}
+
+header #pageTitle,header.home-header #pageTitle{font-size:23px}
+header.home-header .header-left .menu-toggle,header .header-left .menu-toggle{font-size:26px;width:44px;height:44px}
+.home-summary{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:780px){.home-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:641px){
+  #view-home #homeHeaderSearch{display:flex;align-items:center;width:min(325px,100%);margin:12px 22px 0 auto;border:1px solid var(--border);background:var(--card);border-radius:6px}
+  #view-home .home-summary{margin-top:8px}
+}
+.home-work .home-title-link,.home-work .home-item-title{font-size:14.5px!important}
+.table-wrap table :is(td,th){font-size:14.5px!important}
+.table-wrap table td.card-title :is(.read-target,.bid-link,a:not(.stage-next),button:not(.copy-btn,.stage-next)),.table-wrap table td.card-title{font-weight:400!important;font-size:14.5px!important}
+#view-g2b .table-wrap table :is(th,td),.table-wrap table td :is(.org-val,.read-target,.bid-link,.copy-btn,.num){font-size:14.5px!important}
+@media(min-width:781px){
+  .table-wrap table.card-table tbody td.card-title{--space:clamp(520px,44vw,840px);min-width:var(--space);white-space:nowrap!important}
+  td.card-title:has(.new-badge){--badge:44px}
+  td.card-title:has(.copy-btn){--copy:60px}
+  td.card-title:has(.stage-next){--stage:120px}
+  .table-wrap td.card-title .read-target,.table-wrap td .org-val{
+    display:inline-block;vertical-align:middle;white-space:nowrap!important;overflow:hidden;text-overflow:ellipsis;
+    max-width:calc(var(--space) - var(--badge,0px) - var(--copy,0px) - var(--stage,0px) - 14px)
+  }
+  .table-wrap table td:is([data-label="발주기관"],[data-label="수요기관"],[data-label="발주/수요기관"],:has(.org-val)){min-width:220px;white-space:nowrap!important}
+  .table-wrap td .org-val{max-width:clamp(190px,15vw,300px)}
+  .table-wrap td :is(.copy-btn,.stage-next,.org-btn,.new-badge){vertical-align:middle;white-space:nowrap}
+}
 </style>
 </head>
 <body>
@@ -930,7 +962,6 @@ header .refresh-times span+span::before{content:" · ";white-space:pre}
     <div class="home-summary">
       <button class="home-metric" onclick="openHomeList('new')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/></svg>신규 공고</div><div class="metric-value" id="newMetricValue">19<span>건</span></div><div class="metric-note" id="newMetricNote">현재 NEW · 발주 11 · 사전 8<br>동일 사업 최신 단계만</div></button>
       <button class="home-metric" id="favMetric" onclick="openViewByName('g2b', 4)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4-4.6-4.5 6.4-.9z"/></svg>발굴대상 사업</div><div class="metric-value">6<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 1 · 견적중 1</div></button>
-      <button class="home-metric" id="dueMetric" onclick="openHomeList('due')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M12 6v6l4 2"/></svg>마감 임박</div><div class="metric-value">2<span>건</span></div><div class="metric-note">발굴대상 · 12/27~01/03 (D-7 이내)</div></button>
       <button class="home-metric" onclick="openViewByName('koica')"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg>KOICA 발주</div><div class="metric-value">58<span>건</span></div><div class="metric-note">2027년 발주계획 · 수집 목록<br>게시 0건</div></button>
       <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13m5.5 12 5 5"/></svg>키워드 매칭 공고</div><div class="metric-value">5<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>등록일 12/22~12/24</div></button>
     </div>
@@ -1554,10 +1585,11 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
     document.getElementById('homeListLabel').textContent=homeListMode==='new'?'NEW 최신 단계 · 발주 '+count(0)+'건 / 사전 '+count(1)+'건 (탭 선택)':'마감 임박 · D-7 이내 '+count(4)+'건';
   }
   const mobileSearch = window.matchMedia('(max-width:640px)');
+  document.querySelectorAll('.table-wrap td .org-val,.table-wrap td.card-title .read-target').forEach(el => el.title ||= el.textContent.trim());
   function positionHomeSearch() {
     const form = document.getElementById('homeHeaderSearch');
     if (mobileSearch.matches) document.getElementById('homeSearchToggle').after(form);
-    else document.querySelector('.work-heading').append(form);
+    else document.querySelector('.home-summary').before(form);
   }
   mobileSearch.addEventListener('change', positionHomeSearch);
   positionHomeSearch();
@@ -2420,7 +2452,6 @@ setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
     setSpecTargets(byId('panel-4'));
     document.querySelector('#favMetric .metric-note').lastChild.nodeValue =
       '확인중 ' + data.check + ' · 견적중 ' + data.quote;
-    document.querySelector('#dueMetric .metric-value').firstChild.nodeValue = data.dueCount;
     CAL_EVENTS.splice(0, CAL_EVENTS.length, ...data.calendar);
     renderCalendar();
     byId('weeklySummaryBox').value = data.summary + weeklyTail;

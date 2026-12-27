@@ -286,7 +286,6 @@
     setSpecTargets(byId('panel-4'));
     document.querySelector('#favMetric .metric-note').lastChild.nodeValue =
       '확인중 ' + data.check + ' · 견적중 ' + data.quote;
-    document.querySelector('#dueMetric .metric-value').firstChild.nodeValue = data.dueCount;
     CAL_EVENTS.splice(0, CAL_EVENTS.length, ...data.calendar);
     renderCalendar();
     byId('weeklySummaryBox').value = data.summary + weeklyTail;
