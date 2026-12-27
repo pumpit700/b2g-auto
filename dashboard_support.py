@@ -208,18 +208,36 @@ def iso_label(value):
     except (ValueError, TypeError):
         return '기록 없음'
 
+def primary_scan_slots(day):
+    """Regular collection slots in Korea local time."""
+    if business_day(day):
+        slots = [(h,m) for h in range(8,24) for m in (13,43)]
+    elif day.weekday() >= 5:
+        slots = [(9,5),(17,5)]
+    else:
+        slots = [(h,m) for h in (9,17) for m in (13,43)]
+    return [dt.datetime.combine(day,dt.time(h,m),KST) for h,m in slots]
+
+def scheduled_scan_due(now, state):
+    """Run the latest outstanding slot only; backup never duplicates a success."""
+    now = now.astimezone(KST)
+    due = [slot for slot in primary_scan_slots(now.date()) if slot <= now]
+    if not due:
+        return False
+    slot = due[-1]
+    window = 30 if business_day(now.date()) else 60
+    if now >= slot + dt.timedelta(minutes=window):
+        return False
+    last = parse_kst_datetime(state.get('last_complete'))
+    if last is not None and last >= slot and state.get('complete') is not False:
+        return False
+    return True
+
 def status_payload(state, now, koica=None):
     # Only scheduled times, not guarantees of Actions execution.
     times=[]
     for i in range(-2,9):
-        day=now.date()+dt.timedelta(days=i)
-        if business_day(day):
-            slots=[(h,m) for h in range(8,24) for m in (13,43)]
-        elif day.weekday()>=5:
-            slots=[(9,5),(17,5)]
-        else:
-            slots=[(h,m) for h in (9,17) for m in (13,43)]
-        times.extend(dt.datetime.combine(day,dt.time(h,m),KST) for h,m in slots)
+        times.extend(primary_scan_slots(now.date()+dt.timedelta(days=i)))
     future=[x for x in times if x>now]
     return {'last':state.get('last_complete',''), 'attempt':state.get('last_attempt',''), 'complete':state.get('complete'), 'koica':(koica or {}).get('last_complete',''), 'koica_schedule': [(now.date()+dt.timedelta(days=i)).isoformat()+'T09:07:00+09:00' for i in range(-2,9)], 'next':min(future).isoformat() if future else '', 'schedule': [x.isoformat() for x in times]}
 
@@ -432,7 +450,11 @@ function refreshStatus(){
  const s=REFRESH_DATA, now=Date.now(), dot=document.getElementById('refreshDot'), label=document.getElementById('refreshLabel');
  const last=Date.parse(s.last), klast=Date.parse(s.koica);
  const scheduled=s.schedule.map(Date.parse).filter(x=>x<=now-45*60000).pop();
- const gWarn=s.complete===false || (Number.isFinite(last)&&scheduled&&last<scheduled);
+ const gFailed=s.complete===false;
+ const gLate=!!(scheduled&&(!Number.isFinite(last)||last<scheduled));
+ const gWarn=gFailed||gLate;
+ const gLabel=document.getElementById('g2bRefreshStatus');
+ if(gLabel)gLabel.textContent=gFailed?'최근 수집 실패 또는 불완전 · 기존 데이터 유지':gLate?'예약 대비 수집 지연 · 실행 기록 확인':!Number.isFinite(last)?'수집 기록 없음':'최근 수집 완료';
  const kt=(s.koica_schedule||[]).map(Date.parse);
  const kDue=kt.filter(x=>x<=now-75*60000).pop(); // 10:22 KST, includes backup and grace.
  const kWarn=!!(kDue&&(!Number.isFinite(klast)||klast<kDue-7*60000-9*3600000));
