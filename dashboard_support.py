@@ -506,6 +506,12 @@ document.addEventListener('click',event=>{
 });
 function refreshNewBadges(){
  const now=Date.now();document.querySelectorAll('.new-badge[data-new-until]').forEach(b=>b.hidden=Number(b.dataset.newUntil)<=now);
+ const cv=document.getElementById('changeMetricValue'),cn=document.getElementById('changeMetricNote');
+ if(cv&&cn&&!cv.textContent.includes('—')){
+   const changes=[...document.querySelectorAll('.notice-event')].filter(row=>{const badge=row.querySelector('.new-badge[data-new-until]');return badge&&Number(badge.dataset.newUntil)>now;});
+   cv.innerHTML=changes.length+'<span>건</span>';
+   cn.innerHTML=['정정','취소','재공고'].map(kind=>kind+' '+changes.filter(row=>row.dataset.kind===kind).length).join(' · ')+'<br>현재 NEW · 동일 기준';
+ }
  const list=document.getElementById('latestEligibleList');
  if(!list)return;
  const items=[...list.querySelectorAll('[data-latest-until]')];
