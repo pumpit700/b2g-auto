@@ -967,6 +967,14 @@ body:not(.dark) #view-home :is(.home-widget,.home-metric){background:white;borde
  #panel-5 .company-val{display:inline-block;max-width:clamp(130px,12vw,240px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 }
 
+/* Phone header: preserve a single-line menu title and stack collection times. */
+@media(max-width:640px){
+  header #pageTitle,header.home-header #pageTitle{font-size:clamp(13px,3.8vw,16px);white-space:nowrap;overflow-wrap:normal;word-break:keep-all;line-height:1.25}
+  header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{width:30px;height:36px;font-size:20px}
+  header .refresh-details{max-width:38vw}
+  header .refresh-times{display:flex;flex-direction:column;gap:0;font-size:10px}
+}
+
 .new-badge[hidden] { display:none!important; }
 </style>
 </head>
