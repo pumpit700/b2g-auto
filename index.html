@@ -649,7 +649,7 @@ header h1,header.home-header h1{font-size:17px;font-weight:550;letter-spacing:-.
 #homeListFilter{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 22px 10px;padding:9px 12px;border:1px solid var(--border);border-radius:6px;background:var(--seg-bg);color:var(--text-sub);font-size:12px}#homeListFilter[hidden]{display:none}
 @media(min-width:1101px){.home-work .home-item.home-action-item{display:grid;grid-template-columns:23px minmax(0,1.65fr) minmax(0,.9fr) minmax(0,.9fr) minmax(0,1fr);align-items:center}.home-work .home-action-item .home-item-body{display:contents}.home-work .home-action-item .home-item-meta{grid-column:4;grid-row:1;align-items:flex-start;flex-direction:column}.home-work .home-action-item .home-item-body>div:nth-child(2){grid-column:2;grid-row:1;min-width:0}.home-work .home-action-item .home-item-sub{grid-column:3;grid-row:1;overflow-wrap:anywhere}.home-work .home-action-item .home-item-foot{grid-column:5;grid-row:1;align-items:flex-start;flex-direction:column;overflow-wrap:anywhere}.home-work .home-due{margin-left:0}.home-work .home-koica{grid-column:1/-1}#home-keywords{grid-column:auto}}
 @media(max-width:1100px){.home-summary .home-metric:nth-child(n){padding:11px 9px}.metric-label{font-size:12px}.home-summary .home-metric:nth-child(n) .metric-value{font-size:24px}}
-@media(max-width:780px){header{padding:6px 12px;min-height:50px;gap:6px}.design-home-heading{margin:14px 12px 13px}.design-home-heading h2{font-size:24px}.home-summary{margin:12px 12px 0;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.home-summary .home-metric:nth-child(n){grid-column:auto;padding:12px 11px;background:var(--card);background-image:none;border:1px solid var(--border);min-height:100px}.home-summary .home-metric:first-child{background:#f0f5fc;border-color:#d3e1f3}body.dark .home-summary .home-metric:first-child{background:var(--seg-bg);border-color:var(--border)}.home-summary .home-metric:last-child{grid-column:1/-1}.metric-note{display:block;font-size:11px}.dashboard-home{padding:0 12px 20px}.dashboard-pair{grid-template-columns:minmax(0,1fr);gap:12px}.home-work .home-item{padding:9px 10px;align-items:flex-start}.home-work .home-star{min-width:34px;min-height:40px}.home-work .home-item-foot,.home-work .home-item-meta{flex-wrap:wrap}.market-counts>div{display:block;padding:9px 8px}.market-counts b{display:block}#homeListFilter{margin:0 12px 9px}.table-wrap td,.table-wrap th{font-size:12px}}
+@media(max-width:780px){header{padding:6px 12px;min-height:50px;gap:6px}.design-home-heading{margin:14px 12px 13px}.design-home-heading h2{font-size:24px}.home-summary{margin:12px 12px 0;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.home-summary .home-metric:nth-child(n){grid-column:auto;padding:12px 11px;background:var(--card);background-image:none;border:1px solid var(--border);min-height:100px}.home-summary .home-metric:first-child{background:#f0f5fc;border-color:#d3e1f3}body.dark .home-summary .home-metric:first-child{background:var(--seg-bg);border-color:var(--border)}.metric-note{display:block;font-size:11px}.dashboard-home{padding:0 12px 20px}.dashboard-pair{grid-template-columns:minmax(0,1fr);gap:12px}.home-work .home-item{padding:9px 10px;align-items:flex-start}.home-work .home-star{min-width:34px;min-height:40px}.home-work .home-item-foot,.home-work .home-item-meta{flex-wrap:wrap}.market-counts>div{display:block;padding:9px 8px}.market-counts b{display:block}#homeListFilter{margin:0 12px 9px}.table-wrap td,.table-wrap th{font-size:12px}}
 
 .design-donut-wrap{display:flex;align-items:center;gap:14px;margin:8px 0 14px}
 .design-donut-wrap svg{width:132px;max-width:38%;height:auto;flex:none;color:var(--text)}
@@ -911,7 +911,9 @@ header.home-header .header-left .menu-toggle,header .header-left .menu-toggle{fo
 .home-work .home-title-link,.home-work .home-item-title{font-size:14.5px!important}
 .table-wrap table :is(td,th){font-size:14.5px!important}
 .table-wrap table td.card-title :is(.read-target,.bid-link,a:not(.stage-next),button:not(.copy-btn,.stage-next)),.table-wrap table td.card-title{font-weight:400!important;font-size:14.5px!important}
-#view-g2b .table-wrap table :is(th,td),.table-wrap table td :is(.org-val,.read-target,.bid-link,.copy-btn,.num){font-size:14.5px!important}
+#view-g2b .table-wrap table :is(th,td),.table-wrap table td :is(.org-val,.read-target,.bid-link,.num){font-size:14.5px!important}
+.table-wrap table td .new-badge{font-size:11px;line-height:14px;padding:1px 4px;font-weight:600;border-radius:4px}
+.table-wrap table td.card-title .copy-btn{font-size:11px;padding:3px 6px;line-height:inherit}
 @media(min-width:781px){
   .table-wrap table.card-table tbody td.card-title{--space:clamp(520px,44vw,840px);min-width:var(--space);white-space:nowrap!important}
   td.card-title:has(.new-badge){--badge:44px}
@@ -991,7 +993,7 @@ header.home-header .header-left .menu-toggle,header .header-left .menu-toggle{fo
         <section class="home-widget"><div class="widget-head"><h3>사업분야별 비중</h3></div><p class="market-sub">선택 기간 · 수집한 발주계획·사전규격·본규격 건수 합산</p><div id="marketCategories"></div><div class="legend-row design-stage-legend"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div></section>
         <section class="home-widget"><div class="widget-head"><h3>예산 규모 (본규격)</h3></div><p class="market-sub">선택 기간 · 본규격 추정가격 기준, 금액 미확인 별도</p><div id="marketBudgets"></div></section>
       </div>
-      <details class="home-widget home-fold"><summary>최근 5일 공고 추이</summary><p class="market-sub">2026-12-23 ~ 2026-12-27 · 현재 1~3번 시트 데이터 기준 (미수집분 미포함)</p><div class="legend-row"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div>
+      <details open class="home-widget home-fold"><summary>최근 5일 공고 추이</summary><p class="market-sub">2026-12-23 ~ 2026-12-27 · 현재 1~3번 시트 데이터 기준 (미수집분 미포함)</p><div class="legend-row"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div>
         <div class="bar-row">
           <div class="bar-label"><span>12/23 (수)</span><span class="muted">발주 <strong>112</strong> · 사전 <strong>70</strong> · 본규격 <strong>193</strong></span></div>
           <div class="bar-track stacked">
@@ -1032,7 +1034,7 @@ header.home-header .header-left .menu-toggle,header .header-left .menu-toggle{fo
             <div class="bar-seg lg-bid" style="width:1.1%"></div>
           </div>
         </div></details>
-      <details class="home-widget home-fold"><summary>주간 활동 보고</summary><div class="widget-head"><span class="muted">업무 보고용</span><button class="copy-btn big" onclick="copyWeekly()">전체 복사</button></div><textarea id="weeklySummaryBox" readonly>[주간 활동 현황 - 2026-12-27]
+      <details open class="home-widget home-fold"><summary>주간 활동 보고</summary><div class="widget-head"><span class="muted">업무 보고용</span><button class="copy-btn big" onclick="copyWeekly()">전체 복사</button></div><textarea id="weeklySummaryBox" readonly>[주간 활동 현황 - 2026-12-27]
 
 1. 발굴대상 사업 진행 현황
 - [결과대기중] 2026∼2028년 국가연구안전관리사업본부 서버(H/W·S/W) 유지관리(장기계속 2차) (한국생명공학연구원)
@@ -1047,7 +1049,7 @@ header.home-header .header-left .menu-toggle,header .header-left .menu-toggle{fo
 - [본규격] 2027-2028 대외무상원조협력사업 공여물품 전담검사 용역 (한국국제협력단)
 - [사전규격] (2026/27 KSP-IDB 공동컨설팅) 엘살바도르 사회주택 건설 및 개선을 위한 국가 도시개발 마스터플랜 핵심성과지표 설계 및 기술연구 (한국수출입은행)
 - [본규격] 투자 타당성 검토 등 재무자문 연간 용역 (한국수출입은행)</textarea></details>
-      <p class="home-note">☆ / ★는 발굴 등록 여부입니다. 관리자는 별표를 눌러 등록하거나 해제할 수 있습니다.</p>
+      <p class="home-note">☆ / ★는 발굴 등록 여부입니다. 관리자는 시트에서만 별표를 등록하거나 해제할 수 있습니다.</p>
     </div></section>
   <section id="view-g2b" class="view">
     <div class="toolbar">
@@ -2354,9 +2356,10 @@ setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
         continue;
       }
       const label = (plan ? '관심사업' : '발굴') + (active ? ' 등록 해제' : ' 등록');
-      button.disabled = !admin || !id || Boolean(pending);
-      button.title = !id ? '공고번호 확인 필요' : admin ? label : '보기 전용';
-      button.setAttribute('aria-label', admin ? label : (active ? (plan ? '관심사업' : '발굴 등록됨') : '미등록'));
+      const inSheet = Boolean(button.closest('table.card-table'));
+      button.disabled = !inSheet || !admin || !id || Boolean(pending);
+      button.title = !inSheet ? '시트에서만 변경 가능' : !id ? '공고번호 확인 필요' : admin ? label : '보기 전용';
+      button.setAttribute('aria-label', inSheet && admin ? label : (active ? (plan ? '관심사업' : '발굴 등록됨') : '미등록'));
       button.setAttribute('aria-pressed', String(active));
       button.classList.toggle('registered', active);
       button.textContent = active ? '★' : '☆';
@@ -2595,7 +2598,7 @@ setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
     if (value!==control.dataset.progressValue) sync({id:control.dataset.progressId,status:value});
   });
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-star]');
+    const button = event.target.closest('table.card-table [data-star]');
     if (!button || button.disabled || !isAdmin()) return;
     if (pending) return;
     const id = button.dataset.star;
@@ -2606,7 +2609,7 @@ setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
     } else sync({id, active:!state.ids.includes(id)});
   });
   document.addEventListener('pointerup', event => {
-    const button = event.target.closest('[data-star]:disabled');
+    const button = event.target.closest('table.card-table [data-star]:disabled');
     if (!button || pending) return;
     const reason = !isAdmin() || !state ? role.textContent : button.title;
     notify(reason, 5500);

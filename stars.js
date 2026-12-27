@@ -178,9 +178,10 @@
         continue;
       }
       const label = (plan ? '관심사업' : '발굴') + (active ? ' 등록 해제' : ' 등록');
-      button.disabled = !admin || !id || Boolean(pending);
-      button.title = !id ? '공고번호 확인 필요' : admin ? label : '보기 전용';
-      button.setAttribute('aria-label', admin ? label : (active ? (plan ? '관심사업' : '발굴 등록됨') : '미등록'));
+      const inSheet = Boolean(button.closest('table.card-table'));
+      button.disabled = !inSheet || !admin || !id || Boolean(pending);
+      button.title = !inSheet ? '시트에서만 변경 가능' : !id ? '공고번호 확인 필요' : admin ? label : '보기 전용';
+      button.setAttribute('aria-label', inSheet && admin ? label : (active ? (plan ? '관심사업' : '발굴 등록됨') : '미등록'));
       button.setAttribute('aria-pressed', String(active));
       button.classList.toggle('registered', active);
       button.textContent = active ? '★' : '☆';
@@ -419,7 +420,7 @@
     if (value!==control.dataset.progressValue) sync({id:control.dataset.progressId,status:value});
   });
   document.addEventListener('click', event => {
-    const button = event.target.closest('[data-star]');
+    const button = event.target.closest('table.card-table [data-star]');
     if (!button || button.disabled || !isAdmin()) return;
     if (pending) return;
     const id = button.dataset.star;
@@ -430,7 +431,7 @@
     } else sync({id, active:!state.ids.includes(id)});
   });
   document.addEventListener('pointerup', event => {
-    const button = event.target.closest('[data-star]:disabled');
+    const button = event.target.closest('table.card-table [data-star]:disabled');
     if (!button || pending) return;
     const reason = !isAdmin() || !state ? role.textContent : button.title;
     notify(reason, 5500);
