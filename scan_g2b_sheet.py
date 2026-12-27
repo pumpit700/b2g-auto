@@ -2378,7 +2378,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
           <option value="500000000">5억 이상</option>
           <option value="1000000000">10억 이상</option>
         </select>
-        <span class="period-controls"><select id="listPeriod" aria-label="조회 기간" onchange="applyFilter()"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="listPeriodFrom" aria-label="시작일" hidden onchange="applyFilter()"><input type="date" id="listPeriodTo" aria-label="종료일" hidden onchange="applyFilter()"></span><input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()"><button type="button" class="period-search" onclick="applyFilter()">검색</button>
+        <span class="period-controls"><select id="listPeriod" aria-label="조회 기간" onchange="applyFilter()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="listPeriodFrom" aria-label="시작일" hidden onchange="applyFilter()"><input type="date" id="listPeriodTo" aria-label="종료일" hidden onchange="applyFilter()"></span><input type="search" id="searchBox" placeholder="사업명·발주기관 검색..." oninput="applyFilter()"><button type="button" class="period-search" onclick="applyFilter()">검색</button>
       </div>
     </div>
     <div id="homeListFilter" hidden role="status"><span id="homeListLabel"></span><button type="button" class="link-btn" onclick="clearHomeList()">필터 해제 ×</button></div>
@@ -2897,7 +2897,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       const txt = (isFav ? Array.from(tr.cells).map(td=>td.dataset.label==='발굴 진행상태'?(tr.dataset.progressStatus||''):td.textContent).join(' ') : tr.textContent).toLowerCase();
       const rowCat = tr.getAttribute('data-cat') || '';
       const rowAmt = parseFloat(tr.getAttribute('data-amt') || '0');
-      const ok = periodMatch('listPeriod',tr.dataset.periodDate) && isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
+      const ok = (isFav || periodMatch('listPeriod',tr.dataset.periodDate)) && isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
       if (ok) {{
         matchedRows.push(tr);
       }} else {{
@@ -2905,6 +2905,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       }}
     }});
 
+    document.querySelectorAll(".tab-btn .cnt").forEach((el,i)=>{{const p=document.getElementById("panel-"+i);if(p)el.textContent=[...p.querySelectorAll("tbody tr[data-period-date]")].filter(tr=>periodMatch("listPeriod",tr.dataset.periodDate)).length;}});
+    const cap=panel.querySelector(".current-tab-cap");if(cap){{const title=cap.querySelector("strong")?.textContent||"";cap.replaceChildren(document.createTextNode("현재 보기: "),Object.assign(document.createElement("strong"),{{textContent:title}}),document.createTextNode(" (총 "+matchedRows.length+"건)"));}}
     refreshHomeListLabel();
     matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
     const isMobile = window.innerWidth <= 1024;
