@@ -73,7 +73,7 @@ HTTP_SESSION = requests.Session()
 adapter = requests.adapters.HTTPAdapter(pool_connections=8, pool_maxsize=8)
 HTTP_SESSION.mount("https://", adapter)
 
-STATUS_OPTIONS = ["확인중", "견적중", "영업보호 걸림", "투찰예정", "보류", "포기"]
+STATUS_OPTIONS = ["확인중","견적중","영업보호걸림","투찰예정","보류","포기","입찰완료","결과대기중"]
 FINAL_SHEET_ORDER = [
     "1. 발주계획",
     "2. 사전규격",
@@ -970,14 +970,9 @@ def status_badge_html(val):
     s = str(val or "").strip()
     if not s:
         return ""
-    cls_map = {
-        "견적중": "st-quote",
-        "확인중": "st-check",
-        "영업보호 걸림": "st-lock",
-        "투찰예정": "st-bid",
-        "보류": "st-hold",
-        "포기": "st-drop",
-    }
+    if s == "영업보호 걸림":
+        s = "영업보호걸림"
+    cls_map = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","투찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"}
     return f'<span class="st-badge {cls_map.get(s, "st-default")}">{html.escape(s)}</span>'
 
 
@@ -2226,9 +2221,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   <section id="view-stats" class="view">{stats_html}</section>
   <section id="view-admin" class="view">
     {star_admin}
-    <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (발굴 진행상태는 <strong>5. 발굴대상 사업</strong> 시트에서 변경하세요.)</p></div>
+    <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (등록된 관리자 브라우저에서 발굴 진행상태 변경 가능. Apps Script 업데이트 필요.)</p></div>
     <div class="admin-grid" data-admin-only {"hidden" if live else ""}>
-      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록, 시트에서 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}</div>
+      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}</div>
       <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a></div>
       <div class="admin-card"><h3>3. 코이카 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn green" href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">코이카 강제 갱신</a></div>
     </div>

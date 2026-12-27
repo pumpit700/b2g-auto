@@ -6,6 +6,7 @@ on:
       - feature/dashboard-design-v2
       - feature/market-history-backfill
       - fix/compact-notice-cards
+      - feature/shared-progress-status
   pull_request:
     branches:
       - main

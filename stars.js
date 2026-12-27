@@ -44,6 +44,10 @@
   }
 
   const isAdmin = () => Boolean(device?.key && state?.device && device.fingerprint === state.device);
+  const progressOptions = ["확인중","견적중","영업보호걸림","투찰예정","보류","포기","입찰완료","결과대기중"];
+  const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","투찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
+  const normalizeProgress = s => s === '영업보호 걸림' ? '영업보호걸림' : String(s || '');
+  const supportsProgress = () => Array.isArray(state?.statusOptions) && progressOptions.every(s=>state.statusOptions.includes(s));
 
   function showAccess() {
     const admin = isAdmin();
@@ -62,7 +66,7 @@
     } else if (storage === 'failed') {
       role.textContent = '이 브라우저의 저장소를 읽지 못했습니다. 일반 창에서 등록 상태를 다시 확인하세요.';
     } else if (admin) {
-      role.textContent = '이 브라우저에서 별표를 관리할 수 있습니다.';
+      role.textContent = '이 브라우저에서 별표를 관리할 수 있습니다.' + (supportsProgress() ? ' 발굴 진행상태도 변경할 수 있습니다.' : ' 진행상태 변경은 Apps Script 업데이트 후 가능합니다.');
     } else if (device?.key) {
       role.textContent = '보기 전용 · 저장된 등록 코드가 현재 코드와 다릅니다. 가장 최근에 발급한 코드로 등록하세요.';
     } else {
@@ -157,7 +161,7 @@
     showAccess();
     const ready = Array.isArray(state.koicaIds);
     const selected = new Set([...state.ids, ...(ready ? state.koicaIds : [])]);
-    if (pending) {
+    if (pending && typeof pending.active === 'boolean') {
       if (pending.active) selected.add(pending.id);
       else selected.delete(pending.id);
     }
@@ -179,8 +183,17 @@
       button.classList.toggle('registered', active);
       button.textContent = active ? '★' : '☆';
     }
+    for (const el of document.querySelectorAll('[data-progress-id]')) {
+      const editable=admin && supportsProgress() && !!el.dataset.progressId;
+      const select=el.querySelector('select'), badge=el.querySelector('.progress-read');
+      select.hidden=!editable;
+      badge.hidden=editable;
+      select.disabled=!editable || Boolean(pending);
+      select.value=el.dataset.progressValue;
+      select.className='progress-select '+(progressClass[select.value]||'progress-hold');
+    }
     filterPlans(selected, ready);
-    const count = state.count + (pending && !pending.id.startsWith('K:') ? (pending.active ? 1 : -1) : 0);
+    const count = state.count + (pending && typeof pending.active==='boolean' && !pending.id.startsWith('K:') ? (pending.active ? 1 : -1) : 0);
     document.querySelector('#favMetric .metric-value').firstChild.nodeValue = count;
     document.querySelector('#panel-4 .current-tab-cap').lastChild.nodeValue = ' (총 ' + count + '건)';
   }
@@ -196,7 +209,7 @@
     const badge = (text, cls) => '<span class="st-badge st-'+cls+'">'+escaped(text)+'</span>';
     const safe = u => /^https?:\/\//i.test(u) ? u : '';
     const entries = data.records.map(r => {
-      const title = r['사업명'], org = r['발주/수요기관'], status = r['발굴 진행상태'];
+      const title = r['사업명'], org = r['발주/수요기관'], status = normalizeProgress(r['발굴 진행상태']);
       const stage = r['원본시트'].slice(3), no = r['공고/등록번호'].trim();
       const id = no && /^[123]\. /.test(r['원본시트']) ? r['원본시트'][0]+':'+no : '';
       const star = '<button disabled type="button" class="home-star registered" data-star="'+escaped(id)+'">★</button>';
@@ -208,7 +221,11 @@
       const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크'))}));
       const homeTitle = url ? link(url,title,'home-title-link') :
         `<button class="home-title-link" data-detail="${detail}" onclick="showHomeDetail(this)">${escaped(title)}</button>`;
-      const statusHtml = badge(status,{'확인중':'check','견적중':'quote','보류':'hold','포기':'drop','영업보호 걸림':'lock','투찰예정':'bid'}[status] || 'default');
+      const statusHtml = '<span class="st-badge progress-read '+(progressClass[status]||'progress-hold')+'">'+escaped(status||'미지정')+'</span>';
+      const statusChoices = (progressOptions.includes(status) ? '' : '<option value="'+escaped(status)+'" disabled>'+escaped(status||'상태 선택')+'</option>')+
+        progressOptions.map(s=>'<option value="'+escaped(s)+'" class="'+progressClass[s]+'" '+(s===status?'selected':'')+'>'+escaped(s)+'</option>').join('');
+      const statusControl = '<span class="progress-control" data-progress-id="'+escaped(id)+'" data-progress-value="'+escaped(status)+'">'+statusHtml+
+        '<select hidden disabled class="progress-select '+(progressClass[status]||'progress-hold')+'" aria-label="발굴 진행상태 변경: '+escaped(title)+'">'+statusChoices+'</select></span>';
       const deadline = stage==='발주계획' ? '' : date(r['마감/발주시기']);
       const days = (Date.parse(deadline)-Date.parse(today))/86400000;
       const due = !Number.isFinite(days) ? '' : `<span class="dday ${days<0?'d-end':days<=3?'d-urgent':'d-normal'}">${days<0?'마감':days===0?'D-Day':'D-'+days}</span>`;
@@ -220,7 +237,7 @@
       const cells = headers.map(k => {
         let content = escaped(r[k] || ''), cls = 'ctr';
         if (k==='발굴 등록') content = star;
-        if (k==='발굴 진행상태') content = statusHtml;
+        if (k==='발굴 진행상태') content = statusControl;
         if (['발주기관','수요기관','발주/수요기관'].includes(k)) { cls='org-cell'; content = '<span class="org-val">'+escaped(org)+'</span>'; }
         if (k==='사업명') {
           cls = 'card-title';
@@ -351,7 +368,7 @@
       if (change) {
         pending = change;
         paint();
-        notify('별표 저장 중…');
+        notify(change.status ? '진행상태 저장 중…' : '별표 저장 중…');
       }
       const options = change ? await signed(change) : {};
       const url = change ? endpoint : endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
@@ -371,7 +388,7 @@
         render(project(data));
         etag = data.tag;
       }
-      if (change) notify('별표를 저장했습니다.', 1800);
+      if (change) notify(change.status ? '진행상태를 저장했습니다.' : '별표를 저장했습니다.', 1800);
       else if (failures) notify('최신 별표를 확인했습니다.', 2800);
       failures = 0;
     } catch (error) {
@@ -382,7 +399,7 @@
           '별표 서버에 연결하지 못했습니다. 잠시 후 다시 확인하세요.';
       }
       failures++;
-      notify(change ? '저장을 확인하지 못했습니다. 다시 조회 후 별표를 확인해 주세요.' :
+      notify(change ? '저장을 확인하지 못했습니다. 다시 조회 후 변경 상태를 확인해 주세요.' :
         '별표 연결이 끊겼습니다. 자동으로 다시 확인합니다.');
     } finally {
       clearTimeout(timeout);
@@ -396,6 +413,14 @@
       schedule(refresh && change ? 50 : Math.min(60000, 5000 * 2 ** Math.min(failures,4)));
     }
   }
+  document.addEventListener('change', event => {
+    const select=event.target.closest('.progress-select');
+    if (!select) return;
+    const control=select.closest('[data-progress-id]');
+    const value=select.value;
+    if (!isAdmin() || !supportsProgress() || pending || !control?.dataset.progressId || !progressOptions.includes(value)) { paint(); return; }
+    if (value!==control.dataset.progressValue) sync({id:control.dataset.progressId,status:value});
+  });
   document.addEventListener('click', event => {
     const button = event.target.closest('[data-star]');
     if (!button || button.disabled || !isAdmin()) return;
