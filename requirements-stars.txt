@@ -1,0 +1,8 @@
+Flask>=3.1,<4
+gunicorn>=23
+cryptography>=44
+google-auth>=2,<3
+gspread>=6,<7
+pandas>=2,<4
+holidays
+requests

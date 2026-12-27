@@ -10,7 +10,7 @@ import gspread
 from gspread.http_client import HTTPClient
 from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
-import google.generativeai as genai
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dashboard_support import (business_day, new_expiry, read_json, write_json, update_state, market_payload, status_payload, iso_label, STATE, KOICA_STATE, BUCKETS, THEME_CSS, MARKET_JS, parse_kst_datetime, project_identity, stage_successors, date_sort_key)
 
@@ -42,12 +42,24 @@ is_holiday_or_weekend = not business_day(today_date)
 schedule_expr = os.environ.get("G2B_SCHEDULE", "")
 # Scheduled weekend runs have their own cron; a delayed execution is still eligible.
 weekend_slot = schedule_expr == "5 0,8 * * 0,6"
-if not is_manual_run and not is_ui_only and is_holiday_or_weekend and not weekend_slot and today.hour not in (9, 17):
+if __name__ == "__main__" and not is_manual_run and not is_ui_only and is_holiday_or_weekend and not weekend_slot and today.hour not in (9, 17):
     print(f"주말/공휴일({today_str} {today.hour:02d}:{today.minute:02d}) 비운영 시간대이므로 건너뜁니다.")
     raise SystemExit(0)
 
-genai.configure(api_key=GEMINI_API_KEY)
-model = genai.GenerativeModel("gemini-2.5-flash")
+if __name__ == "__main__" and not is_ui_only:
+    import google.generativeai as genai
+    genai.configure(api_key=GEMINI_API_KEY)
+    model = genai.GenerativeModel("gemini-2.5-flash")
+
+# Public service origin shared by every generator (scheduled, KOICA and UI-only).
+STAR_CONFIG = Path(__file__).with_name("stars_url.txt")
+STAR_API = os.environ.get("STAR_API", "").strip()
+if not STAR_API and STAR_CONFIG.exists():
+    STAR_API = STAR_CONFIG.read_text(encoding="utf-8").strip()
+STAR_API = STAR_API.rstrip("/")
+if STAR_API and not re.fullmatch(r"https://[a-zA-Z0-9.-]+|http://127[.]0[.]0[.]1:[0-9]+", STAR_API):
+    raise ValueError("STAR_API 주소를 확인하세요.")
+STAR_VERSION = "G2B_STAR_VERSION"
 
 award_cutoff_date = (today - datetime.timedelta(days=AWARD_KEEP_DAYS)).date()
 start_dt = (today - datetime.timedelta(days=5)).strftime("%Y%m%d0000")
@@ -117,6 +129,8 @@ def migrate_dashboard_names(sh):
     changes = []
     for name, ws in existing.items():
         new_name = LEGACY_SHEETS.get(name, name)
+        if STAR_API and new_name == FINAL_SHEET_ORDER[4]:
+            continue
         if new_name not in FINAL_SHEET_ORDER:
             continue
         if new_name != name:
@@ -133,6 +147,8 @@ def migrate_dashboard_names(sh):
 
 
 def sheet_cell_links(sh, tabs, worksheets=None, source_rows=None):
+    if STAR_API:
+        return {}
     result = {}
     worksheets = worksheets if worksheets is not None else {ws.title: ws for ws in sh.worksheets()}
     for name, df in tabs.items():
@@ -652,7 +668,24 @@ def merge_favorite_source(record, source):
             record[k] = v
 
 
+def live_favorites(records):
+    # Only sheet 5 owns membership. Unchecked rows retain the original date and status.
+    return [r for r in records if is_checked_fav(r.get("발굴 등록")) and extract_key_from_row(r)]
+
+
+def star_id(name, row):
+    key = extract_key_from_row(row)
+    if name in FINAL_SHEET_ORDER[:3] and key.startswith("NO:"):
+        return name[0] + ":" + key[3:]
+    return ""
+
+
 def load_and_sync_favorites_gsheet(sh):
+    if STAR_API:
+        records = live_favorites(read_favorite_rows(sh, sh.worksheet(FINAL_SHEET_ORDER[4])))
+        for r in records:
+            r["고유키"] = extract_key_from_row(r)
+        return pd.DataFrame(records), {r["고유키"] for r in records}, set()
     fav_records = []
     unstarred_in_fav = set()
     try:
@@ -946,11 +979,11 @@ def status_badge_html(val):
     return f'<span class="st-badge {cls_map.get(s, "st-default")}">{html.escape(s)}</span>'
 
 
-def dday_badge_html(val):
+def dday_badge_html(val, as_of=None):
     d = parse_date_safe(val)
     if d is None:
         return ""
-    diff = (d - today_date).days
+    diff = (d - (as_of or today_date)).days
     if diff < 0:
         return '<span class="dday d-end">마감</span>'
     if diff == 0:
@@ -1070,7 +1103,10 @@ def format_koica_month(value):
     return text
 
 
-def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
+def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None, *, fragments=False):
+    today = datetime.datetime.now(KST)
+    today_date = today.date()
+    live = bool(STAR_API) or fragments
     dashboard_state = dashboard_state if dashboard_state is not None else read_json(STATE)
     koica_state = koica_state if koica_state is not None else read_json(KOICA_STATE)
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
@@ -1134,7 +1170,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             return f'<span class="org-val">{html.escape(org_s)}</span>'
         if col in ("마감일시", "의견등록마감일", "마감/발주시기"):
             base = f'<span class="date-val">{html.escape(str(v))}</span>'
-            badge = dday_badge_html(v)
+            badge = dday_badge_html(v, today_date)
             return f'{base} {badge}' if badge else base
         if col == "공고번호" or (col == "공고/등록번호" and tab_name == "5. 발굴대상 사업" and row.get("원본시트") == "3. 본규격"):
             bid_no_s = str(v).strip()
@@ -1183,12 +1219,20 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     fav_name = "5. 발굴대상 사업"
     home_sections = {}
     fav_keys_home = {extract_key_from_row(r) for _, r in df_fav_tmp.iterrows()}
+    selected = {star_id(r.get("원본시트"), r) for _, r in df_fav_tmp.iterrows()} if live else set()
     def stage_of(name, row):
         return row.get("원본시트", "") if name == fav_name else ({v: k for k, v in stage_names.items()}.get(row.get("현재단계", ""), "") if name == match_name else name)
 
     def star_html(name, row):
         key = extract_key_from_row(row)
         original = stage_of(name, row)
+        if live:
+            uid = star_id(original, row)
+            active = uid in selected if uid else name == fav_name
+            cls = "home-star registered" if active else "home-star"
+            return (f'<button type="button" class="{cls}" data-star="{html.escape(uid, quote=True)}" '
+                    f'disabled aria-pressed="{str(active).lower()}" aria-label="발굴 등록">'
+                    f'{"★" if active else "☆"}</button>')
         target = (name, key)
         if name == match_name and (original, key) in cell_links:
             target = (original, key)
@@ -1225,7 +1269,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         amount = f'{get_row_amount(merged):,}원' if str(info["예산/추정가격"]).strip() else "금액 미확인"
         expiry = new_expiry(parse_datetime_safe(dt))
         eligibility = f' data-latest-until="{int(expiry.timestamp()*1000)}" data-latest-stage="{html.escape(stage, quote=True)}"' if expiry and name in source_names else ""
-        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta"><span class="st-badge {badge_cls}">{html.escape(stage)}</span>{status}<span class="home-due">{dday_badge_html(deadline)}</span></div><div>{t}</div><div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot"><strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}</div></div></div>'
+        return f'<div class="home-item home-action-item"{eligibility}>{star_html(name, row)}<div class="home-item-body"><div class="home-item-meta"><span class="st-badge {badge_cls}">{html.escape(stage)}</span>{status}<span class="home-due">{dday_badge_html(deadline, today_date)}</span></div><div>{t}</div><div class="home-item-sub">{html.escape(info["발주/수요기관"])}</div><div class="home-item-foot"><strong>{amount}</strong><span>{html.escape(dt[:16])}</span>{kw_html}{file_btn}</div></div></div>'
 
     latest_records = [(name, row) for name,row in stage_rows if name != source_names[2] and is_row_new(row) and (name,extract_key_from_row(row)) not in successors]
     latest_records.sort(key=lambda x: date_sort_key(favorite_source_data(x[1], x[0])["등록일시"]), reverse=True)
@@ -1330,6 +1374,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             weekly_lines.append(f"- [{r.get('발굴 진행상태', '확인중')}] {r.get('사업명', '')} ({r.get('발주/수요기관', '')})")
     else:
         weekly_lines.append("- 등록된 발굴대상 사업 없음")
+    favorite_summary = "\n".join(weekly_lines)
     weekly_lines.extend(["", "2. 주요 키워드 매칭 공고"])
     if not df_track_tmp.empty and "현재단계" in df_track_tmp.columns:
         for _, r in df_track_tmp.head(10).iterrows():
@@ -1354,12 +1399,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     track_dates = [parse_date_safe(v) for v in df_track_tmp.get("등록일시", [])]
     track_dates = [v for v in track_dates if v is not None]
     track_period = f"등록일 {min(track_dates).strftime('%m/%d')}~{max(track_dates).strftime('%m/%d')}" if track_dates else "등록일 기록 없음"
+    star_note = ("☆ / ★는 발굴 등록 여부입니다. 관리자는 별표를 눌러 등록하거나 해제할 수 있습니다." if live else
+                 "☆ / ★ 클릭 시 구글 시트의 발굴 등록 칸을 엽니다. 체크를 변경하고 다음 갱신 후 반영됩니다.")
     home_html = f'''
     <div class="home-summary">
       <button class="home-metric" onclick="jumpHomeSection('home-latest')"><div class="metric-label">신규 공고</div><div class="metric-value" id="newMetricValue">{new_plan_cnt+new_pre_cnt}<span>건</span></div><div class="metric-note" id="newMetricNote">현재 NEW · 발주 {new_plan_cnt} · 사전 {new_pre_cnt}<br>동일 사업 최신 단계만</div></button>
       <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label">키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
-      <button class="home-metric" onclick="openViewByName('g2b', 4)"><div class="metric-label">발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
-      <button class="home-metric" onclick="jumpHomeSection('home-due')"><div class="metric-label">마감 임박</div><div class="metric-value">{len(due_records)}<span>건</span></div><div class="metric-note">발굴대상 · {today_date.strftime("%m/%d")}~{(today_date+datetime.timedelta(days=7)).strftime("%m/%d")} (D-7 이내)</div></button>
+      <button class="home-metric" id="favMetric" onclick="openViewByName('g2b', 4)"><div class="metric-label">발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">전체 등록 사업 · 기간 제한 없음<br>확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
+      <button class="home-metric" id="dueMetric" onclick="jumpHomeSection('home-due')"><div class="metric-label">마감 임박</div><div class="metric-value">{len(due_records)}<span>건</span></div><div class="metric-note">발굴대상 · {today_date.strftime("%m/%d")}~{(today_date+datetime.timedelta(days=7)).strftime("%m/%d")} (D-7 이내)</div></button>
       <button class="home-metric" onclick="openViewByName('koica')"><div class="metric-label">KOICA 발주</div><div class="metric-value">{len(df_koica) if df_koica is not None else 0}<span>건</span></div><div class="metric-note">2027년 발주계획 · 수집 목록<br>게시 {koica_posted_cnt}건</div></button>
     </div>
     <div class="dashboard-home">
@@ -1380,7 +1427,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       </div>
       <details class="home-widget home-fold"><summary>최근 5일 공고 추이</summary><p class="market-sub">{(today_date-datetime.timedelta(days=4)).isoformat()} ~ {today_date.isoformat()} · 현재 1~3번 시트 데이터 기준 (미수집분 미포함)</p>{trend_html}</details>
       <details class="home-widget home-fold"><summary>주간 활동 보고</summary><div class="widget-head"><span class="muted">업무 보고용</span><button class="copy-btn big" onclick="copyWeekly()">전체 복사</button></div><textarea id="weeklySummaryBox" readonly>{html.escape(weekly_text)}</textarea></details>
-      <p class="home-note">☆ / ★ 클릭 시 구글 시트의 발굴 등록 칸을 엽니다. 체크를 변경하고 다음 갱신 후 반영됩니다.</p>
+      <p class="home-note">{star_note}</p>
     </div>'''
 
     kw_chip_list = "".join(f'<span class="kw-chip">{html.escape(k)}</span>' for k in (watch_keywords or []))
@@ -1447,6 +1494,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             amt_attr = get_row_amount(row)
             rows_html.append(f'<tr data-key="{html.escape(extract_key_from_row(row),quote=True)}" data-cat="{cat}" data-amt="{amt_attr}">{"".join(tds)}</tr>')
         body_html = "".join(rows_html) if rows_html else f'<tr><td colspan="{max(len(headers),1)}" class="empty">표시할 데이터가 없습니다.</td></tr>'
+        if fragments and tab_name == fav_name:
+            return dict(ids=sorted(selected - {""}), count=len(df_fav_tmp), check=check_cnt,
+                        quote=quote_cnt, dueCount=len(due_records), home=fav_home_html,
+                        due=due_html, rows=body_html, calendar=cal_events_list, summary=favorite_summary)
         banner = kw_banner_html if tab_name == "4. 키워드 매칭 공고" else ""
         notice_info = SHARE_NOTICE_MAP.get(tab_name)
         share_notice_html = ""
@@ -1522,6 +1573,13 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     g2b_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_scan.yml"
     koica_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_koica.yml"
 
+    star_script = ""
+    star_admin = ""
+    if live:
+        star_script = Path(__file__).with_name("stars.js").read_text(encoding="utf-8").replace("__STAR_API__", STAR_API)
+        star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole">보기 전용</p>
+        <button class="copy-btn" id="starSetup">이 브라우저의 등록 코드 만들기</button>
+        <input hidden readonly id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
     page = f'''<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -1967,6 +2025,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .dashboard-kpis .kpi-card:hover {{ outline:1px solid var(--primary); }}
   .home-action-item {{ gap:10px; }}
   .home-star {{ color:var(--muted); font-size:23px; text-decoration:none!important; line-height:1; display:inline-flex; align-items:center; justify-content:center; min-width:30px; min-height:32px; }}
+  button.home-star {{ background:none; padding:0; border:0; cursor:pointer; }}
+  button.home-star:disabled {{ opacity:1; cursor:default; }}
+  #starMessage {{ position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#182435; color:white; padding:12px 18px; border-radius:12px; z-index:10000; width:max-content; max-width:90vw; font-size:14px; }}
   .home-star.registered {{ color:#d29b10; }}
   .home-title-link {{ display:inline; padding:0; background:none; border:0; text-align:left; color:var(--text); text-decoration:none; font:inherit; font-size:14px; font-weight:600; line-height:1.5; overflow-wrap:anywhere; cursor:pointer; }}
   .home-title-link:hover {{ color:var(--text); text-decoration:none; }}
@@ -2015,7 +2076,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   <div class="sidebar-footer" style="flex-direction:column; align-items:stretch; gap:8px;">
     <button class="nav-btn" data-view="admin" onclick="openView('admin', this)" style="margin:0; padding:10px 14px; border-radius:12px;">관리자 메뉴</button>
     <div style="display:flex; align-items:center; gap:8px;">
-      {sheet_btn_sidebar}
+      {"" if live else sheet_btn_sidebar}
       <button class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="다크모드 전환">🌙</button>
     </div>
   </div>
@@ -2087,9 +2148,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   <section id="view-ext" class="view">{ext_section_html}</section>
   <section id="view-stats" class="view">{stats_html}</section>
   <section id="view-admin" class="view">
+    {star_admin}
     <div class="info-card"><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (발굴 진행상태는 <strong>5. 발굴대상 사업</strong> 시트에서 변경하세요.)</p></div>
     <div class="admin-grid">
-      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>시트에서 발굴 등록 체크박스, 발굴 진행상태, 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}</div>
+      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록, 시트에서 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}</div>
       <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a></div>
       <div class="admin-card"><h3>3. 코이카 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn green" href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">코이카 강제 갱신</a></div>
     </div>
@@ -2154,6 +2216,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   const titles = {{ home: '사업발굴 대시보드', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' }};
   let currentTabIdx = 0;
 
+  function escaped(value) {{
+    const text = document.createElement('span');
+    text.textContent = String(value);
+    return text.innerHTML.replaceAll('"', '&quot;');
+  }}
+
   function renderCalendar() {{
     const mStr = String(calMonth + 1).padStart(2, '0');
     document.getElementById('calMonthTitle').textContent = `${{calYear}}년 ${{calMonth + 1}}월`;
@@ -2180,7 +2248,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         }} else {{
           const isToday = (calYear === TODAY_Y && calMonth === TODAY_M && day === TODAY_D);
           const dayCls = isToday ? 'today' : (c === 0 ? 'sun' : (c === 6 ? 'sat' : ''));
-          const evs = (byDay[day] || []).map(e => `<div class="cal-ev" title="${{e.title}}">[${{e.status}}] ${{e.title}}</div>`).join('');
+          const evs = (byDay[day] || []).map(e => `<div class="cal-ev" title="${{escaped(e.title)}}">[${{escaped(e.status)}}] ${{escaped(e.title)}}</div>`).join('');
           html += `<td><div class="cal-day-num ${{dayCls}}">${{day}}</div>${{evs}}</td>`;
           day++;
         }}
@@ -2196,9 +2264,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       monthEvents.sort((a, b) => a.date.localeCompare(b.date));
       sideBox.innerHTML = monthEvents.map(e => `
         <div class="cal-side-item">
-          <div style="font-size:11.5px;color:var(--primary);font-weight:700;">${{e.date}} · [${{e.status}}]</div>
-          <div style="font-size:13px;font-weight:700;margin:2px 0;">${{e.title}}</div>
-          <div class="muted">${{e.org}}</div>
+          <div style="font-size:11.5px;color:var(--primary);font-weight:700;">${{e.date}} · [${{escaped(e.status)}}]</div>
+          <div style="font-size:13px;font-weight:700;margin:2px 0;">${{escaped(e.title)}}</div>
+          <div class="muted">${{escaped(e.org)}}</div>
         </div>
       `).join('');
     }}
@@ -2250,16 +2318,16 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     }} else {{
       const itemsHtml = info.details.map(d => `
         <div class="org-detail-item">
-          <div><strong>${{d.company}}</strong> <span class="muted">(${{d.date}})</span></div>
-          <div>${{d.title}}</div>
-          <div class="muted">낙찰금액: <strong>${{d.amt}} 원</strong> · 낙찰률: <strong>${{d.rate}}</strong></div>
+          <div><strong>${{escaped(d.company)}}</strong> <span class="muted">(${{escaped(d.date)}})</span></div>
+          <div>${{escaped(d.title)}}</div>
+          <div class="muted">낙찰금액: <strong>${{escaped(d.amt)}} 원</strong> · 낙찰률: <strong>${{escaped(d.rate)}}</strong></div>
         </div>
       `).join('');
       const cleanPeriod = (info.period || '').split('(')[0].trim();
       document.getElementById('orgModalBody').innerHTML = `
         <div class="org-stat-box">
-          <div><strong>조회 기간:</strong> 최근 1년 (${{cleanPeriod}})</div>
-          <div><strong>최근 1년 낙찰 건수:</strong> ${{info.count}}건</div>
+          <div><strong>조회 기간:</strong> 최근 1년 (${{escaped(cleanPeriod)}})</div>
+          <div><strong>최근 1년 낙찰 건수:</strong> ${{escaped(info.count)}}건</div>
           <div><strong>평균 낙찰률:</strong> ${{info.avg_rate ? info.avg_rate + '%' : '알수없음'}} <span class="muted">(예정가격 대비 실제 낙찰금액 비율)</span></div>
         </div>
         <div style="font-weight:700;font-size:13.5px;margin-bottom:6px;">낙찰 상세 내역 (${{info.details.length}}건)</div>
@@ -2489,6 +2557,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   const MARKET_BUCKETS = {bucket_json};
   const REFRESH_DATA = {refresh_json};
   {MARKET_JS}
+  {star_script}
 </script>
 </body>
 </html>'''
@@ -2504,454 +2573,469 @@ TRACK_COLS = ["발굴 등록", "매칭키워드", "현재단계", "전환여부"
 FAV_COLS = ["발굴 등록", "발굴 진행상태", "사업분야", "세부분류", "업무구분", "공고/등록번호", "사업명", "핵심키워드", "발주/수요기관", "담당자", "예산/추정가격", "등록일시", "마감/발주시기", "규격서링크1", "규격서링크2", "규격서링크3", "발굴 등록일", "원본시트", "링크"]
 
 
-print("0. 구글 시트 연결 및 모니터링/제외키워드/찜 양방향 동기화 중...")
-sh = connect_gsheet()
-if os.environ.get("UI_ONLY") == "1" or os.environ.get("SKIP_API") == "1" or os.environ.get("G2B_SKIP_API") == "1":
-    worksheets = {ws.title: ws for ws in sh.worksheets()}
-    names = set(worksheets)
-    if any(old in names for old in LEGACY_SHEETS):
-        raise RuntimeError("최초 1회는 나라장터 전체 갱신을 실행해 시트 명칭을 변경해야 합니다. UI 전용 실행은 시트를 수정하지 않습니다.")
-    tabs = {}
-    source_rows = {}
-    for name in FINAL_SHEET_ORDER[:6]:
-        ws = worksheets[name]
-        rows = read_favorite_rows(sh, ws)
-        source_rows[name] = rows
-        tabs[name] = pd.DataFrame(rows, columns=list(rows[0]) if rows else ws.row_values(1)).fillna("")
-    tabs["5. 발굴대상 사업"] = tabs["5. 발굴대상 사업"].reindex(columns=FAV_COLS).fillna("")
-    def read_keywords(name):
-        return [str(row[0]).strip() for row in worksheets[name].get_all_values()[1:] if row and str(row[0]).strip()]
-    koica, koica_links_ui = load_excel_with_links(KOICA_EXCEL_PATH)
-    ext, ext_links_ui = load_excel_with_links(EXT_ORGS_EXCEL_PATH)
-    generate_html_dashboard(tabs, datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), sh.url,
-        read_keywords("모니터링 키워드"), read_keywords("제외키워드"), koica, koica_links_ui, ext, ext_links_ui,
-        cell_links=sheet_cell_links(sh, tabs, worksheets, source_rows))
-    raise SystemExit(0)
-migrate_dashboard_names(sh)
-prev_tracking_map = load_prev_tracking_stages(sh)
-watch_keywords = load_and_style_watch_keywords(sh)
-exclude_keywords = load_and_style_exclude_keywords(sh)
-df_favorites, fav_keys, fav_title_keys = load_and_sync_favorites_gsheet(sh)
+def run_scan():
+    print("0. 구글 시트 연결 및 모니터링/제외키워드/찜 양방향 동기화 중...")
+    sh = connect_gsheet()
+    if not STAR_API and any(r["name"] == STAR_VERSION for r in sh.list_named_ranges()):
+        raise RuntimeError("별표 보호가 활성화된 시트입니다. STAR_API 설정을 복구하세요.")
+    if is_ui_only:
+        worksheets = {ws.title: ws for ws in sh.worksheets()}
+        names = set(worksheets)
+        if any(old in names for old in LEGACY_SHEETS):
+            raise RuntimeError("최초 1회는 나라장터 전체 갱신을 실행해 시트 명칭을 변경해야 합니다. UI 전용 실행은 시트를 수정하지 않습니다.")
+        tabs = {}
+        source_rows = {}
+        for name in FINAL_SHEET_ORDER[:6]:
+            ws = worksheets[name]
+            rows = read_favorite_rows(sh, ws)
+            source_rows[name] = rows
+            tabs[name] = pd.DataFrame(rows, columns=list(rows[0]) if rows else ws.row_values(1)).fillna("")
+        if STAR_API:
+            tabs["5. 발굴대상 사업"] = pd.DataFrame(live_favorites(source_rows["5. 발굴대상 사업"]))
+        tabs["5. 발굴대상 사업"] = tabs["5. 발굴대상 사업"].reindex(columns=FAV_COLS).fillna("")
+        def read_keywords(name):
+            return [str(row[0]).strip() for row in worksheets[name].get_all_values()[1:] if row and str(row[0]).strip()]
+        koica, koica_links_ui = load_excel_with_links(KOICA_EXCEL_PATH)
+        ext, ext_links_ui = load_excel_with_links(EXT_ORGS_EXCEL_PATH)
+        generate_html_dashboard(tabs, datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), sh.url,
+            read_keywords("모니터링 키워드"), read_keywords("제외키워드"), koica, koica_links_ui, ext, ext_links_ui,
+            cell_links=sheet_cell_links(sh, tabs, worksheets, source_rows))
+        return
+    migrate_dashboard_names(sh)
+    prev_tracking_map = load_prev_tracking_stages(sh)
+    watch_keywords = load_and_style_watch_keywords(sh)
+    exclude_keywords = load_and_style_exclude_keywords(sh)
+    df_favorites, fav_keys, fav_title_keys = load_and_sync_favorites_gsheet(sh)
 
-print("1. 나라장터 API 수집 중 (동시 4개, 타임아웃 30초, 최대 3회 재시도)...")
-plan_base = "https://apis.data.go.kr/1230000/ao/OrderPlanSttusService"
-plan_extra = {"orderBgnYm": start_ym, "orderEndYm": end_ym}
-prespec_base = "https://apis.data.go.kr/1230000/ao/HrcspSsstndrdInfoService"
-bid_base = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService02"
-scs_base = "https://apis.data.go.kr/1230000/as/ScsbidInfoService"
+    print("1. 나라장터 API 수집 중 (동시 4개, 타임아웃 30초, 최대 3회 재시도)...")
+    plan_base = "https://apis.data.go.kr/1230000/ao/OrderPlanSttusService"
+    plan_extra = {"orderBgnYm": start_ym, "orderEndYm": end_ym}
+    prespec_base = "https://apis.data.go.kr/1230000/ao/HrcspSsstndrdInfoService"
+    bid_base = "https://apis.data.go.kr/1230000/ad/BidPublicInfoService02"
+    scs_base = "https://apis.data.go.kr/1230000/as/ScsbidInfoService"
 
-tasks = {
-    "plan_thng": (plan_base, "getOrderPlanSttusListThng", "물품", plan_extra, 10),
-    "plan_servc": (plan_base, "getOrderPlanSttusListServc", "용역", plan_extra, 10),
-    "plan_frgcpt": (plan_base, "getOrderPlanSttusListFrgcpt", "외자", plan_extra, 10),
-    "pre_thng": (prespec_base, "getPublicPrcureThngInfoThng", "물품", None, 10),
-    "pre_servc": (prespec_base, "getPublicPrcureThngInfoServc", "용역", None, 10),
-    "pre_frgcpt": (prespec_base, "getPublicPrcureThngInfoFrgcpt", "외자", None, 10),
-    "bid_thng": (bid_base, "getBidPblancListInfoThng02", "물품", None, 10),
-    "bid_servc": (bid_base, "getBidPblancListInfoServc02", "용역", None, 10),
-    "bid_frgcpt": (bid_base, "getBidPblancListInfoFrgcpt02", "외자", None, 10),
-}
+    tasks = {
+        "plan_thng": (plan_base, "getOrderPlanSttusListThng", "물품", plan_extra, 10),
+        "plan_servc": (plan_base, "getOrderPlanSttusListServc", "용역", plan_extra, 10),
+        "plan_frgcpt": (plan_base, "getOrderPlanSttusListFrgcpt", "외자", plan_extra, 10),
+        "pre_thng": (prespec_base, "getPublicPrcureThngInfoThng", "물품", None, 10),
+        "pre_servc": (prespec_base, "getPublicPrcureThngInfoServc", "용역", None, 10),
+        "pre_frgcpt": (prespec_base, "getPublicPrcureThngInfoFrgcpt", "외자", None, 10),
+        "bid_thng": (bid_base, "getBidPblancListInfoThng02", "물품", None, 10),
+        "bid_servc": (bid_base, "getBidPblancListInfoServc02", "용역", None, 10),
+        "bid_frgcpt": (bid_base, "getBidPblancListInfoFrgcpt02", "외자", None, 10),
+    }
 
-results_map = {}
-with ThreadPoolExecutor(max_workers=2) as executor:
-    future_to_key = {executor.submit(fetch_g2b_api, *args): key for key, args in tasks.items()}
-    for future in as_completed(future_to_key):
-        key = future_to_key[future]
-        try:
-            results_map[key] = future.result()
-        except Exception:
-            results_map[key] = []
+    results_map = {}
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        future_to_key = {executor.submit(fetch_g2b_api, *args): key for key, args in tasks.items()}
+        for future in as_completed(future_to_key):
+            key = future_to_key[future]
+            try:
+                results_map[key] = future.result()
+            except Exception:
+                results_map[key] = []
 
-raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", [])
-raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", [])
-raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", [])
-
-
-def fetch_awards_1year(base_url, api_path, category_name):
-    items_all = []
-    cur_end = today
-    while cur_end.date() > award_cutoff_date:
-        cur_start = max(
-            cur_end - datetime.timedelta(days=29),
-            datetime.datetime(award_cutoff_date.year, award_cutoff_date.month, award_cutoff_date.day, 0, 0, tzinfo=KST),
-        )
-        ep = {
-            "inqryBgnDt": cur_start.strftime("%Y%m%d0000"),
-            "inqryEndDt": cur_end.strftime("%Y%m%d2359"),
-        }
-        items_all.extend(fetch_g2b_api(base_url, api_path, category_name, extra_params=ep, max_pages=10))
-        cur_end = cur_start - datetime.timedelta(days=1)
-    return items_all
+    raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", [])
+    raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", [])
+    raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", [])
 
 
-print("   -> 낙찰결과 최근 1년치(30일 단위 분할) 수집 중...")
-award_tasks = [
-    (scs_base, "getScsbidListSttusThng", "물품"),
-    (scs_base, "getScsbidListSttusServc", "용역"),
-    (scs_base, "getScsbidListSttusFrgcpt", "외자"),
-]
-raw_awards = []
-with ThreadPoolExecutor(max_workers=2) as executor:
-    futs = [executor.submit(fetch_awards_1year, *args) for args in award_tasks]
-    for fut in as_completed(futs):
-        try:
-            raw_awards.extend(fut.result())
-        except Exception as e:
-            print(f"   -> 낙찰결과 1년치 수집 중 오류: {e}")
+    def fetch_awards_1year(base_url, api_path, category_name):
+        items_all = []
+        cur_end = today
+        while cur_end.date() > award_cutoff_date:
+            cur_start = max(
+                cur_end - datetime.timedelta(days=29),
+                datetime.datetime(award_cutoff_date.year, award_cutoff_date.month, award_cutoff_date.day, 0, 0, tzinfo=KST),
+            )
+            ep = {
+                "inqryBgnDt": cur_start.strftime("%Y%m%d0000"),
+                "inqryEndDt": cur_end.strftime("%Y%m%d2359"),
+            }
+            items_all.extend(fetch_g2b_api(base_url, api_path, category_name, extra_params=ep, max_pages=10))
+            cur_end = cur_start - datetime.timedelta(days=1)
+        return items_all
 
-print("2. 타겟 사업 분류 중...")
-filtered_plans = [p for p in raw_plans if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords)]
-filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords)]
-filtered_bids = [b for b in raw_bids if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords)]
 
-plan_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '') or p.get('dminsttNm', '')})" for p in filtered_plans]
-pre_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '')})" for p in filtered_prespec]
-bid_texts = [f"{b.get('bidNtceNm', '')} (기관: {b.get('ntceInsttNm', '') or b.get('dminsttNm', '')})" for b in filtered_bids]
+    print("   -> 낙찰결과 최근 1년치(30일 단위 분할) 수집 중...")
+    award_tasks = [
+        (scs_base, "getScsbidListSttusThng", "물품"),
+        (scs_base, "getScsbidListSttusServc", "용역"),
+        (scs_base, "getScsbidListSttusFrgcpt", "외자"),
+    ]
+    raw_awards = []
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futs = [executor.submit(fetch_awards_1year, *args) for args in award_tasks]
+        for fut in as_completed(futs):
+            try:
+                raw_awards.extend(fut.result())
+            except Exception as e:
+                print(f"   -> 낙찰결과 1년치 수집 중 오류: {e}")
 
-populate_ai_cache_parallel(plan_texts + pre_texts + bid_texts)
+    print("2. 타겟 사업 분류 중...")
+    filtered_plans = [p for p in raw_plans if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords)]
+    filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords)]
+    filtered_bids = [b for b in raw_bids if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords)]
 
-plan_results = []
-for p, txt in zip(filtered_plans, plan_texts):
-    title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
-    org = p.get("orderInsttNm", "") or p.get("dminsttNm", "")
-    info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
-    if info.get("사업분야") != "제외":
-        raw_amt = str(p.get("sumOrderAmt", "") or p.get("asignBdgtAmt", "")).replace(",", "").strip()
-        amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
-        plan_no = p.get("orderPlanNo", "") or p.get("orderPlanUntyNo", "")
-        row_key = extract_key_from_row({"발주계획번호": plan_no, "사업명": title})
-        plan_results.append({
-            "발굴 등록": is_favorited(row_key, title, fav_keys, fav_title_keys),
-            "사업분야": info.get("사업분야", ""),
-            "세부분류": info.get("세부분류", ""),
-            "업무구분": p.get("업무구분", ""),
-            "발주계획번호": plan_no,
-            "사업명": title,
-            "핵심키워드": info.get("핵심키워드", ""),
-            "수요기관": org,
-            "담당자": p.get("ofclNm", ""),
-            "진행일자": str(p.get("nticeDt", "") or p.get("rgstDt", "")).strip(),
-            "발주시기": f"{p.get('orderYear', '')}/{p.get('orderMnth', '')}".strip("/"),
-            "예산금액": amt_val,
-        })
-plan_results.sort(key=lambda x: date_sort_key(x.get("진행일자", "")), reverse=True)
+    plan_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '') or p.get('dminsttNm', '')})" for p in filtered_plans]
+    pre_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '')})" for p in filtered_prespec]
+    bid_texts = [f"{b.get('bidNtceNm', '')} (기관: {b.get('ntceInsttNm', '') or b.get('dminsttNm', '')})" for b in filtered_bids]
 
-prespec_results = []
-for p, txt in zip(filtered_prespec, pre_texts):
-    title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
-    org = p.get("orderInsttNm", "")
-    info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
-    if info.get("사업분야") != "제외":
-        raw_amt = str(p.get("asignBdgtAmt", "")).replace(",", "").strip()
-        amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
-        reg_no = str(p.get("bfSpecRgstNo", "")).strip()
-        row_key = extract_key_from_row({"사전규격등록번호": reg_no, "품명/사업명": title})
-        prespec_results.append({
-            "발굴 등록": is_favorited(row_key, title, fav_keys, fav_title_keys),
-            "사업분야": info.get("사업분야", ""),
-            "세부분류": info.get("세부분류", ""),
-            "업무구분": p.get("업무구분", ""),
-            "사전규격등록번호": reg_no,
-            "품명/사업명": title,
-            "핵심키워드": info.get("핵심키워드", ""),
-            "발주기관": org,
-            "배정예산액": amt_val,
-            "규격공개일시": str(p.get("rgstDt", "")).strip(),
-            "의견등록마감일": str(p.get("opninRgstClseDt", "")).strip(),
-            "규격서링크1": str(p.get("specDocFileUrl1", "")).strip(),
-            "규격서링크2": str(p.get("specDocFileUrl2", "")).strip(),
-            "규격서링크3": str(p.get("specDocFileUrl3", "")).strip(),
-        })
-prespec_results.sort(key=lambda x: date_sort_key(x.get("규격공개일시", "")), reverse=True)
+    populate_ai_cache_parallel(plan_texts + pre_texts + bid_texts)
 
-bid_results = []
-for b, txt in zip(filtered_bids, bid_texts):
-    title = str(b.get("bidNtceNm", ""))
-    org = str(b.get("ntceInsttNm", "") or b.get("dminsttNm", ""))
-    info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
-    if info.get("사업분야") != "제외":
-        raw_amt = str(b.get("presmptPrce", "") or b.get("asignBdgtAmt", "")).replace(",", "").strip()
-        amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
-        bid_no = f"{b.get('bidNtceNo', '')}-{b.get('bidNtceOrd', '')}"
-        row_key = extract_key_from_row({"공고번호": bid_no, "공고명": title})
-        bid_results.append({
-            "발굴 등록": is_favorited(row_key, title, fav_keys, fav_title_keys),
-            "사업분야": info.get("사업분야", ""),
-            "세부분류": info.get("세부분류", ""),
-            "업무구분": b.get("업무구분", ""),
-            "공고번호": bid_no,
-            "공고명": title,
-            "핵심키워드": info.get("핵심키워드", ""),
-            "발주/수요기관": org,
-            "추정가격": amt_val,
-            "공고일시": str(b.get("bidNtceDt", "")).strip(),
-            "마감일시": str(b.get("bidClseDt", "")).strip(),
-            "공고링크": str(b.get("bidNtceUrl", "")).strip(),
-            "규격서링크1": str(b.get("ntceSpecDocUrl1", "")).strip(),
-            "규격서링크2": str(b.get("ntceSpecDocUrl2", "")).strip(),
-            "규격서링크3": str(b.get("ntceSpecDocUrl3", "")).strip(),
-        })
-bid_results.sort(key=lambda x: date_sort_key(x.get("공고일시", "")), reverse=True)
-
-tracking_results = []
-if watch_keywords:
-    for p in raw_plans:
-        title = str(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""))
-        org = str(p.get("orderInsttNm", "") or p.get("dminsttNm", ""))
-        matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
-        if matched_kw:
+    plan_results = []
+    for p, txt in zip(filtered_plans, plan_texts):
+        title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
+        org = p.get("orderInsttNm", "") or p.get("dminsttNm", "")
+        info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        if info.get("사업분야") != "제외":
             raw_amt = str(p.get("sumOrderAmt", "") or p.get("asignBdgtAmt", "")).replace(",", "").strip()
-            tracking_results.append({
-                "매칭키워드": ", ".join(matched_kw),
-                "현재단계": "발주계획",
-                "전환여부": "",
-                "예산변화": "",
+            amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
+            plan_no = p.get("orderPlanNo", "") or p.get("orderPlanUntyNo", "")
+            row_key = extract_key_from_row({"발주계획번호": plan_no, "사업명": title})
+            plan_results.append({
+                "발굴 등록": is_favorited(row_key, title, fav_keys, fav_title_keys),
+                "사업분야": info.get("사업분야", ""),
+                "세부분류": info.get("세부분류", ""),
                 "업무구분": p.get("업무구분", ""),
-                "공고/등록번호": str(p.get("orderPlanNo", "") or p.get("orderPlanUntyNo", "")).strip(),
+                "발주계획번호": plan_no,
                 "사업명": title,
-                "발주/수요기관": org,
-                "예산/추정가격": int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt,
-                "등록일시": str(p.get("nticeDt", "") or p.get("rgstDt", "")).strip(),
-                "마감일시": f"{p.get('orderYear', '')}/{p.get('orderMnth', '')}".strip("/"),
-                "바로가기링크": "",
+                "핵심키워드": info.get("핵심키워드", ""),
+                "수요기관": org,
+                "담당자": p.get("ofclNm", ""),
+                "진행일자": str(p.get("nticeDt", "") or p.get("rgstDt", "")).strip(),
+                "발주시기": f"{p.get('orderYear', '')}/{p.get('orderMnth', '')}".strip("/"),
+                "예산금액": amt_val,
             })
+    plan_results.sort(key=lambda x: date_sort_key(x.get("진행일자", "")), reverse=True)
 
-    for p in raw_prespec:
-        title = str(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""))
-        org = str(p.get("orderInsttNm", ""))
-        matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
-        if matched_kw:
+    prespec_results = []
+    for p, txt in zip(filtered_prespec, pre_texts):
+        title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
+        org = p.get("orderInsttNm", "")
+        info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        if info.get("사업분야") != "제외":
             raw_amt = str(p.get("asignBdgtAmt", "")).replace(",", "").strip()
-            tracking_results.append({
-                "매칭키워드": ", ".join(matched_kw),
-                "현재단계": "사전규격",
-                "전환여부": "",
-                "예산변화": "",
+            amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
+            reg_no = str(p.get("bfSpecRgstNo", "")).strip()
+            row_key = extract_key_from_row({"사전규격등록번호": reg_no, "품명/사업명": title})
+            prespec_results.append({
+                "발굴 등록": is_favorited(row_key, title, fav_keys, fav_title_keys),
+                "사업분야": info.get("사업분야", ""),
+                "세부분류": info.get("세부분류", ""),
                 "업무구분": p.get("업무구분", ""),
-                "공고/등록번호": str(p.get("bfSpecRgstNo", "")).strip(),
-                "사업명": title,
-                "발주/수요기관": org,
-                "예산/추정가격": int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt,
-                "등록일시": str(p.get("rgstDt", "")).strip(),
-                "마감일시": str(p.get("opninRgstClseDt", "")).strip(),
-                "바로가기링크": "",
+                "사전규격등록번호": reg_no,
+                "품명/사업명": title,
+                "핵심키워드": info.get("핵심키워드", ""),
+                "발주기관": org,
+                "배정예산액": amt_val,
+                "규격공개일시": str(p.get("rgstDt", "")).strip(),
+                "의견등록마감일": str(p.get("opninRgstClseDt", "")).strip(),
                 "규격서링크1": str(p.get("specDocFileUrl1", "")).strip(),
                 "규격서링크2": str(p.get("specDocFileUrl2", "")).strip(),
                 "규격서링크3": str(p.get("specDocFileUrl3", "")).strip(),
             })
+    prespec_results.sort(key=lambda x: date_sort_key(x.get("규격공개일시", "")), reverse=True)
 
-    for b in raw_bids:
+    bid_results = []
+    for b, txt in zip(filtered_bids, bid_texts):
         title = str(b.get("bidNtceNm", ""))
         org = str(b.get("ntceInsttNm", "") or b.get("dminsttNm", ""))
-        matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
-        if matched_kw:
+        info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        if info.get("사업분야") != "제외":
             raw_amt = str(b.get("presmptPrce", "") or b.get("asignBdgtAmt", "")).replace(",", "").strip()
-            tracking_results.append({
-                "매칭키워드": ", ".join(matched_kw),
-                "현재단계": "본규격",
-                "전환여부": "",
-                "예산변화": "",
+            amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
+            bid_no = f"{b.get('bidNtceNo', '')}-{b.get('bidNtceOrd', '')}"
+            row_key = extract_key_from_row({"공고번호": bid_no, "공고명": title})
+            bid_results.append({
+                "발굴 등록": is_favorited(row_key, title, fav_keys, fav_title_keys),
+                "사업분야": info.get("사업분야", ""),
+                "세부분류": info.get("세부분류", ""),
                 "업무구분": b.get("업무구분", ""),
-                "공고/등록번호": f"{b.get('bidNtceNo', '')}-{b.get('bidNtceOrd', '')}",
-                "사업명": title,
+                "공고번호": bid_no,
+                "공고명": title,
+                "핵심키워드": info.get("핵심키워드", ""),
                 "발주/수요기관": org,
-                "예산/추정가격": int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt,
-                "등록일시": str(b.get("bidNtceDt", "")).strip(),
+                "추정가격": amt_val,
+                "공고일시": str(b.get("bidNtceDt", "")).strip(),
                 "마감일시": str(b.get("bidClseDt", "")).strip(),
-                "바로가기링크": str(b.get("bidNtceUrl", "")).strip(),
+                "공고링크": str(b.get("bidNtceUrl", "")).strip(),
                 "규격서링크1": str(b.get("ntceSpecDocUrl1", "")).strip(),
                 "규격서링크2": str(b.get("ntceSpecDocUrl2", "")).strip(),
                 "규격서링크3": str(b.get("ntceSpecDocUrl3", "")).strip(),
             })
+    bid_results.sort(key=lambda x: date_sort_key(x.get("공고일시", "")), reverse=True)
 
-dedup_track = {}
-no_title_track = []
-for item in tracking_results:
-    t_key = norm_title_key(item.get("사업명", ""))
-    if not t_key:
-        no_title_track.append(item)
-        continue
-    cur_rank = stage_rank(item.get("현재단계", ""))
-    cur_dt = date_sort_key(item.get("등록일시", ""))
-    if t_key not in dedup_track:
-        dedup_track[t_key] = item
-    else:
-        prev = dedup_track[t_key]
-        prev_rank = stage_rank(prev.get("현재단계", ""))
-        prev_dt = date_sort_key(prev.get("등록일시", ""))
-        if (cur_rank > prev_rank) or (cur_rank == prev_rank and cur_dt > prev_dt):
-            prev_amt = parse_num_safe(prev.get("예산/추정가격", 0))
-            cur_amt = parse_num_safe(item.get("예산/추정가격", 0))
-            if prev_amt > 0 and cur_amt > 0 and abs(cur_amt - prev_amt) >= 10000:
-                diff = cur_amt - prev_amt
-                item["예산변화"] = f"증가 +{format_amt_kr(diff)}" if diff > 0 else f"감소 -{format_amt_kr(abs(diff))}"
+    tracking_results = []
+    if watch_keywords:
+        for p in raw_plans:
+            title = str(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""))
+            org = str(p.get("orderInsttNm", "") or p.get("dminsttNm", ""))
+            matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
+            if matched_kw:
+                raw_amt = str(p.get("sumOrderAmt", "") or p.get("asignBdgtAmt", "")).replace(",", "").strip()
+                tracking_results.append({
+                    "매칭키워드": ", ".join(matched_kw),
+                    "현재단계": "발주계획",
+                    "전환여부": "",
+                    "예산변화": "",
+                    "업무구분": p.get("업무구분", ""),
+                    "공고/등록번호": str(p.get("orderPlanNo", "") or p.get("orderPlanUntyNo", "")).strip(),
+                    "사업명": title,
+                    "발주/수요기관": org,
+                    "예산/추정가격": int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt,
+                    "등록일시": str(p.get("nticeDt", "") or p.get("rgstDt", "")).strip(),
+                    "마감일시": f"{p.get('orderYear', '')}/{p.get('orderMnth', '')}".strip("/"),
+                    "바로가기링크": "",
+                })
+
+        for p in raw_prespec:
+            title = str(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""))
+            org = str(p.get("orderInsttNm", ""))
+            matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
+            if matched_kw:
+                raw_amt = str(p.get("asignBdgtAmt", "")).replace(",", "").strip()
+                tracking_results.append({
+                    "매칭키워드": ", ".join(matched_kw),
+                    "현재단계": "사전규격",
+                    "전환여부": "",
+                    "예산변화": "",
+                    "업무구분": p.get("업무구분", ""),
+                    "공고/등록번호": str(p.get("bfSpecRgstNo", "")).strip(),
+                    "사업명": title,
+                    "발주/수요기관": org,
+                    "예산/추정가격": int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt,
+                    "등록일시": str(p.get("rgstDt", "")).strip(),
+                    "마감일시": str(p.get("opninRgstClseDt", "")).strip(),
+                    "바로가기링크": "",
+                    "규격서링크1": str(p.get("specDocFileUrl1", "")).strip(),
+                    "규격서링크2": str(p.get("specDocFileUrl2", "")).strip(),
+                    "규격서링크3": str(p.get("specDocFileUrl3", "")).strip(),
+                })
+
+        for b in raw_bids:
+            title = str(b.get("bidNtceNm", ""))
+            org = str(b.get("ntceInsttNm", "") or b.get("dminsttNm", ""))
+            matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
+            if matched_kw:
+                raw_amt = str(b.get("presmptPrce", "") or b.get("asignBdgtAmt", "")).replace(",", "").strip()
+                tracking_results.append({
+                    "매칭키워드": ", ".join(matched_kw),
+                    "현재단계": "본규격",
+                    "전환여부": "",
+                    "예산변화": "",
+                    "업무구분": b.get("업무구분", ""),
+                    "공고/등록번호": f"{b.get('bidNtceNo', '')}-{b.get('bidNtceOrd', '')}",
+                    "사업명": title,
+                    "발주/수요기관": org,
+                    "예산/추정가격": int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt,
+                    "등록일시": str(b.get("bidNtceDt", "")).strip(),
+                    "마감일시": str(b.get("bidClseDt", "")).strip(),
+                    "바로가기링크": str(b.get("bidNtceUrl", "")).strip(),
+                    "규격서링크1": str(b.get("ntceSpecDocUrl1", "")).strip(),
+                    "규격서링크2": str(b.get("ntceSpecDocUrl2", "")).strip(),
+                    "규격서링크3": str(b.get("ntceSpecDocUrl3", "")).strip(),
+                })
+
+    dedup_track = {}
+    no_title_track = []
+    for item in tracking_results:
+        t_key = norm_title_key(item.get("사업명", ""))
+        if not t_key:
+            no_title_track.append(item)
+            continue
+        cur_rank = stage_rank(item.get("현재단계", ""))
+        cur_dt = date_sort_key(item.get("등록일시", ""))
+        if t_key not in dedup_track:
             dedup_track[t_key] = item
+        else:
+            prev = dedup_track[t_key]
+            prev_rank = stage_rank(prev.get("현재단계", ""))
+            prev_dt = date_sort_key(prev.get("등록일시", ""))
+            if (cur_rank > prev_rank) or (cur_rank == prev_rank and cur_dt > prev_dt):
+                prev_amt = parse_num_safe(prev.get("예산/추정가격", 0))
+                cur_amt = parse_num_safe(item.get("예산/추정가격", 0))
+                if prev_amt > 0 and cur_amt > 0 and abs(cur_amt - prev_amt) >= 10000:
+                    diff = cur_amt - prev_amt
+                    item["예산변화"] = f"증가 +{format_amt_kr(diff)}" if diff > 0 else f"감소 -{format_amt_kr(abs(diff))}"
+                dedup_track[t_key] = item
 
-tracking_results = list(dedup_track.values()) + no_title_track
-for item in tracking_results:
-    tk = norm_title_key(item.get("사업명", ""))
-    prev_info = prev_tracking_map.get(tk)
-    if prev_info:
-        cur_st = item.get("현재단계", "")
-        if stage_rank(cur_st) > stage_rank(prev_info.get("stage", "")):
-            item["전환여부"] = f"{cur_st} 전환"
-        if not item.get("예산변화") and prev_info.get("amt", 0) > 0:
-            cur_amt = parse_num_safe(item.get("예산/추정가격", 0))
-            diff = cur_amt - prev_info["amt"]
-            if cur_amt > 0 and abs(diff) >= 10000:
-                item["예산변화"] = f"증가 +{format_amt_kr(diff)}" if diff > 0 else f"감소 -{format_amt_kr(abs(diff))}"
+    tracking_results = list(dedup_track.values()) + no_title_track
+    for item in tracking_results:
+        tk = norm_title_key(item.get("사업명", ""))
+        prev_info = prev_tracking_map.get(tk)
+        if prev_info:
+            cur_st = item.get("현재단계", "")
+            if stage_rank(cur_st) > stage_rank(prev_info.get("stage", "")):
+                item["전환여부"] = f"{cur_st} 전환"
+            if not item.get("예산변화") and prev_info.get("amt", 0) > 0:
+                cur_amt = parse_num_safe(item.get("예산/추정가격", 0))
+                diff = cur_amt - prev_info["amt"]
+                if cur_amt > 0 and abs(diff) >= 10000:
+                    item["예산변화"] = f"증가 +{format_amt_kr(diff)}" if diff > 0 else f"감소 -{format_amt_kr(abs(diff))}"
 
-stage_order = {"본규격": 0, "사전규격": 1, "발주계획": 2}
-tracking_results.sort(key=lambda x: date_sort_key(x.get("등록일시", "")), reverse=True)
+    stage_order = {"본규격": 0, "사전규격": 1, "발주계획": 2}
+    tracking_results.sort(key=lambda x: date_sort_key(x.get("등록일시", "")), reverse=True)
 
 
-# 6. 낙찰결과 누적 DB화 (최근 365일 보관)
-bid_no_set = {str(b.get("공고번호", "")).strip() for b in bid_results if b.get("공고번호")}
-plan_prespec_keys = (
-    {norm_title_key(x.get("사업명", "")) for x in plan_results}
-    | {norm_title_key(x.get("품명/사업명", "")) for x in prespec_results}
-    | {norm_title_key(x.get("공고명", "")) for x in bid_results}
-) - {""}
+    # 6. 낙찰결과 누적 DB화 (최근 365일 보관)
+    bid_no_set = {str(b.get("공고번호", "")).strip() for b in bid_results if b.get("공고번호")}
+    plan_prespec_keys = (
+        {norm_title_key(x.get("사업명", "")) for x in plan_results}
+        | {norm_title_key(x.get("품명/사업명", "")) for x in prespec_results}
+        | {norm_title_key(x.get("공고명", "")) for x in bid_results}
+    ) - {""}
 
-new_awards = []
-for a in raw_awards:
-    title = str(a.get("bidNtceNm", ""))
-    org = str(a.get("dminsttNm", "") or a.get("ntceInsttNm", ""))
-    bid_no = f"{a.get('bidNtceNo', '')}-{a.get('bidNtceOrd', '')}"
-    t_key = norm_title_key(title)
+    new_awards = []
+    for a in raw_awards:
+        title = str(a.get("bidNtceNm", ""))
+        org = str(a.get("dminsttNm", "") or a.get("ntceInsttNm", ""))
+        bid_no = f"{a.get('bidNtceNo', '')}-{a.get('bidNtceOrd', '')}"
+        t_key = norm_title_key(title)
 
-    if bid_no in bid_no_set:
-        match_source = "본규격일치"
-    elif t_key and t_key in plan_prespec_keys:
-        match_source = "발주/사전/본일치"
-    elif match_keywords(title, org, exclude_keywords):
-        match_source = "키워드"
+        if bid_no in bid_no_set:
+            match_source = "본규격일치"
+        elif t_key and t_key in plan_prespec_keys:
+            match_source = "발주/사전/본일치"
+        elif match_keywords(title, org, exclude_keywords):
+            match_source = "키워드"
+        else:
+            continue
+
+        info = fallback_classify(title, org, exclude_keywords)
+        if match_source == "키워드" and info.get("사업분야") == "제외":
+            continue
+
+        raw_suc_amt = str(a.get("sucsfbidAmt", "")).replace(",", "").strip()
+        raw_base_amt = str(a.get("bssamt", "") or a.get("presmptPrce", "")).replace(",", "").strip()
+        open_dt = str(a.get("rlOpengDt", "") or a.get("opengDt", "") or a.get("fnlSucsfDate", "")).strip()
+
+        d_open = parse_date_safe(open_dt)
+        if d_open is not None and d_open < award_cutoff_date:
+            continue
+
+        new_awards.append({
+            "공고번호": bid_no,
+            "개찰일시": open_dt,
+            "매칭출처": match_source,
+            "사업분야": info.get("사업분야", ""),
+            "업무구분": a.get("업무구분", ""),
+            "공고명": title,
+            "수요기관": org,
+            "기초/추정금액": int(float(raw_base_amt)) if raw_base_amt.replace(".", "", 1).isdigit() else raw_base_amt,
+            "1순위낙찰업체": a.get("bidwinnrNm", ""),
+            "낙찰금액": int(float(raw_suc_amt)) if raw_suc_amt.replace(".", "", 1).isdigit() else raw_suc_amt,
+            "투찰률(%)": a.get("sucsfbidRate", ""),
+            "참가업체수": a.get("prtcptCnum", ""),
+        })
+
+    df_old_awards = load_existing_sheet_df(sh, "6. 낙찰결과")
+    df_new_awards = pd.DataFrame(new_awards) if new_awards else pd.DataFrame()
+    if not df_old_awards.empty and not df_new_awards.empty:
+        df_awards = pd.concat([df_old_awards, df_new_awards], ignore_index=True)
+    elif not df_new_awards.empty:
+        df_awards = df_new_awards
     else:
-        continue
+        df_awards = df_old_awards
 
-    info = fallback_classify(title, org, exclude_keywords)
-    if match_source == "키워드" and info.get("사업분야") == "제외":
-        continue
+    if not df_awards.empty and "공고번호" in df_awards.columns:
+        df_awards = df_awards.drop_duplicates(subset=["공고번호"], keep="last")
+        if "개찰일시" in df_awards.columns:
+            df_awards["_tmp_dt"] = df_awards["개찰일시"].apply(parse_date_safe)
+            df_awards = df_awards[df_awards["_tmp_dt"].apply(lambda d: d is None or d >= award_cutoff_date)].copy()
+            df_awards = sorted_notice_frame(df_awards.drop(columns=["_tmp_dt"]), "개찰일시")
 
-    raw_suc_amt = str(a.get("sucsfbidAmt", "")).replace(",", "").strip()
-    raw_base_amt = str(a.get("bssamt", "") or a.get("presmptPrce", "")).replace(",", "").strip()
-    open_dt = str(a.get("rlOpengDt", "") or a.get("opengDt", "") or a.get("fnlSucsfDate", "")).strip()
-
-    d_open = parse_date_safe(open_dt)
-    if d_open is not None and d_open < award_cutoff_date:
-        continue
-
-    new_awards.append({
-        "공고번호": bid_no,
-        "개찰일시": open_dt,
-        "매칭출처": match_source,
-        "사업분야": info.get("사업분야", ""),
-        "업무구분": a.get("업무구분", ""),
-        "공고명": title,
-        "수요기관": org,
-        "기초/추정금액": int(float(raw_base_amt)) if raw_base_amt.replace(".", "", 1).isdigit() else raw_base_amt,
-        "1순위낙찰업체": a.get("bidwinnrNm", ""),
-        "낙찰금액": int(float(raw_suc_amt)) if raw_suc_amt.replace(".", "", 1).isdigit() else raw_suc_amt,
-        "투찰률(%)": a.get("sucsfbidRate", ""),
-        "참가업체수": a.get("prtcptCnum", ""),
-    })
-
-df_old_awards = load_existing_sheet_df(sh, "6. 낙찰결과")
-df_new_awards = pd.DataFrame(new_awards) if new_awards else pd.DataFrame()
-if not df_old_awards.empty and not df_new_awards.empty:
-    df_awards = pd.concat([df_old_awards, df_new_awards], ignore_index=True)
-elif not df_new_awards.empty:
-    df_awards = df_new_awards
-else:
-    df_awards = df_old_awards
-
-if not df_awards.empty and "공고번호" in df_awards.columns:
-    df_awards = df_awards.drop_duplicates(subset=["공고번호"], keep="last")
-    if "개찰일시" in df_awards.columns:
-        df_awards["_tmp_dt"] = df_awards["개찰일시"].apply(parse_date_safe)
-        df_awards = df_awards[df_awards["_tmp_dt"].apply(lambda d: d is None or d >= award_cutoff_date)].copy()
-        df_awards = sorted_notice_frame(df_awards.drop(columns=["_tmp_dt"]), "개찰일시")
-
-print("3. 구글 시트(1~6번 + 모니터링/제외키워드) 업데이트 및 정렬 중...")
+    print("3. 구글 시트(1~6번 + 모니터링/제외키워드) 업데이트 및 정렬 중...")
 
 
-df_plan_out = pd.DataFrame(plan_results) if plan_results else pd.DataFrame()
-df_pre_out = pd.DataFrame(prespec_results) if prespec_results else pd.DataFrame()
-df_bid_out = pd.DataFrame(bid_results) if bid_results else pd.DataFrame()
-for item in tracking_results:
-    item["발굴 등록"] = is_favorited(extract_key_from_row(item), item.get("사업명", ""), fav_keys, fav_title_keys)
-df_track_out = pd.DataFrame(tracking_results).reindex(columns=TRACK_COLS).fillna("")
+    df_plan_out = pd.DataFrame(plan_results) if plan_results else pd.DataFrame()
+    df_pre_out = pd.DataFrame(prespec_results) if prespec_results else pd.DataFrame()
+    df_bid_out = pd.DataFrame(bid_results) if bid_results else pd.DataFrame()
+    for item in tracking_results:
+        item["발굴 등록"] = is_favorited(extract_key_from_row(item), item.get("사업명", ""), fav_keys, fav_title_keys)
+    df_track_out = pd.DataFrame(tracking_results).reindex(columns=TRACK_COLS).fillna("")
 
-df_favorites = refresh_favorite_details(df_favorites, (
-    ("1. 발주계획", plan_results), ("2. 사전규격", prespec_results), ("3. 본규격", bid_results),
-))
+    if not STAR_API:
+        df_favorites = refresh_favorite_details(df_favorites, (
+            ("1. 발주계획", plan_results), ("2. 사전규격", prespec_results), ("3. 본규격", bid_results),
+        ))
 
-if not df_favorites.empty:
-    df_fav_out = df_favorites.drop(columns=["고유키"], errors="ignore")
-    for c in FAV_COLS:
-        if c not in df_fav_out.columns:
-            df_fav_out[c] = ""
-    df_fav_out = df_fav_out[FAV_COLS].fillna("")
-else:
-    df_fav_out = pd.DataFrame(columns=FAV_COLS)
+    if not df_favorites.empty:
+        df_fav_out = df_favorites.drop(columns=["고유키"], errors="ignore")
+        for c in FAV_COLS:
+            if c not in df_fav_out.columns:
+                df_fav_out[c] = ""
+        df_fav_out = df_fav_out[FAV_COLS].fillna("")
+    else:
+        df_fav_out = pd.DataFrame(columns=FAV_COLS)
 
-df_plan_out = sorted_notice_frame(df_plan_out, "진행일자")
-df_pre_out = sorted_notice_frame(df_pre_out, "규격공개일시")
-df_bid_out = sorted_notice_frame(df_bid_out, "공고일시")
-df_track_out = sorted_notice_frame(df_track_out, "등록일시")
-df_fav_out = sorted_notice_frame(df_fav_out, "등록일시")
+    df_plan_out = sorted_notice_frame(df_plan_out, "진행일자")
+    df_pre_out = sorted_notice_frame(df_pre_out, "규격공개일시")
+    df_bid_out = sorted_notice_frame(df_bid_out, "공고일시")
+    df_track_out = sorted_notice_frame(df_track_out, "등록일시")
+    df_fav_out = sorted_notice_frame(df_fav_out, "등록일시")
 
-if plan_results:
-    write_and_style_sheet(sh, "1. 발주계획", df_plan_out, use_checkbox=True)
-else:
-    print("   -> [안전장치] 1. 발주계획 0건 수집되어 기존 시트 데이터를 유지합니다.")
-    df_plan_out = load_existing_sheet_df(sh, "1. 발주계획")
+    if plan_results:
+        write_and_style_sheet(sh, "1. 발주계획", df_plan_out, use_checkbox=True)
+    else:
+        print("   -> [안전장치] 1. 발주계획 0건 수집되어 기존 시트 데이터를 유지합니다.")
+        df_plan_out = load_existing_sheet_df(sh, "1. 발주계획")
 
-if prespec_results:
-    write_and_style_sheet(sh, "2. 사전규격", df_pre_out, use_checkbox=True)
-else:
-    print("   -> [안전장치] 2. 사전규격 0건 수집되어 기존 시트 데이터를 유지합니다.")
-    df_pre_out = load_existing_sheet_df(sh, "2. 사전규격")
+    if prespec_results:
+        write_and_style_sheet(sh, "2. 사전규격", df_pre_out, use_checkbox=True)
+    else:
+        print("   -> [안전장치] 2. 사전규격 0건 수집되어 기존 시트 데이터를 유지합니다.")
+        df_pre_out = load_existing_sheet_df(sh, "2. 사전규격")
 
-if bid_results:
-    write_and_style_sheet(sh, "3. 본규격", df_bid_out, use_checkbox=True)
-else:
-    print("   -> [안전장치] 3. 본규격 0건 수집되어 기존 시트 데이터를 유지합니다.")
-    df_bid_out = load_existing_sheet_df(sh, "3. 본규격")
+    if bid_results:
+        write_and_style_sheet(sh, "3. 본규격", df_bid_out, use_checkbox=True)
+    else:
+        print("   -> [안전장치] 3. 본규격 0건 수집되어 기존 시트 데이터를 유지합니다.")
+        df_bid_out = load_existing_sheet_df(sh, "3. 본규격")
 
-if tracking_results:
-    write_and_style_sheet(sh, "4. 키워드 매칭 공고", df_track_out, min_rows=30, use_checkbox=True)
-else:
-    print("   -> [안전장치] 4. 키워드 매칭 공고 0건 수집되어 기존 시트 데이터를 유지합니다.")
-    df_track_out = load_existing_sheet_df(sh, "4. 키워드 매칭 공고")
+    if tracking_results:
+        write_and_style_sheet(sh, "4. 키워드 매칭 공고", df_track_out, min_rows=30, use_checkbox=True)
+    else:
+        print("   -> [안전장치] 4. 키워드 매칭 공고 0건 수집되어 기존 시트 데이터를 유지합니다.")
+        df_track_out = load_existing_sheet_df(sh, "4. 키워드 매칭 공고")
 
-write_and_style_sheet(sh, "5. 발굴대상 사업", df_fav_out, min_rows=30, use_checkbox=True, status_dropdown=True)
+    if not STAR_API:
+        write_and_style_sheet(sh, "5. 발굴대상 사업", df_fav_out, min_rows=30, use_checkbox=True, status_dropdown=True)
 
-if not df_awards.empty:
-    write_and_style_sheet(sh, "6. 낙찰결과", df_awards)
+    if not df_awards.empty:
+        write_and_style_sheet(sh, "6. 낙찰결과", df_awards)
 
-cleanup_and_reorder_sheets(sh)
+    cleanup_and_reorder_sheets(sh)
 
-df_koica, koica_links = load_excel_with_links(KOICA_EXCEL_PATH)
-df_ext, ext_links = load_excel_with_links(EXT_ORGS_EXCEL_PATH)
+    df_koica, koica_links = load_excel_with_links(KOICA_EXCEL_PATH)
+    df_ext, ext_links = load_excel_with_links(EXT_ORGS_EXCEL_PATH)
 
-dashboard_tabs = {
-    "1. 발주계획": df_plan_out,
-    "2. 사전규격": df_pre_out,
-    "3. 본규격": df_bid_out,
-    "4. 키워드 매칭 공고": df_track_out,
-    "5. 발굴대상 사업": df_fav_out,
-    "6. 낙찰결과": df_awards if not df_awards.empty else pd.DataFrame(),
-}
-scan_complete = all(API_COMPLETE.get((args[1], args[2]), False) for args in tasks.values()) and all((plan_results, prespec_results, bid_results))
-finished = datetime.datetime.now(KST)
-next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
-next_state["last_attempt"] = finished.isoformat(timespec="seconds")
-if scan_complete:
-    next_state["last_complete"] = finished.isoformat(timespec="seconds")
-generate_html_dashboard(dashboard_tabs, finished.strftime("%Y-%m-%d %H:%M"), sh.url,
-    watch_keywords, exclude_keywords, df_koica, koica_links, df_ext, ext_links,
-    cell_links=sheet_cell_links(sh, dashboard_tabs), dashboard_state=next_state)
-write_json(STATE, next_state)
+    dashboard_tabs = {
+        "1. 발주계획": df_plan_out,
+        "2. 사전규격": df_pre_out,
+        "3. 본규격": df_bid_out,
+        "4. 키워드 매칭 공고": df_track_out,
+        "5. 발굴대상 사업": df_fav_out,
+        "6. 낙찰결과": df_awards if not df_awards.empty else pd.DataFrame(),
+    }
+    scan_complete = all(API_COMPLETE.get((args[1], args[2]), False) for args in tasks.values()) and all((plan_results, prespec_results, bid_results))
+    if STAR_API:
+        # A star may have changed during collection. Never publish the early snapshot.
+        current, _, _ = load_and_sync_favorites_gsheet(sh)
+        dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS).fillna("")
+    finished = datetime.datetime.now(KST)
+    next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
+    next_state["last_attempt"] = finished.isoformat(timespec="seconds")
+    if scan_complete:
+        next_state["last_complete"] = finished.isoformat(timespec="seconds")
+    generate_html_dashboard(dashboard_tabs, finished.strftime("%Y-%m-%d %H:%M"), sh.url,
+        watch_keywords, exclude_keywords, df_koica, koica_links, df_ext, ext_links,
+        cell_links=sheet_cell_links(sh, dashboard_tabs), dashboard_state=next_state)
+    write_json(STATE, next_state)
 
-print(f"\n전체 완료! 총 소요시간: {time.time() - t_start_all:.1f}초")
+    print(f"\n전체 완료! 총 소요시간: {time.time() - t_start_all:.1f}초")
+
+
+if __name__ == "__main__":
+    run_scan()
