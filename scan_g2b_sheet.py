@@ -10,6 +10,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 import google.generativeai as genai
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dashboard_support import (business_day, new_expiry, read_json, write_json, update_state, market_payload, status_payload, iso_label, STATE, KOICA_STATE, BUCKETS, THEME_CSS, MARKET_JS)
 
 
 # ==========================================
@@ -31,27 +32,15 @@ KST = datetime.timezone(datetime.timedelta(hours=9))
 today = datetime.datetime.now(KST)
 today_date = today.date()
 
-KR_HOLIDAYS = {
-    "2026-12-25",
-    "2027-01-01",
-    "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09",
-    "2027-03-01",
-    "2027-05-05",
-    "2027-05-13",
-    "2027-06-06",
-    "2027-08-15", "2027-08-16",
-    "2027-09-14", "2027-09-15", "2027-09-16",
-    "2027-10-03", "2027-10-04",
-    "2027-10-09", "2027-10-11",
-    "2027-12-25",
-}
-
+# Keep the existing operating schedule; holidays follow the Korean holiday calendar.
 today_str = today.strftime("%Y-%m-%d")
 is_manual_run = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
-is_holiday_or_weekend = (today.weekday() >= 5 or today_str in KR_HOLIDAYS)
-
-# 주말·공휴일은 09시 / 17시 시간대만 실행 (수동 실행은 항상 허용)
-if not is_manual_run and is_holiday_or_weekend and today.hour not in (9, 17):
+is_ui_only = any(os.environ.get(k) == "1" for k in ("UI_ONLY", "SKIP_API", "G2B_SKIP_API"))
+is_holiday_or_weekend = not business_day(today_date)
+schedule_expr = os.environ.get("G2B_SCHEDULE", "")
+# Scheduled weekend runs have their own cron; a delayed execution is still eligible.
+weekend_slot = schedule_expr == "5 0,8 * * 0,6"
+if not is_manual_run and not is_ui_only and is_holiday_or_weekend and not weekend_slot and today.hour not in (9, 17):
     print(f"주말/공휴일({today_str} {today.hour:02d}:{today.minute:02d}) 비운영 시간대이므로 건너뜁니다.")
     raise SystemExit(0)
 
@@ -215,31 +204,9 @@ def parse_datetime_safe(val):
 
 
 def is_in_new_slot(dt_val, now_kst):
-    dt = parse_datetime_safe(dt_val)
-    if dt is None:
-        return False
-    cur_hm = now_kst.hour * 60 + now_kst.minute
-    d_today = now_kst.date()
-    d_yest = d_today - datetime.timedelta(days=1)
-
-    t_2301_yest = datetime.datetime(d_yest.year, d_yest.month, d_yest.day, 23, 1, tzinfo=KST)
-    t_0800 = datetime.datetime(d_today.year, d_today.month, d_today.day, 8, 0, tzinfo=KST)
-    t_1200 = datetime.datetime(d_today.year, d_today.month, d_today.day, 12, 0, 59, tzinfo=KST)
-    t_1201 = datetime.datetime(d_today.year, d_today.month, d_today.day, 12, 1, tzinfo=KST)
-    t_1800 = datetime.datetime(d_today.year, d_today.month, d_today.day, 18, 0, 59, tzinfo=KST)
-    t_1801 = datetime.datetime(d_today.year, d_today.month, d_today.day, 18, 1, tzinfo=KST)
-    t_2300 = datetime.datetime(d_today.year, d_today.month, d_today.day, 23, 0, 59, tzinfo=KST)
-    t_2301 = datetime.datetime(d_today.year, d_today.month, d_today.day, 23, 1, tzinfo=KST)
-
-    if cur_hm >= 23 * 60 + 1:
-        return dt >= t_2301
-    if cur_hm < 8 * 60 or cur_hm <= 9 * 60:
-        return dt >= t_2301_yest
-    if cur_hm <= 12 * 60:
-        return t_0800 <= dt <= t_1200
-    if cur_hm <= 18 * 60:
-        return t_1201 <= dt <= t_1800
-    return t_1801 <= dt <= t_2300
+    stamp = parse_datetime_safe(dt_val)
+    expiry = new_expiry(stamp)
+    return bool(stamp and expiry and stamp <= now_kst < expiry)
 
 
 def parse_num_safe(val):
@@ -369,6 +336,7 @@ RGB_FAV = hex_to_rgb("FDE68A")
 RGB_FAV_TEXT = hex_to_rgb("B45309")
 RGB_LINK = hex_to_rgb("007AFF")
 RGB_BORDER = hex_to_rgb("E5E5EA")
+RGB_ROW_ALT = hex_to_rgb("F0F5F9")
 
 
 def get_col_width_px(col_name):
@@ -508,6 +476,8 @@ def write_and_style_sheet(sh, sheet_name, df, min_rows=2, use_checkbox=False, st
                     requests_body.append({"repeatCell": {"range": {"sheetId": sid, "startRowIndex": ri, "endRowIndex": ri + 1, "startColumnIndex": fav_idx, "endColumnIndex": fav_idx + 1}, "cell": {"userEnteredFormat": {"textFormat": {"bold": True, "fontSize": 11, "foregroundColor": RGB_FAV_TEXT}}}, "fields": "userEnteredFormat.textFormat"}})
             elif is_main_bid:
                 requests_body.append({"repeatCell": {"range": {"sheetId": sid, "startRowIndex": ri, "endRowIndex": ri + 1, "startColumnIndex": 0, "endColumnIndex": num_cols}, "cell": {"userEnteredFormat": {"backgroundColor": RGB_HIGHLIGHT}}, "fields": "userEnteredFormat.backgroundColor"}})
+            elif ri % 2 == 0:
+                requests_body.append({"repeatCell": {"range": {"sheetId": sid, "startRowIndex": ri, "endRowIndex": ri + 1, "startColumnIndex": 0, "endColumnIndex": num_cols}, "cell": {"userEnteredFormat": {"backgroundColor": RGB_ROW_ALT}}, "fields": "userEnteredFormat.backgroundColor"}})
 
     thin_border = {"style": "SOLID", "color": RGB_BORDER}
     requests_body.append({"updateBorders": {"range": {"sheetId": sid, "startRowIndex": 0, "endRowIndex": num_rows, "startColumnIndex": 0, "endColumnIndex": num_cols}, "top": thin_border, "bottom": thin_border, "left": thin_border, "right": thin_border, "innerHorizontal": thin_border, "innerVertical": thin_border}})
@@ -798,7 +768,11 @@ def refresh_favorite_details(df_favorites, sources):
 UNQUOTED_KEY = requests.utils.unquote(DATA_GO_KR_KEY)
 
 
+API_COMPLETE = {}
+
 def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_pages=10):
+    api_key = (api_path, category_name)
+    API_COMPLETE[api_key] = False
     url = f"{base_url}/{api_path}"
     all_items = []
     for page in range(1, max_pages + 1):
@@ -833,7 +807,10 @@ def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_page
                 if attempt < 3:
                     time.sleep(4 * attempt)
 
-        if not success or not items:
+        if not success:
+            break
+        if not items:
+            API_COMPLETE[api_key] = True
             break
         if isinstance(items, dict):
             items = [items]
@@ -841,6 +818,7 @@ def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_page
             item["업무구분"] = category_name
         all_items.extend(items)
         if len(items) < 999:
+            API_COMPLETE[api_key] = True
             break
     print(f"   [{category_name}:{api_path}] 수집 {len(all_items)}건")
     return all_items
@@ -1071,7 +1049,14 @@ def build_awards_stats_html(df_awards):
     </div>'''
 
 
-def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None):
+def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
+    dashboard_state = dashboard_state if dashboard_state is not None else read_json(STATE)
+    koica_state = koica_state if koica_state is not None else read_json(KOICA_STATE)
+    market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
+    bucket_json = json.dumps(BUCKETS, ensure_ascii=False)
+    refresh_json = json.dumps(status_payload(dashboard_state, today, koica_state), ensure_ascii=False).replace("<", "\\u003c")
+    g2b_label = html.escape(iso_label(dashboard_state.get("last_complete")))
+    koica_label = html.escape(iso_label(koica_state.get("last_complete")))
     cell_links = cell_links or {}
     def get_row_amount(row):
         for k in ("추정가격", "배정예산액", "예산금액", "예산/추정가격", "기초/추정금액"):
@@ -1132,7 +1117,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if col in ("사업명", "품명/사업명", "공고명") and str(v).strip():
             title_str = str(v)
             row_id = html.escape(str(extract_key_from_row(row) or title_str), quote=True)
-            new_badge = '<span class="new-badge">NEW</span>' if is_row_new(row) else ""
+            expiry = next((new_expiry(parse_datetime_safe(row[k])) for k in ("공고일시", "규격공개일시", "진행일자", "등록일시", "개찰일시") if k in row and is_in_new_slot(row[k], today)), None)
+            new_badge = f'<span class="new-badge" data-new-until="{int(expiry.timestamp()*1000)}">NEW</span>' if expiry else ""
             kw_html = ""
             if tab_name in ("1. 발주계획", "2. 사전규격") or (tab_name == "5. 발굴대상 사업" and row.get("원본시트") in ("1. 발주계획", "2. 사전규격")):
                 escaped_js = html.escape(title_str, quote=True)
@@ -1274,49 +1260,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     quote_cnt = status_counts.get("견적중", 0)
     check_cnt = status_counts.get("확인중", 0)
 
-    cat_split = {}
-    for df_tmp, stage_key in ((df_plan_tmp, "plan"), (df_pre_tmp, "pre"), (df_bid_tmp, "bid")):
-        if not df_tmp.empty and "사업분야" in df_tmp.columns:
-            for c_val in df_tmp["사업분야"].astype(str):
-                if c_val and c_val != "제외":
-                    cat_split.setdefault(c_val, {"plan": 0, "pre": 0, "bid": 0})
-                    cat_split[c_val][stage_key] += 1
-    max_cat_total = max([sum(v.values()) for v in cat_split.values()], default=1) or 1
-    cat_bar_html = '<div class="legend-row"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div>'
-    for c_name, cnts in sorted(cat_split.items(), key=lambda x: sum(x[1].values()), reverse=True):
-        cp, cs, cb = cnts["plan"], cnts["pre"], cnts["bid"]
-        tot = cp + cs + cb
-        wp, ws_, wb = cp / max_cat_total * 100, cs / max_cat_total * 100, cb / max_cat_total * 100
-        cat_bar_html += f'''
-        <div class="bar-row">
-          <div class="bar-label"><span><strong>{html.escape(c_name)}</strong> ({tot}건)</span><span class="muted">발주 {cp} · 사전 {cs} · 본 {cb}</span></div>
-          <div class="bar-track stacked">
-            <div class="bar-seg lg-plan" style="width:{wp:.1f}%"></div>
-            <div class="bar-seg lg-pre" style="width:{ws_:.1f}%"></div>
-            <div class="bar-seg lg-bid" style="width:{wb:.1f}%"></div>
-          </div>
-        </div>'''
-    if not cat_split:
-        cat_bar_html = '<div class="muted">집계할 데이터가 없습니다.</div>'
-
-    amt_buckets = {"1억 미만": 0, "1억 ~ 5억": 0, "5억 ~ 10억": 0, "10억 이상": 0}
-    if not df_bid_tmp.empty and "추정가격" in df_bid_tmp.columns:
-        for v in df_bid_tmp["추정가격"]:
-            n = parse_num_safe(v)
-            if n < 100_000_000:
-                amt_buckets["1억 미만"] += 1
-            elif n < 500_000_000:
-                amt_buckets["1억 ~ 5억"] += 1
-            elif n < 1_000_000_000:
-                amt_buckets["5억 ~ 10억"] += 1
-            else:
-                amt_buckets["10억 이상"] += 1
-    total_amt = max(sum(amt_buckets.values()), 1)
-    amt_bar_html = "".join(
-        f'<div class="bar-row"><div class="bar-label"><span>{k}</span><span>{v}건 ({v/total_amt*100:.0f}%)</span></div><div class="bar-track"><div class="bar-fill indigo" style="width:{v/total_amt*100:.1f}%"></div></div></div>'
-        for k, v in amt_buckets.items()
-    )
-
     koica_posted_cnt = 0
     koica_hl_html = ""
     if df_koica is not None and not df_koica.empty:
@@ -1361,7 +1304,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     home_html = f'''
     <div class="home-summary">
-      <button class="home-metric" onclick="jumpHomeSection('home-latest')"><div class="metric-label">신규 공고</div><div class="metric-value">{new_plan_cnt+new_pre_cnt+new_bid_cnt}<span>건</span></div><div class="metric-note">발주 {new_plan_cnt} · 사전 {new_pre_cnt} · 본 {new_bid_cnt}</div></button>
+      <button class="home-metric" onclick="jumpHomeSection('home-latest')"><div class="metric-label">신규 공고</div><div class="metric-value" id="newMetricValue">{new_plan_cnt+new_pre_cnt+new_bid_cnt}<span>건</span></div><div class="metric-note" id="newMetricNote">발주 {new_plan_cnt} · 사전 {new_pre_cnt} · 본 {new_bid_cnt}</div></button>
       <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label">키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">자동 매칭</div></button>
       <button class="home-metric" onclick="openViewByName('g2b', 4)"><div class="metric-label">발굴대상 사업</div><div class="metric-value">{len(df_fav_tmp)}<span>건</span></div><div class="metric-note">확인중 {check_cnt} · 견적중 {quote_cnt}</div></button>
       <button class="home-metric" onclick="jumpHomeSection('home-due')"><div class="metric-label">마감 임박</div><div class="metric-value">{len(due_records)}<span>건</span></div><div class="metric-note">발굴대상 · 7일 이내</div></button>
@@ -1375,13 +1318,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         <section class="home-widget"><div class="widget-head"><h3>키워드 매칭 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 3)">전체보기 →</button></div>{track_today_html}</section>
         <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 2)">공고 목록 →</button></div>{latest_html}</section>
       </div>
-      <h2>02. 시장 현황</h2>
-      <div class="market-counts"><button onclick="openViewByName('g2b', 0)">발주계획 <b>{len(df_plan_tmp)}건</b></button><button onclick="openViewByName('g2b', 1)">사전규격 <b>{len(df_pre_tmp)}건</b></button><button onclick="openViewByName('g2b', 2)">본규격 <b>{len(df_bid_tmp)}건</b></button></div>
+      <div class="market-heading"><h2>02. 시장 현황</h2><div class="market-periods" role="group" aria-label="시장 집계 기간"><button type="button" data-period="7" onclick="renderMarket(7)">7일</button><button type="button" data-period="30" onclick="renderMarket(30)">30일</button><button type="button" data-period="90" onclick="renderMarket(90)">90일</button><button type="button" data-period="365" onclick="renderMarket(365)">1년</button></div></div>
+      <p class="market-coverage" id="marketCoverage">집계 기록을 불러오는 중</p>
+      <div class="market-counts" id="marketCounts"><div>발주계획<b>—</b></div><div>사전규격<b>—</b></div><div>본규격<b>—</b></div></div>
       <div class="dashboard-pair">
-        <section class="home-widget"><div class="widget-head"><h3>사업분야별 비중</h3></div>{cat_bar_html}</section>
-        <section class="home-widget"><div class="widget-head"><h3>예산 규모 (본규격)</h3></div>{amt_bar_html}</section>
+        <section class="home-widget"><div class="widget-head"><h3>사업분야별 비중</h3></div><p class="market-sub">선택 기간 · 수집한 발주계획·사전규격·본규격 건수 합산</p><div class="legend-row"><span><i class="lg-dot lg-plan"></i>발주계획</span><span><i class="lg-dot lg-pre"></i>사전규격</span><span><i class="lg-dot lg-bid"></i>본규격</span></div><div id="marketCategories"></div></section>
+        <section class="home-widget"><div class="widget-head"><h3>예산 규모 (본규격)</h3></div><p class="market-sub">선택 기간 · 본규격 추정가격 기준, 금액 미확인 별도</p><div id="marketBudgets"></div></section>
       </div>
-      <details class="home-widget home-fold"><summary>최근 5일 공고 추이</summary>{trend_html}</details>
+      <details class="home-widget home-fold"><summary>최근 5일 공고 추이</summary><p class="market-sub">{(today_date-datetime.timedelta(days=4)).isoformat()} ~ {today_date.isoformat()} · 현재 1~3번 시트 데이터 기준 (미수집분 미포함)</p>{trend_html}</details>
       <details class="home-widget home-fold"><summary>KOICA 발주계획 주요 현황</summary><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button>{koica_hl_html}</details>
       <details class="home-widget home-fold"><summary>주간 활동 보고</summary><div class="widget-head"><span class="muted">업무 보고용</span><button class="copy-btn big" onclick="copyWeekly()">전체 복사</button></div><textarea id="weeklySummaryBox" readonly>{html.escape(weekly_text)}</textarea></details>
       <p class="home-note">☆ / ★ 클릭 시 구글 시트의 발굴 등록 칸을 엽니다. 체크를 변경하고 다음 갱신 후 반영됩니다.</p>
@@ -2007,20 +1951,30 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   @media(max-width:1024px) {{ .dashboard-home {{ padding:0 14px 18px; }} .dashboard-kpis {{ grid-template-columns:repeat(3,minmax(0,1fr)); }} .dashboard-pair {{ gap:12px; }} }}
   @media(max-width:640px) {{ .dashboard-kpis {{ grid-template-columns:repeat(2,minmax(0,1fr)); }} .dashboard-kpis .kpi-card:last-child {{ grid-column:1/-1; }} .dashboard-pair {{ grid-template-columns:minmax(0,1fr); }} .dashboard-home h2 {{ font-size:16px; }} .home-action-item .home-star {{ min-width:36px; min-height:40px; }} .market-counts button {{ font-size:11px; padding:9px 3px; }} .market-counts b {{ display:block; font-size:16px; }} }}
 
+{THEME_CSS}
+.new-badge[hidden] {{ display:none!important; }}
 </style>
 </head>
 <body>
 <div id="backdrop" class="backdrop" onclick="toggleMenu(false)"></div>
 <nav id="sidebar" class="sidebar">
   <div class="sidebar-head">
-    <div class="brand">입찰 통합 대시보드</div>
+    <div class="brand">사업발굴 대시보드</div>
     <button class="close-btn" onclick="toggleMenu(false)">×</button>
   </div>
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)">홈</button>
-  <button class="nav-btn" data-view="g2b" onclick="openView('g2b', this)">나라장터 공고 모니터링</button>
-  <button class="nav-btn" data-view="koica" onclick="openView('koica', this)">코이카 발주계획</button>
+  <div class="nav-group">공고 모니터링</div>
+  <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)">1. 발주계획</button>
+  <button class="nav-btn" data-view="g2b" data-tab="1" onclick="openViewByName('g2b',1)">2. 사전규격</button>
+  <button class="nav-btn" data-view="g2b" data-tab="2" onclick="openViewByName('g2b',2)">3. 본규격</button>
+  <button class="nav-btn" data-view="koica" onclick="openView('koica', this)">KOICA 발주계획</button>
   <button class="nav-btn" data-view="ext" onclick="openView('ext', this)">유관기관 공고</button>
-  <button class="nav-btn" data-view="calendar" onclick="openView('calendar', this)">일정 캘린더 (발굴대상 사업)</button>
+  <div class="nav-group">사업 발굴 및 관리</div>
+  <button class="nav-btn" data-view="g2b" data-tab="3" onclick="openViewByName('g2b',3)">4. 키워드 매칭 공고</button>
+  <button class="nav-btn" data-view="g2b" data-tab="4" onclick="openViewByName('g2b',4)">5. 발굴대상 사업</button>
+  <button class="nav-btn" data-view="calendar" onclick="openView('calendar', this)">일정 캘린더</button>
+  <div class="nav-group">시장 분석</div>
+  <button class="nav-btn" data-view="g2b" data-tab="5" onclick="openViewByName('g2b',5)">6. 낙찰결과</button>
   <button class="nav-btn" data-view="stats" onclick="openView('stats', this)">낙찰 통계</button>
   <div class="sidebar-footer" style="flex-direction:column; align-items:stretch; gap:8px;">
     <button class="nav-btn" data-view="admin" onclick="openView('admin', this)" style="margin:0; padding:10px 14px; border-radius:12px;">관리자 메뉴</button>
@@ -2042,7 +1996,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <div class="meta">마지막 갱신: {html.escape(updated_at)} (KST)<br>갱신시간: 평일 08:13~23:43 (30분 간격) / 주말·공휴일 09:05 / 17:05</div>
+        <details class="refresh-details"><summary><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾<br>나라장터 {g2b_label} · KOICA {koica_label}</summary><div class="refresh-pop"><strong>데이터 갱신 정보 (KST)</strong><br>나라장터 1~3번 최근 수집 완료: {g2b_label}<br>최근 화면에 반영된 수집 시도: {html.escape(iso_label(dashboard_state.get("last_attempt")))}<br>KOICA 파일 수집 완료: {koica_label}<br>KOICA 상태: <span id="koicaRefreshStatus">—</span><br>화면 생성: {html.escape(updated_at)}<br>다음 나라장터 예약: <span id="nextRefresh">—</span><br>다음 KOICA 예약: <span id="nextKoicaRefresh">—</span><hr>평일 08:13~23:43 (30분)<br>토·일 09:05 / 17:05<br>평일 공휴일 09:13 / 09:43 / 17:13 / 17:43<br>KOICA 매일 09:07 · 예비 09:37 (당일 성공 시 생략)<br>수집 후 화면 자동 배포<br><small>예약 시각은 실제 실행을 보장하지 않습니다. 실패·지연 확인은 Actions 기록을 이용하세요.</small></div></details>
+        <details class="admin-refresh"><summary aria-label="관리자 수동 갱신" title="관리자 수동 갱신"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 8a7 7 0 0 1 12-2L20 9M4 15l2.4 3a7 7 0 0 0 12-2"/></svg></summary><div class="refresh-pop"><strong>관리자 수동 갱신</strong><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">전체 갱신 <small>Run workflow → all 선택</small></a><a href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터만 갱신</a><a href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">KOICA만 갱신 <small>Run workflow → koica 선택</small></a><small>GitHub 저장소 쓰기 권한이 있는 사용자만 실행할 수 있습니다.</small></div></details>
     </div>
   </header>
 
@@ -2201,25 +2156,27 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   }}
   function goCalToday() {{ calYear = TODAY_Y; calMonth = TODAY_M; renderCalendar(); }}
 
+  function readLocal(key) {{ try {{ return localStorage.getItem(key); }} catch (_) {{ return null; }} }}
+  function writeLocal(key, value) {{ try {{ localStorage.setItem(key, value); }} catch (_) {{}} }}
   function toggleTheme() {{
     const isDark = document.body.classList.toggle('dark');
-    localStorage.setItem('g2b_theme', isDark ? 'dark' : 'light');
+    writeLocal('g2b_theme', isDark ? 'dark' : 'light');
     document.getElementById('themeToggle').textContent = isDark ? '☀️' : '🌙';
   }}
-  if (localStorage.getItem('g2b_theme') === 'dark') {{
+  if (readLocal('g2b_theme') === 'dark') {{
     document.body.classList.add('dark');
     document.getElementById('themeToggle').textContent = '☀️';
   }}
 
   function getReadSet() {{
-    try {{ return new Set(JSON.parse(localStorage.getItem('g2b_read_ids') || '[]')); }} catch {{ return new Set(); }}
+    try {{ return new Set(JSON.parse(readLocal('g2b_read_ids') || '[]')); }} catch {{ return new Set(); }}
   }}
   function markRead(el) {{
     const id = el.getAttribute('data-rid');
     if (!id) return;
     const s = getReadSet();
     s.add(id);
-    localStorage.setItem('g2b_read_ids', JSON.stringify(Array.from(s).slice(-500)));
+    writeLocal('g2b_read_ids', JSON.stringify(Array.from(s).slice(-500)));
     el.classList.add('is-read');
   }}
   function applyReadMarks() {{
@@ -2286,7 +2243,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   }}
   function renderView(name, tabIdx) {{
     if (!titles[name]) name = 'home';
-    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === name));
+    document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === name && (name !== 'g2b' || Number(b.dataset.tab) === (typeof tabIdx === 'number' ? tabIdx : currentTabIdx))));
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
     document.getElementById('view-' + name).classList.add('active');
     document.getElementById('pageTitle').textContent = titles[name] || '';
@@ -2321,6 +2278,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   }}
   function renderTab(idx) {{
     currentTabIdx = idx;
+    document.querySelectorAll('.nav-btn[data-view="g2b"]').forEach(b => b.classList.toggle('active', Number(b.dataset.tab) === idx));
     document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
     document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === idx));
     applyFilter();
@@ -2373,6 +2331,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       }}
     }});
 
+    matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
     const isMobile = window.innerWidth <= 1024;
     let pager = panel.querySelector('.pager');
 
@@ -2457,6 +2416,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       return curDir === 'asc' ? ta.localeCompare(tb, 'ko') : tb.localeCompare(ta, 'ko');
     }});
     rows.forEach(r => tbody.appendChild(r));
+    if (table.closest('#view-g2b')) applyFilter(false);
   }}
   function syncHeaderOffset() {{
     const hd = document.querySelector('header');
@@ -2465,6 +2425,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   }}
   window.addEventListener('DOMContentLoaded', syncHeaderOffset);
   window.addEventListener('resize', syncHeaderOffset);
+  const MARKET_DATA = {market_json};
+  const MARKET_BUCKETS = {bucket_json};
+  const REFRESH_DATA = {refresh_json};
+  {MARKET_JS}
 </script>
 </body>
 </html>'''
@@ -2496,7 +2460,7 @@ if os.environ.get("UI_ONLY") == "1" or os.environ.get("SKIP_API") == "1" or os.e
         return [str(row[0]).strip() for row in sh.worksheet(name).get_all_values()[1:] if row and str(row[0]).strip()]
     koica, koica_links_ui = load_excel_with_links(KOICA_EXCEL_PATH)
     ext, ext_links_ui = load_excel_with_links(EXT_ORGS_EXCEL_PATH)
-    generate_html_dashboard(tabs, today.strftime("%Y-%m-%d %H:%M"), sh.url,
+    generate_html_dashboard(tabs, datetime.datetime.now(KST).strftime("%Y-%m-%d %H:%M"), sh.url,
         read_keywords("모니터링 키워드"), read_keywords("제외키워드"), koica, koica_links_ui, ext, ext_links_ui,
         cell_links=sheet_cell_links(sh, tabs))
     raise SystemExit(0)
@@ -2910,8 +2874,15 @@ dashboard_tabs = {
     "5. 발굴대상 사업": df_fav_out,
     "6. 낙찰결과": df_awards if not df_awards.empty else pd.DataFrame(),
 }
-generate_html_dashboard(dashboard_tabs, today.strftime("%Y-%m-%d %H:%M"), sh.url,
+scan_complete = all(API_COMPLETE.get((args[1], args[2]), False) for args in tasks.values()) and all((plan_results, prespec_results, bid_results))
+finished = datetime.datetime.now(KST)
+next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
+next_state["last_attempt"] = finished.isoformat(timespec="seconds")
+if scan_complete:
+    next_state["last_complete"] = finished.isoformat(timespec="seconds")
+generate_html_dashboard(dashboard_tabs, finished.strftime("%Y-%m-%d %H:%M"), sh.url,
     watch_keywords, exclude_keywords, df_koica, koica_links, df_ext, ext_links,
-    cell_links=sheet_cell_links(sh, dashboard_tabs))
+    cell_links=sheet_cell_links(sh, dashboard_tabs), dashboard_state=next_state)
+write_json(STATE, next_state)
 
 print(f"\n전체 완료! 총 소요시간: {time.time() - t_start_all:.1f}초")
