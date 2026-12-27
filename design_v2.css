@@ -452,3 +452,10 @@ header .header-left .menu-toggle,header.home-header .header-left .menu-toggle{di
 .sidebar-actions .layout-btn{display:inline-flex;align-items:center;justify-content:center;color:var(--text);padding:5px;}
 html[data-layout="mobile"] body{max-width:420px;margin-inline:auto;}
 html[data-layout="mobile"] header{max-width:420px;margin-inline:auto;}
+
+@media(max-width:1024px){
+ .table-wrap table.card-table tbody td:is([data-label="마감/발주시기"],[data-label="마감일시"],[data-label="의견등록마감일"]){justify-content:flex-end!important;gap:6px!important;}
+ .table-wrap table.card-table tbody td:is([data-label="마감/발주시기"],[data-label="마감일시"],[data-label="의견등록마감일"])::before{margin-right:auto!important;}
+ .table-wrap table.card-table tbody td:is([data-label="마감/발주시기"],[data-label="마감일시"],[data-label="의견등록마감일"])>.date-val{flex:0 1 auto!important;margin-left:0!important;text-align:right!important;}
+ .table-wrap table.card-table tbody td.card-title>:is(.copy-btn,.stage-next,.notice-history-btn){transform:translateY(-3px);}
+}
