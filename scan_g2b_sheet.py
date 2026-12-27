@@ -1497,7 +1497,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         <div class="kw-banner-title">제외 키워드 ({len(exclude_keywords or [])}개)</div>
         <div class="kw-chips">{ex_chip_list or '<span class="muted">없음</span>'}</div>
       </div>
-      <div class="muted">구글 시트 [모니터링 키워드] / [제외키워드] 탭에서 수정</div>
     </div>'''
 
     tab_buttons = []
