@@ -1540,7 +1540,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             expiry_attr = f' data-home-new-until="{int(latest_until.timestamp()*1000)}"' if latest_until else ""
             due_date = actual_deadline((tab_name, row)) if tab_name == fav_name else None
             due_attr = f' data-home-due="{due_date.isoformat()}"' if due_date else ""
-            rows_html.append(f'<tr data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}>{"".join(tds)}</tr>')
+            progress_attr = ""
+            if tab_name == fav_name:
+                progress = str(row.get("발굴 진행상태", "") or "").strip().replace("영업보호 걸림", "영업보호걸림")
+                progress_deadline = parse_date_safe(row.get("마감/발주시기", "")) if stage_of(tab_name, row) != "1. 발주계획" else None
+                progress_attr = f' data-progress-status="{html.escape(progress, quote=True)}" data-progress-deadline="{progress_deadline.isoformat() if progress_deadline else ""}"'
+            rows_html.append(f'<tr data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}{progress_attr}>{"".join(tds)}</tr>')
         body_html = "".join(rows_html) if rows_html else f'<tr><td colspan="{max(len(headers),1)}" class="empty">표시할 데이터가 없습니다.</td></tr>'
         banner = kw_banner_html if tab_name == "4. 키워드 매칭 공고" else ""
         notice_info = SHARE_NOTICE_MAP.get(tab_name)
@@ -1558,6 +1563,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
           {banner}
           <div class="current-tab-cap">현재 보기: <strong>{html.escape(tab_name.split(". ", 1)[-1])}</strong> (총 {len(df)}건)</div>
           {share_notice_html}
+          {'<div class="progress-view-switch" role="group" aria-label="발굴대상 사업 보기 방식"><button type="button" id="progressGrouped" aria-pressed="true" onclick="setProgressView(true)">진행상태별 보기</button><button type="button" id="progressFlat" aria-pressed="false" onclick="setProgressView(false)">전체 목록</button></div>' if tab_name == fav_name else ''}
           <div class="table-wrap">
             <table class="card-table">
               <thead><tr>{th_html}</tr></thead>
@@ -2549,6 +2555,79 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   let rangeStartPage = 1;
   let rangeEndPage = 1;
 
+
+  const progressGroups = [
+    ['확인중','check'],['견적중','quote'],['영업보호걸림','lock'],['투찰예정','bid'],
+    ['입찰완료','done'],['결과대기중','wait'],['보류','hold'],['포기','drop'],['미지정','hold']
+  ];
+  let groupedProgress = true;
+  try {{ groupedProgress = localStorage.getItem('g2b-progress-view') !== 'flat'; }} catch (_) {{}}
+  const collapsedProgress = new Set(['보류','포기']);
+  function revealProgressGroup(status) {{
+    collapsedProgress.delete(status);
+  }}
+  function clearProgressHeaders(panel) {{
+    panel.querySelectorAll('.progress-group-row').forEach(row=>row.remove());
+  }}
+  function updateProgressSwitch() {{
+    document.getElementById('progressGrouped')?.setAttribute('aria-pressed',String(groupedProgress));
+    document.getElementById('progressFlat')?.setAttribute('aria-pressed',String(!groupedProgress));
+  }}
+  function setProgressView(grouped, refresh=true) {{
+    groupedProgress=Boolean(grouped);
+    try {{ localStorage.setItem('g2b-progress-view',groupedProgress?'grouped':'flat'); }} catch (_) {{}}
+    updateProgressSwitch();
+    if(refresh) applyFilter();
+  }}
+  function progressGroupOf(row) {{
+    const status=row.dataset.progressStatus==='영업보호 걸림'?'영업보호걸림':row.dataset.progressStatus;
+    return progressGroups.some(([s])=>s===status)?status:'미지정';
+  }}
+  function progressDeadlineCompare(a,b) {{
+    const today=new Date(Date.now()+9*3600000).toISOString().slice(0,10);
+    const rank=row=>{{
+      const date=row.dataset.progressDeadline||'';
+      if(!/^\d{{4}}-\d{{2}}-\d{{2}}$/.test(date))return [2,0];
+      return [date<today?1:0,Date.parse(date)];
+    }};
+    const x=rank(a),y=rank(b);
+    return x[0]-y[0] || x[1]-y[1] || Number(a.dataset.flatIndex)-Number(b.dataset.flatIndex);
+  }}
+  function renderProgressGroups(panel,matchedRows,isMobile) {{
+    const body=panel.querySelector('tbody');
+    const columns=panel.querySelectorAll('thead th').length;
+    let visibleIndex=0;
+    const limit=isMobile?rangeEndPage*PAGE_SIZE:Infinity;
+    for(const [status,color] of progressGroups) {{
+      const rows=matchedRows.filter(row=>progressGroupOf(row)===status).sort(progressDeadlineCompare);
+      if(!rows.length) continue;
+      const collapsed=collapsedProgress.has(status);
+      const tr=document.createElement('tr'),td=document.createElement('td'),button=document.createElement('button');
+      tr.className='progress-group-row';
+      td.colSpan=columns;button.type='button';button.className='progress-group-toggle progress-'+color;
+      button.dataset.progressGroup=status;button.setAttribute('aria-expanded',String(!collapsed));
+      const arrow=document.createElement('span');arrow.className='progress-group-arrow';arrow.setAttribute('aria-hidden','true');arrow.textContent=collapsed?'▸':'▾';
+      const label=document.createElement('span');label.textContent=status;
+      const count=document.createElement('span');count.className='progress-group-count';count.textContent=rows.length+'건';
+      button.append(arrow,label,count);td.append(button);tr.append(td);body.append(tr);
+      rows.forEach((row,i)=>{{
+        const visible=!collapsed && visibleIndex<limit;
+        row.style.display=visible?'':'none';
+        row.classList.toggle('visible-even',i%2===1);
+        body.append(row);
+        if(!collapsed)visibleIndex++;
+      }});
+    }}
+    return visibleIndex;
+  }}
+  document.addEventListener('click',event=>{{
+    const button=event.target.closest('[data-progress-group]');
+    if(!button)return;
+    const status=button.dataset.progressGroup;
+    if(collapsedProgress.has(status))collapsedProgress.delete(status);else collapsedProgress.add(status);
+    applyFilter(false);
+  }});
+
   function applyFilter(resetPage = true) {{
     if (resetPage) {{
       rangeStartPage = 1;
@@ -2560,10 +2639,17 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     const panel = document.querySelector('#view-g2b .panel.active');
     if (!panel) return;
 
+    const isFav = panel.id==='panel-4';
+    if(isFav) {{ clearProgressHeaders(panel);updateProgressSwitch(); }}
     const allRows = Array.from(panel.querySelectorAll('tbody tr'));
+    if(isFav) allRows.forEach((tr,i)=>{{ if(tr.dataset.flatIndex===undefined)tr.dataset.flatIndex=String(i); }});
+    if(isFav&&!groupedProgress) {{
+      allRows.sort((a,b)=>Number(a.dataset.flatIndex)-Number(b.dataset.flatIndex));
+      allRows.forEach(tr=>tr.parentNode.append(tr));
+    }}
     const matchedRows = [];
     allRows.forEach(tr => {{
-      const txt = tr.innerText.toLowerCase();
+      const txt = (isFav ? Array.from(tr.cells).map(td=>td.dataset.label==='발굴 진행상태'?(tr.dataset.progressStatus||''):td.textContent).join(' ') : tr.innerText).toLowerCase();
       const rowCat = tr.getAttribute('data-cat') || '';
       const rowAmt = parseFloat(tr.getAttribute('data-amt') || '0');
       const ok = isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
@@ -2578,6 +2664,21 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
     const isMobile = window.innerWidth <= 1024;
     let pager = panel.querySelector('.pager');
+
+    if(isFav && groupedProgress && allRows.some(tr=>tr.hasAttribute('data-progress-status'))) {{
+      allRows.forEach(tr=>tr.style.display='none');
+      const total=renderProgressGroups(panel,matchedRows.filter(tr=>tr.hasAttribute('data-progress-status')),isMobile);
+      if(!pager) {{ pager=document.createElement('div');pager.className='pager';panel.appendChild(pager); }}
+      const remain=Math.max(0,total-rangeEndPage*PAGE_SIZE);
+      pager.style.display=isMobile&&remain?'flex':'none';
+      pager.replaceChildren();
+      if(isMobile&&remain) {{
+        const more=document.createElement('button');more.type='button';more.className='load-more-btn';
+        more.textContent='↓ 더 보기 ('+Math.min(PAGE_SIZE,remain)+'건 추가 · 남은 '+remain+'건)';
+        more.onclick=loadMoreItems;pager.append(more);
+      }}
+      return;
+    }}
 
     if (!isMobile) {{
       matchedRows.forEach(tr => tr.style.display = '');
@@ -2645,8 +2746,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   function sortTable(th, colIdx) {{
     const table = th.closest('table');
     const tbody = table.querySelector('tbody');
+    const isFav=Boolean(table.closest('#panel-4'));
+    if(isFav) {{clearProgressHeaders(table);setProgressView(false,false);}}
     const rows = Array.from(tbody.querySelectorAll('tr'));
-    if (rows.length <= 1) return;
+    if (rows.length <= 1) {{if(isFav)applyFilter(false);return;}}
     const curDir = th.getAttribute('data-sort') === 'asc' ? 'desc' : 'asc';
     table.querySelectorAll('th').forEach(h => h.removeAttribute('data-sort'));
     th.setAttribute('data-sort', curDir);
@@ -2664,7 +2767,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       if (isNum) return curDir === 'asc' ? na - nb : nb - na;
       return curDir === 'asc' ? ta.localeCompare(tb, 'ko') : tb.localeCompare(ta, 'ko');
     }});
-    rows.forEach(r => tbody.appendChild(r));
+    rows.forEach((r,i) => {{tbody.appendChild(r);if(isFav)r.dataset.flatIndex=String(i);}});
     if (table.closest('#view-g2b')) applyFilter(false);
   }}
   function syncHeaderOffset() {{

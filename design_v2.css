@@ -115,3 +115,20 @@ body.dark #view-g2b .tab-btn.active .cnt{background:rgba(23,43,69,.12);color:#17
 .progress-select:disabled{cursor:default;opacity:.65}
 .progress-select option{font-weight:500}
 @media(max-width:1024px){.progress-select{font-size:12px;min-height:32px;flex:none}}
+
+/* Progress grouping is scoped to the favorites panel. Existing data cells stay unchanged. */
+.progress-view-switch{display:flex;align-items:center;gap:4px;width:max-content;max-width:100%;padding:3px;margin:0 0 10px;background:var(--card);border:1px solid var(--border);border-radius:6px}
+.progress-view-switch button{border:0;background:transparent;color:var(--text-sub);padding:6px 10px;font-size:12px;font-weight:500;border-radius:4px;cursor:pointer;white-space:nowrap}
+.progress-view-switch button[aria-pressed="true"]{background:#315b91;color:#fff;font-weight:600}
+body.dark .progress-view-switch button[aria-pressed="true"]{background:#a3c3ef;color:#172b45}
+#panel-4 .progress-group-row>td{padding:7px 10px;background:var(--card);border-bottom:1px solid var(--border);text-align:left}
+#panel-4 .progress-group-toggle{display:flex;align-items:center;gap:8px;width:100%;text-align:left;border:0;border-radius:5px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer}
+.progress-group-count{font-weight:500;margin-left:2px;font-variant-numeric:tabular-nums}
+.progress-group-arrow{font-size:13px;width:12px;flex:none}
+.progress-group-toggle:focus-visible,.progress-view-switch button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+@media(max-width:1024px){
+  #panel-4 table.card-table tbody tr.progress-group-row{padding:0;margin:10px 0 5px;border:0;background:transparent}
+  #panel-4 table.card-table tbody tr.progress-group-row>td{display:block;padding:0;border:0;background:transparent}
+  #panel-4 table.card-table tbody tr.progress-group-row>td::before{display:none}
+  #panel-4 .progress-group-toggle{min-height:36px}
+}
