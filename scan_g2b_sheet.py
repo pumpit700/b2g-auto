@@ -1608,10 +1608,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     g2b_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_scan.yml"
     koica_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_koica.yml"
 
+    spec_script = Path(__file__).with_name("spec_save.js").read_text(encoding="utf-8")
     star_script = ""
     star_admin = ""
     if live:
-        star_script = Path(__file__).with_name("stars.js").read_text(encoding="utf-8").replace("__STAR_API__", STAR_API)
+        star_script = Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
         star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole">보기 전용</p>
         <button class="copy-btn" id="starSetup">관리자 브라우저 등록</button>
         <input hidden type="password" autocomplete="off" placeholder="시트에서 발급한 코드 입력" id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
@@ -2199,6 +2200,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
 <button type="button" id="scrollTopBtn" class="scroll-top-btn" onclick="window.scrollTo({{top:0, behavior:'smooth'}})" title="맨 위로 이동">↑</button>
 
+<dialog id="specSave" aria-labelledby="specHeading">
+  <form method="dialog"><button class="modal-close" aria-label="닫기">×</button></form>
+  <h3 id="specHeading">다른 방식으로 저장</h3>
+  <p id="specStatus" role="status"></p><div id="specActions"></div>
+</dialog>
 <div id="homeDetail" class="modal-bg" onclick="if(event.target===this) closeHomeDetail()">
   <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="homeDetailTitle">
     <button class="modal-close" onclick="closeHomeDetail()" aria-label="닫기">×</button>
@@ -2604,7 +2610,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   const MARKET_DATA = {market_json};
   const MARKET_BUCKETS = {bucket_json};
   const REFRESH_DATA = {refresh_json};
+  const dashboardApi = {json.dumps(STAR_API)};
   {MARKET_JS}
+  {spec_script}
   {star_script}
 </script>
 </body>

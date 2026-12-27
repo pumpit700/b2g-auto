@@ -155,6 +155,69 @@ class Stars(unittest.TestCase):
                 page.context.close()
             browser.close()
 
+    def test_mobile_alternate_save(self):
+        import base64
+        import io
+        import zipfile
+        from urllib.parse import urlencode
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("Contents/section0.xml", "<sample/>")
+        payload = data.getvalue()
+        base = 'https://www.g2b.go.kr/pn/pnz/pnza/UntyAtchFile/downloadFile.do?bfSpecRegNo=R26BD00320081&fileType=BFDTL&fileSeq='
+        bid = 'https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=R26BK01924996&bidPbancOrd=000&fileType=&fileSeq=2&prcmBsneSeCd=03'
+        book = Book()
+        book.data[SOURCES[1]] = [{
+            '사전규격등록번호':'R26BD00320081', '품명/사업명':'시범 공고',
+            '규격공개일시':dt.datetime.now(d.KST).strftime('%Y-%m-%d %H:%M'),
+            '규격서링크1':base+'1','규격서링크2':base+'2'}]
+        tabs = {SOURCES[1]:[['사전규격등록번호','규격서링크1'],['R26BD00320081',base+'1']],
+                SOURCES[2]:[['공고번호','규격서링크1'],['R26BK01924996-000',bid]]}
+        ops = [{'tabs':tabs,'file':base64.b64encode(payload).decode()},
+               {'spec':base+'1'},{'spec':bid},{'spec':base+'3'},
+               {'spec':base.replace('www.g2b.go.kr','example.org')+'1'},{'stats':True}]
+        out = subprocess.check_output(['node','tests/apps_script.cjs'],
+                                      input=''.join(json.dumps(op)+'\n' for op in ops),text=True)
+        _, answer, bid_answer, missing, invalid, stats = map(json.loads,out.splitlines())
+        self.assertEqual(base64.b64decode(answer['file']),payload)
+        self.assertEqual(answer,bid_answer)
+        self.assertEqual([missing['error'],invalid['error']], [404,400])
+        self.assertEqual(stats['writes'],0)
+        self.assertEqual(stats['fetches'],[base+'1',bid])
+        api = 'http://127.0.0.1:8600'
+        with patch.object(d, 'STAR_API', api):
+            html = book.page()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
+            page = browser.new_page(viewport=dict(width=390,height=844),has_touch=True,is_mobile=True)
+            page.set_default_timeout(4000)
+            page.add_init_script("""Object.defineProperties(navigator,{
+              canShare:{value:()=>true}, share:{value:async ({files})=>window.shared=files[0].name}})""")
+            page.route('http://127.0.0.1:8500/', lambda r:r.fulfill(content_type='text/html',body=html))
+            page.route(api+'/**', lambda r:r.fulfill(headers={'Access-Control-Allow-Origin':'*'},
+                json=answer if 'spec=' in r.request.url else {'records':[],'tag':'test'}))
+            page.route('https://www.g2b.go.kr/**',lambda r:r.abort())
+            page.goto('http://127.0.0.1:8500/')
+            page.locator('#home-latest .home-item-foot .link-btn').tap()
+            page.locator('#homeDetail .spec-alternate').tap()
+            with page.expect_request(api+'?'+urlencode({'spec':base+'1'})):
+                page.locator('#specActions button').first.tap()
+            page.locator('#specActions a').wait_for()
+            page.locator('#specActions button').tap()
+            self.assertEqual(page.evaluate('window.shared'),'R26BD00320081-1.hwpx')
+            with page.expect_download() as event:
+                page.locator('#specActions a').tap()
+            self.assertEqual(event.value.suggested_filename,'R26BD00320081-1.hwpx')
+            self.assertEqual(event.value.path().read_bytes(),payload)
+            page.locator('#specSave .modal-close').tap()
+            page.locator('#homeDetail .modal-close').tap()
+            page.evaluate("openViewByName('g2b',1)")
+            page.route('https://www.g2b.go.kr/**', lambda r:r.fulfill(body=payload,headers={'Access-Control-Allow-Origin':'*'}))
+            page.locator('#panel-1 .spec-alternate').tap()
+            page.locator('#specActions button').last.tap()
+            expect(page.locator('#specActions a')).to_have_attribute('download','R26BD00320081-2.hwpx')
+            browser.close()
+
     def test_scan_during_change(self):
         book = Book()
         def change(number, value):

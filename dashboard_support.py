@@ -234,12 +234,23 @@ header { backdrop-filter:none; padding:12px 22px; }
 .nav-icon {width:19px;height:19px;flex:none;opacity:.8;}
 .nav-btn {display:flex;align-items:center;gap:10px;text-align:left;}
 #homeDetail .spec-links {flex-wrap:wrap;}
-.spec-copy {display:none;}
+.spec-copy,.spec-alternate {display:none;}
+#specSave {margin:auto;padding:20px;border:1px solid var(--border);border-radius:14px;background:var(--card);color:var(--text);width:min(380px,92vw);}
+#specSave::backdrop {background:rgba(0,0,0,.48);}
+#specSave h3 {font-size:17px;line-height:28px;margin:0;}
+#specStatus {margin:14px 0;line-height:1.55;color:var(--text-sub);font-size:14px;overflow-wrap:anywhere;}
+#specActions {display:grid;gap:8px;}
+#specActions button,#specActions a {display:flex;align-items:center;justify-content:center;min-height:44px;border:0;border-radius:8px;background:var(--seg-bg);color:var(--text);font:inherit;font-weight:600;text-decoration:none;cursor:pointer;}
+#specActions :first-child {background:var(--primary);color:white;}
+
 @media(max-width:1024px), (any-pointer:coarse) {
   .spec-links {flex-wrap:wrap;gap:7px;max-width:100%;}
   .spec-links .dl-btn, .spec-copy {display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-size:13px;padding:6px 10px;touch-action:manipulation;}
   #homeDetail .spec-links {display:grid;grid-template-columns:minmax(0,1fr) auto;margin-top:10px;}
   .spec-copy {margin:0;border-radius:8px;}
+  .spec-alternate {display:block;grid-column:1/-1;border:1px solid var(--border);background:var(--seg-bg);border-radius:8px;color:var(--text);min-height:44px;cursor:pointer;font:inherit;font-size:13px;font-weight:600;padding:6px 10px;}
+  td[data-label="규격서첨부"] .spec-links {justify-content:flex-end;}
+
   .home-item-foot button[data-detail] {min-height:44px;padding:0 6px;}
 }
 #view-koica tr[hidden] {display:none!important;}
@@ -334,8 +345,16 @@ MARKET_JS = '''
 const touchSpecs = matchMedia('(max-width:1024px), (any-pointer:coarse)');
 function setSpecTargets(root) {
   for (const link of root.querySelectorAll('.spec-links a')) {
-    if (touchSpecs.matches) link.removeAttribute('target');
-    else link.target = '_blank';
+    if (!touchSpecs.matches) { link.target = '_blank'; continue; }
+    link.removeAttribute('target');
+    const group = link.parentNode;
+    if (group.querySelector('.spec-alternate') || !window.HTMLDialogElement ||
+        !/^https:[/][/]www[.]g2b[.]go[.]kr[/]pn[/]/i.test(link.href)) continue;
+    const alt = document.createElement('button');
+    alt.type = 'button';
+    alt.className = 'spec-alternate';
+    alt.textContent = '다른 방식으로 저장';
+    group.append(alt);
   }
 }
 setSpecTargets(document);

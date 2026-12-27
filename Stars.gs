@@ -188,5 +188,51 @@ function serve_(event, write) {
   } catch (_) { return json_({error:503}); }
   finally { if (lock.hasLock()) lock.releaseLock(); }
 }
-function doGet(e) { return serve_(e,false); }
+// Keep file reads outside the star lock. Only fetch an exact public G2B link
+// already listed in an attachment column. Never follow redirects or store files.
+function listedSpec_(book, url, number, isPre) {
+  for (const name of [SOURCE[isPre ? 1 : 2], MATCH, FAV]) {
+    const sheet = book.getSheetByName(name);
+    if (!sheet) continue;
+    const [headers,...rows] = sheet.getDataRange().getDisplayValues();
+    const id = headers.indexOf(name === MATCH || name === FAV ? '공고/등록번호' :
+      isPre ? '사전규격등록번호' : '공고번호');
+    if (id < 0) continue;
+    const cols = [1,2,3].map(n=>headers.indexOf('규격서링크'+n)).filter(i=>i>=0);
+    for (let i=0; i<rows.length; i++) {
+      const row = rows[i];
+      if (row[id].trim() !== number) continue;
+      for (const col of cols) {
+        if (!row[col]) continue;
+        if (row[col] === url) return true;
+        const rich = sheet.getRange(i+2,col+1).getRichTextValue();
+        if (rich && rich.getLinkUrl() === url) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function specResponse_(url) {
+  if (typeof url !== 'string' || url.length>240) return json_({error:400});
+  const pre = /^https:\/\/www\.g2b\.go\.kr\/pn\/pnz\/pnza\/UntyAtchFile\/downloadFile\.do\?bfSpecRegNo=([A-Z0-9]{6,24})&fileType=BFDTL&fileSeq=\d{1,3}$/.exec(url);
+  const bid = /^https:\/\/www\.g2b\.go\.kr\/pn\/pnp\/pnpe\/UntyAtchFile\/downloadFile\.do\?bidPbancNo=([A-Z0-9]{6,24})&bidPbancOrd=(\d{3})&fileType=&fileSeq=\d{1,3}&prcmBsneSeCd=\d{2}$/.exec(url);
+  if (!pre && !bid) return json_({error:400});
+  try {
+    const config = PropertiesService.getScriptProperties().getProperties();
+    const number = pre ? pre[1] : bid[1]+'-'+bid[2];
+    if (!listedSpec_(SpreadsheetApp.openById(config.book),url,number,!!pre)) return json_({error:404});
+    const response = UrlFetchApp.fetch(url,{followRedirects:false,muteHttpExceptions:true});
+    if (response.getResponseCode() !== 200) return json_({error:502});
+    const bytes = response.getContent();
+    if (bytes.length > 6*1024*1024) return json_({error:413});
+    const headers = response.getHeaders();
+    const type = String(headers['Content-Type'] || headers['content-type'] || '');
+    if (!bytes.length || /^(?:text\/|application\/(?:json|xml|xhtml))/i.test(type)) return json_({error:502});
+    return json_({file:Utilities.base64Encode(bytes)});
+  } catch (_) { return json_({error:503}); }
+}
+function doGet(e) {
+  return e.parameter.spec !== undefined ? specResponse_(e.parameter.spec) : serve_(e,false);
+}
 function doPost(e) { return serve_(e,true); }

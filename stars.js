@@ -1,5 +1,5 @@
 (() => {
-  const endpoint = '__STAR_API__';
+  const endpoint = dashboardApi;
   const byId = id => document.getElementById(id);
   const role = byId('starRole');
   const setup = byId('starSetup');
