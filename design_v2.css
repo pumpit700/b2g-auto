@@ -561,3 +561,9 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
 html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table td[data-field="규격서첨부"] .spec-links{display:flex;flex-wrap:wrap!important;gap:4px;white-space:normal!important;}
 html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table td[data-field="규격서첨부"] .dl-btn{flex:0 0 auto;white-space:nowrap;}
 }
+
+/* Restore compact mobile/tablet notice titles; desktop unchanged. */
+@media(max-width:1024px), (hover:none), (pointer:coarse){
+ body #view-g2b :is(#panel-0,#panel-1,#panel-2) .table-wrap table.card-table tbody td.card-title,
+ body #view-g2b :is(#panel-0,#panel-1,#panel-2) .table-wrap table.card-table tbody td.card-title > :is(.read-target,.bid-link){font-size:12px!important;line-height:1.35!important;font-weight:400!important;}
+}
