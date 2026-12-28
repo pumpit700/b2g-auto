@@ -1795,7 +1795,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             period_date = period_stamp.date().isoformat() if period_stamp else ""
             rows_s.append(f'<tr data-period-date="{period_date}"{tr_cls}>{"".join(tds)}</tr>')
         return f'''
-        <div class="toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div>{controls}<span class="period-controls"><select id="{'koicaPeriod' if is_koica else 'extPeriod'}" aria-label="조회 기간" onchange="filterExtraPeriod(this.closest('.view'))"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}From" aria-label="시작일" hidden onchange="filterExtraPeriod(this.closest('.view'))"><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}To" aria-label="종료일" hidden onchange="filterExtraPeriod(this.closest('.view'))"><button type="button" class="period-search" onclick="filterExtraPeriod(this.closest('.view'))">검색</button></span></div>
+        <div class="toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div>{controls}<span class="period-controls"><select id="{'koicaPeriod' if is_koica else 'extPeriod'}" aria-label="조회 기간" onchange="filterExtraPeriod(this.closest('.view'))"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}From" aria-label="시작일" hidden onchange="filterExtraPeriod(this.closest('.view'))"><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}To" aria-label="종료일" hidden onchange="filterExtraPeriod(this.closest('.view'))"></span><div class="unified-search-row"><input type="search" id="{'koicaSearch' if is_koica else 'extSearch'}" placeholder="사업명·기관 검색..." aria-label="사업명·기관 검색" oninput="filterExtraPeriod(this.closest('.view'))"><button type="button" class="period-search" onclick="filterExtraPeriod(this.closest('.view'))">검색</button></div></div>
         <div class="panel-pad"><div class="table-wrap"><table class="card-table"><thead><tr>{th_s}</tr></thead><tbody>{"".join(rows_s)}</tbody></table></div></div>'''
 
     koica_section_html = build_excel_section(
@@ -2753,8 +2753,10 @@ function toggleLayout(){{
     return stamp>=d.toISOString().slice(0,10)&&stamp<=today;
   }}
   function filterExtraPeriod(view) {{
-    const id=view.id==='view-koica'?'koicaPeriod':'extPeriod';
-    view.querySelectorAll('tbody tr[data-period-date]').forEach(tr=>{{tr.classList.toggle('period-excluded',!periodMatch(id,tr.dataset.periodDate));}});
+    const koica=view.id==='view-koica';
+    const id=koica?'koicaPeriod':'extPeriod';
+    const q=(document.getElementById(koica?'koicaSearch':'extSearch')?.value||'').trim().toLowerCase();
+    view.querySelectorAll('tbody tr[data-period-date]').forEach(tr=>{{tr.classList.toggle('period-excluded',!periodMatch(id,tr.dataset.periodDate)||Boolean(q&&!tr.textContent.toLowerCase().includes(q)));}});
   }}
   function filterNoticeChanges() {{
     const kind=document.getElementById('noticeKind').value, fav=document.getElementById('noticeFav').checked;
