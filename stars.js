@@ -345,6 +345,46 @@
       body:JSON.stringify({message, signature:encode(bytes)})};
   }
 
+  // Manual collection uses the same signed administrator protocol as stars.
+  const refreshControl = document.querySelector('.admin-refresh');
+  if (refreshControl) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'manual-refresh-button';
+    button.title = '나라장터 및 KOICA 전체 갱신';
+    button.setAttribute('aria-label', button.title);
+    button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5M4 13a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/></svg>';
+    button.style.cssText = 'display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--border,#dce2e8);border-radius:10px;background:transparent;color:inherit;cursor:pointer;padding:0';
+    refreshControl.replaceChildren(button);
+    button.onclick = async () => {
+      if (!isAdmin() || button.disabled) return;
+      button.disabled = true;
+      button.setAttribute('aria-busy','true');
+      const spin = button.querySelector('svg').animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:1000,iterations:Infinity});
+      notify('전체 갱신 요청 중…');
+      let accepted = false;
+      try {
+        const options = await signed({id:'1:manual-refresh',active:true});
+        const response = await fetch(endpoint+'?action=refresh', {...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
+        const data = await response.json();
+        if (data.ok && data.status === 'queued') {
+          accepted = true;
+          notify('전체 수집 요청 접수 · 수집 완료 후 최신 데이터가 게시됩니다.',8000);
+        } else {
+          notify(data.error===429?'최근 갱신 요청이 있습니다. 잠시 후 다시 시도하세요.':data.error===403?'관리자 등록을 확인하세요.':data.error===409?'최신 관리자 상태 확인 후 다시 시도하세요.':'갱신 요청 실패 · GitHub 실행 상태를 확인하세요.',8000);
+          if(data.error===409) sync();
+        }
+      } catch (_) {
+        notify('갱신 요청 결과를 확인하지 못했습니다. 중복 실행 전 GitHub 상태를 확인하세요.',8000);
+      } finally {
+        spin.cancel();
+        button.removeAttribute('aria-busy');
+        if (accepted) setTimeout(()=>{button.disabled=false;},300000);
+        else button.disabled=false;
+      }
+    };
+  }
+
   function schedule(delay) {
     clearTimeout(timer);
     if (!document.hidden) timer = setTimeout(() => sync(), delay);
