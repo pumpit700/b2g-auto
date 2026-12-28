@@ -879,6 +879,32 @@ keywords = (
 )
 
 
+def computing_kind(title):
+    text = str(title or "").upper()
+    compact = re.sub(r"\s+", "", text)
+    if any(k in compact for k in ("GPU", "스토리지", "저장장치", "그래픽카드")) or re.search(r"(?<![A-Z0-9])STORAGE(?![A-Z0-9])", text):
+        return "서버"
+    if any(k in compact for k in ("정보화기기", "전산기기", "데스크톱", "데스크탑", "컴퓨터", "노트북", "태블릿", "테블릿", "워크스테이션")) or re.search(r"(?<![A-Z0-9])(?:PC|COMPUTER|DESKTOP|LAPTOP|WORKSTATION|TABLET)(?![A-Z0-9])", text):
+        return "컴퓨터·전산기기"
+    return None
+
+
+def plan_search_text(row):
+    title = row.get("bizNm", "") or row.get("prdctClsfcNoNm", "")
+    if row.get("업무구분") == "공사":
+        return str(title)
+    fields = ["prdctClsfcNoNm", "dtilPrdctClsfcNoNm", "specCntnts"]
+    fields += [f"specItem{part}{i}" for i in range(1, 6) for part in ("Nm", "Cntnts")]
+    parts = [str(title)] + [str(row.get(k, "") or "") for k in fields]
+    for k in ("prdctClsfcNo", "dtilPrdctClsfcNo"):
+        code = str(row.get(k, "") or "").strip()
+        if re.fullmatch(r"432115(?:\d{2}){1,2}", code):
+            parts.append("컴퓨터서버" if code.startswith("43211501") else "컴퓨터")
+        elif re.fullmatch(r"432018(?:\d{2}){1,2}", code):
+            parts.append("스토리지")
+    return " ".join(dict.fromkeys(p.strip() for p in parts if p.strip()))
+
+
 def ict_construction_classify(title):
     t = str(title or "").upper()
     for terms, field, sub, tags in (
@@ -898,7 +924,7 @@ def match_keywords(title, org="", exclude_list=None, category=""):
         return False
     if category == "공사":
         return bool(ict_construction_classify(title)) or any(k in str(title).upper() for k in ("서버", "스튜디오", "영상", "인프라", "시스템"))
-    return any(k.upper() in combined for k in keywords)
+    return any(k.upper() in combined for k in keywords) or bool(computing_kind(title))
 
 
 def fallback_classify(title, org="", exclude_list=None):
@@ -910,6 +936,9 @@ def fallback_classify(title, org="", exclude_list=None):
         return {"사업분야": "ODA사업", "세부분류": "ODA조달", "핵심키워드": "#ODA #해외조달"}
     if any(k in t for k in ("서버", "GPU", "스토리지")):
         return {"사업분야": "ICT·인프라", "세부분류": "서버", "핵심키워드": "#서버 #인프라"}
+    kind = computing_kind(title)
+    if kind:
+        return {"사업분야": "ICT·인프라", "세부분류": kind, "핵심키워드": "#전산기기 #ICT"}
     if any(k in t for k in ("네트워크", "스위치", "방화벽", "통신", "ICT")):
         return {"사업분야": "ICT·인프라", "세부분류": "네트워크", "핵심키워드": "#네트워크 #ICT"}
     if any(k in t for k in ("방송", "음향", "영상", "스튜디오", "전광판", "LED")):
@@ -921,6 +950,12 @@ def fallback_classify(title, org="", exclude_list=None):
     if any(k in t for k in ("시스템", "플랫폼", "인프라", "구축")):
         return {"사업분야": "ICT·인프라", "세부분류": "통합시스템", "핵심키워드": "#시스템 #구축"}
     return {"사업분야": "확인필요", "세부분류": "기타장비", "핵심키워드": ""}
+
+
+def computing_classify(title, org="", exclude_list=None, category=""):
+    if category != "공사" and computing_kind(title):
+        return fallback_classify(title, org, exclude_list)
+    return None
 
 
 ai_cache = {}
@@ -3302,11 +3337,11 @@ def run_scan():
 
     print("   -> 낙찰결과 수집 상태: " + ", ".join(f"{cat}: {'완료' if API_COMPLETE.get((path, cat), False) else '불완전'}" for _, path, cat in award_tasks))
     print("2. 타겟 사업 분류 중...")
-    filtered_plans = [p for p in raw_plans if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
+    filtered_plans = [p for p in raw_plans if match_keywords(plan_search_text(p), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
     filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
     filtered_bids = [b for b in raw_bids if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, b.get("업무구분", ""))]
 
-    plan_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '') or p.get('dminsttNm', '')})" for p in filtered_plans]
+    plan_texts = [f"{plan_search_text(p)} (기관: {p.get('orderInsttNm', '') or p.get('dminsttNm', '')})" for p in filtered_plans]
     pre_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '')})" for p in filtered_prespec]
     bid_texts = [f"{b.get('bidNtceNm', '')} (기관: {b.get('ntceInsttNm', '') or b.get('dminsttNm', '')})" for b in filtered_bids]
 
@@ -3316,7 +3351,8 @@ def run_scan():
     for p, txt in zip(filtered_plans, plan_texts):
         title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
         org = p.get("orderInsttNm", "") or p.get("dminsttNm", "")
-        info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        search_title = plan_search_text(p)
+        info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or computing_classify(search_title, org, exclude_keywords, p.get("업무구분", "")) or ai_cache.get(txt) or fallback_classify(search_title, org, exclude_keywords)
         if info.get("사업분야") != "제외":
             raw_amt = str(p.get("sumOrderAmt", "") or p.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3342,7 +3378,7 @@ def run_scan():
     for p, txt in zip(filtered_prespec, pre_texts):
         title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
         org = p.get("orderInsttNm", "")
-        info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or computing_classify(title, org, exclude_keywords, p.get("업무구분", "")) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
         if info.get("사업분야") != "제외":
             raw_amt = str(p.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3370,7 +3406,7 @@ def run_scan():
     for b, txt in zip(filtered_bids, bid_texts):
         title = str(b.get("bidNtceNm", ""))
         org = str(b.get("ntceInsttNm", "") or b.get("dminsttNm", ""))
-        info = (ict_construction_classify(title) if b.get("업무구분") == "공사" else None) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        info = (ict_construction_classify(title) if b.get("업무구분") == "공사" else None) or computing_classify(title, org, exclude_keywords, b.get("업무구분", "")) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
         if info.get("사업분야") != "제외":
             raw_amt = str(b.get("presmptPrce", "") or b.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
