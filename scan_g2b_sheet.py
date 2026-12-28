@@ -1271,6 +1271,9 @@ def notice_changes_html(state, favorites, bids=None, awards=None, exclude_keywor
         except (ValueError, OverflowError):
             budget_display = "-"
         vals = ['<span class="notice-kind-badge">' + typ + '</span>', esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(budget_display), esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), ("<div>" + esc(e["reason"]) + "</div>" if e.get("reason") else "<div>공식 사유 미제공</div>") + details]
+        change_fields = [["변경 사유", e.get("reason") or "공식 사유 미제공"]] + [[str(k), str(a) + " → " + str(b)] for k, a, b in e.get("diffs", [])]
+        change_payload = esc(json.dumps({"title": e["title"], "stage": e["type"], "fields": change_fields, "files": []}, ensure_ascii=False))
+        vals[-1] = '<div class="notice-change-preview">' + vals[-1] + '</div><button type="button" class="org-btn notice-change-detail" data-detail="' + change_payload + '" onclick="showHomeDetail(this)">전체보기</button>'
         labels = ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
         cards.append('<tr class="notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc(stamp[:10]) + '">' + cells + '</tr>')
