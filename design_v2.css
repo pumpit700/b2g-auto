@@ -680,3 +680,18 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td > :is(button.copy-btn,button.org-btn,button.stage-next) + :is(button.copy-btn,button.org-btn,button.stage-next){margin-left:4px!important;}
  html:not([data-layout="mobile"]) body section.view table.card-table tbody td.card-title{vertical-align:middle!important;text-align:left!important;}
 }
+
+/* Restore keyword matching sheet's business-title priority, desktop only. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table{table-layout:fixed!important;width:100%!important;min-width:1660px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="사업명"]{width:27%!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="발굴 등록"]{width:64px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th:is([data-field="현재단계"],[data-field="전환여부"],[data-field="예산변화"],[data-field="업무구분"]){width:72px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="매칭키워드"]{width:105px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="공고/등록번호"]{width:145px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="발주/수요기관"]{width:170px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="예산/추정가격"]{width:120px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="등록일시"]{width:165px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="마감일시"]{width:205px!important;}
+ html:not([data-layout="mobile"]) body #panel-3 table.card-table th[data-field="규격서첨부"]{width:190px!important;}
+}
