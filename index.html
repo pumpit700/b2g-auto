@@ -3608,5 +3608,32 @@ mq.addEventListener('change',sync);new MutationObserver(sync).observe(document.d
  const ro=new ResizeObserver(schedule);for(const el of [layout,document.querySelector('.main > header'),layout.querySelector('.notice-stats'),layout.querySelector('.notice-searchbar')])if(el)ro.observe(el);
  const mo=new MutationObserver(schedule);for(const el of [view,document.documentElement])mo.observe(el,{attributes:true,attributeFilter:['class','data-layout','hidden','style']});window.addEventListener('resize',schedule);mq.addEventListener('change',schedule);schedule();
 })();</script>
+<script>(()=>{
+ const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');
+ const root=document.documentElement;
+ const active=()=>mq.matches&&root.dataset.layout!=='mobile';
+ const style=document.createElement('style');
+ style.textContent='@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout="mobile"]) body section.view table.card-table > tbody > tr[data-row-selected] > td{background-color:#dceaff!important;}html:not([data-layout="mobile"]) body.dark section.view table.card-table > tbody > tr[data-row-selected] > td{background-color:#344d6b!important;}}';
+ document.head.append(style);
+ let selected=null;
+ function clear(){if(selected){selected.removeAttribute('data-row-selected');selected=null;}}
+ document.addEventListener('click',e=>{
+  if(!active()){clear();return;}
+  if(!(e.target instanceof Element)){clear();return;}
+  const row=e.target.closest('section.view table.card-table > tbody > tr');
+  if(row&&!row.classList.contains('progress-group-row')&&row.cells.length>1){
+   if(selected!==row){clear();selected=row;row.setAttribute('data-row-selected','');}
+   return;
+  }
+  const wrap=e.target.closest('.table-wrap');
+  if(selected&&wrap&&wrap.contains(selected)&&e.target===wrap){
+   const r=wrap.getBoundingClientRect();
+   if(e.clientX>=r.left+wrap.clientLeft+wrap.clientWidth||e.clientY>=r.top+wrap.clientTop+wrap.clientHeight)return;
+  }
+  clear();
+ },true);
+ mq.addEventListener('change',clear);
+ new MutationObserver(()=>{if(!active())clear();}).observe(root,{attributes:true,attributeFilter:['data-layout']});
+})();</script>
 </body>
 </html>
