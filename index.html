@@ -1131,13 +1131,6 @@ html,body,.main,.view{overflow-x:clip;}
  .view .toolbar,#view-calendar .cal-toolbar,#view-stats .stat-panel>.widget-head:has(#companySearch){top:var(--header-h,86px);}
 }
 
-/* Desktop density: match browser 90% scale across all dashboard views.
-   Keep touch devices and the explicitly selected mobile layout unchanged. */
-@media (min-width:1025px){
- @media (hover:hover) and (pointer:fine){
-  html:not([data-layout="mobile"]) body{zoom:0.9;}
- }
-}
 
 /* Compact notice history button overrides generic title-button sizing. */
 .notice-layout .table-wrap table.card-table tbody td.card-title > button.org-btn.notice-history-btn{font-size:10px!important;line-height:12px!important;padding:1px 4px!important;height:16px!important;min-height:0!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;}
@@ -1400,6 +1393,40 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  .notice-hover-value>span:last-child{white-space:pre-wrap;}
  .notice-hover-value.old>span:last-child{color:#B45309;}
  .notice-hover-value.new>span:last-child{color:#15803D;}
+}
+
+@media (min-width:1025px) and (hover:hover) and (pointer:fine){
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table{width:100%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="발굴 등록"]){width:3.6%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="사업분야"]){width:5%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="세부분류"]){width:5%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="업무구분"]){width:3.6%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="공고번호"],[data-field="사전규격등록번호"],[data-field="발주계획번호"]){width:8%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="발주기관"],[data-field="수요기관"],[data-field="발주/수요기관"]){width:9%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="추정가격"],[data-field="배정예산액"],[data-field="예산금액"]){width:6%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="규격공개일시"],[data-field="공고일시"],[data-field="진행일자"]){width:8.5%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="의견등록마감일"],[data-field="마감일시"]){width:10.8%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="규격서첨부"]){width:11%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="담당자"],[data-field="발주시기"]){width:6%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="사업명"],[data-field="공고명"],[data-field="품명/사업명"]){width:auto!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table{width:100%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="발굴 등록"]){width:3%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="발굴 진행상태"]){width:6%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="사업분야"],[data-field="세부분류"]){width:4%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="업무구분"],[data-field="담당자"],[data-field="공유"]){width:2.8%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="공고/등록번호"]){width:6.5%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="발주/수요기관"]){width:7%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="예산/추정가격"]){width:5.7%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="등록일시"],[data-field="발굴 등록일"]){width:7.5%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="마감/발주시기"]){width:9%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="원본시트"]){width:4%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="규격서첨부"]){width:9%!important;min-width:0!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-4 table.card-table th:is([data-field="사업명"],[data-field="공고명"],[data-field="품명/사업명"]){width:auto!important;min-width:0!important;}
+}
+section.view table.card-table td[data-field="규격서첨부"] .spec-links,
+html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card-table tbody td[data-field="규격서첨부"] .spec-links{
+  display:flex;flex-wrap:nowrap!important;white-space:nowrap!important;
+  justify-content:flex-start;max-width:100%;overflow-x:auto!important;
 }
 
 .new-badge[hidden] { display:none!important; }
@@ -3343,7 +3370,7 @@ const style=document.createElement('style');style.textContent='.col-grip{display
 function restore(st){for(const [el,props] of st.original)for(const [p,v,priority] of props){if(v)el.style.setProperty(p,v,priority);else el.style.removeProperty(p);}st.applied=false;}
 function set(st,el,p,v){if(!st.original.has(el))st.original.set(el,[]);let a=st.original.get(el);if(!a.some(x=>x[0]===p))a.push([p,el.style.getPropertyValue(p),el.style.getPropertyPriority(p)]);el.style.setProperty(p,v,'important');}
 function minimum(st,h){const f=h.dataset.field||h.textContent.trim();if(['마감일시','의견등록마감일','마감/발주시기'].includes(f))return 205;if(['등록일시','진행일자','공고일시','규격공개일시','개찰일시','발굴 등록일'].includes(f))return 165;if(st.table.closest('#panel-4')&&['발주/수요기관','발주기관','수요기관'].includes(f))return 190;return 36;}
-function apply(st,w){if(!active()||!st.table.getBoundingClientRect().width)return;const base=st.table.getBoundingClientRect().width;set(st,st.table,'table-layout','fixed');let px=st.hs.map((h,i)=>getComputedStyle(h).display==='none'?0:Math.max(minimum(st,h),base*w[i]/100));let total=px.reduce((a,b)=>a+b,0);set(st,st.table,'width',Math.max(base,total)+'px');set(st,st.table,'min-width',Math.ceil(total)+'px');st.hs.forEach((h,i)=>{if(px[i]>0)set(st,h,'width',px[i]+'px');});st.applied=true;}
+function apply(st,w){if(!active()||!st.table.getBoundingClientRect().width)return;set(st,st.table,'table-layout','fixed');st.hs.forEach((h,i)=>{if(w[i]>0)set(st,h,'width',w[i]+'%');});st.applied=true;}
 function widths(st){let a=st.hs.map(h=>h.getBoundingClientRect().width),sum=a.reduce((x,y)=>x+y,0);return a.map(x=>100*x/sum);}
 function save(st,w){st.saved=w;try{localStorage.setItem(st.key,JSON.stringify(w));}catch(e){}}
 function init(){if(!active()){states.forEach(restore);return;}document.querySelectorAll('section.view table.card-table').forEach((table,index)=>{
@@ -3357,7 +3384,7 @@ function pair(){let j=i+1;while(j<hs.length&&!hs[j].getBoundingClientRect().widt
 function change(w,j,delta){let total=w[i]+w[j],base=table.getBoundingClientRect().width,lo=100*minimum(st,hs[i])/base,hi=100*minimum(st,hs[j])/base;if(total<lo+hi)return w;w[i]=Math.max(lo,Math.min(total-hi,w[i]+delta));w[j]=total-w[i];apply(st,w);return w;}
 grip.addEventListener('pointerdown',e=>{if(!active()||e.button!==0)return;let j=pair();if(j>=hs.length)return;e.preventDefault();e.stopPropagation();let base=widths(st),start=e.clientX,latest=null;grip.setPointerCapture(e.pointerId);let move=ev=>{latest=change(base.slice(),j,100*(ev.clientX-start)/table.getBoundingClientRect().width);};let end=()=>{grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',end);grip.removeEventListener('pointercancel',end);if(latest)save(st,latest);};grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);});
 grip.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();let j=pair();if(j>=hs.length)return;let w=widths(st),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=getComputedStyle(h).font;let target=ctx.measureText(h.textContent.trim()).width+24;for(let row of table.tBodies[0]?.rows||[]){if(row.cells.length!==hs.length)continue;let c=row.cells[i];ctx.font=getComputedStyle(c).font;target=Math.max(target,ctx.measureText(c.textContent.trim()).width+28);}save(st,change(w,j,100*(target-h.getBoundingClientRect().width)/table.getBoundingClientRect().width));});
-});});states.forEach(st=>{if(st.table.getBoundingClientRect().width){st.hs.forEach(h=>{if(getComputedStyle(h).position==='static')h.style.position='relative';});if(!st.applied){if(st.saved)apply(st,st.saved);else apply(st,widths(st));}}});}
+});});states.forEach(st=>{if(st.table.getBoundingClientRect().width){st.hs.forEach(h=>{if(getComputedStyle(h).position==='static')h.style.position='relative';});if(!st.applied&&st.saved)apply(st,st.saved);}});}
 let pending=false;function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;init();});}new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-layout','hidden']});mq.addEventListener('change',schedule);window.addEventListener('resize',schedule);schedule();
 })();</script>
 <script>(()=>{
