@@ -874,3 +874,11 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
   html:not([data-layout="mobile"]) body .koica-scope-popup>strong {display:block;font-size:14px;font-weight:700;margin-bottom:8px;}
  }
 }
+
+/* PC main bids only: allow the table to exceed its scroll viewport. */
+@layer sheet-readability {
+ @media (min-width:1025px) and (hover:hover) and (pointer:fine) {
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 .table-wrap {width:100%;max-width:100%;min-width:0;overflow-x:auto!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table {table-layout:auto!important;width:max-content!important;min-width:100%!important;max-width:none!important;}
+ }
+}
