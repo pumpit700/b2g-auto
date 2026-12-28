@@ -511,3 +511,16 @@ html,body,.main,.view{overflow-x:clip;}
 
 /* Shared page title: bold in every menu and viewport. */
 header #pageTitle{font-weight:700!important;}
+
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table{table-layout:fixed;width:100%;min-width:0;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table :is(th,td){min-width:0!important;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="사업명"],[data-field="품명/사업명"],[data-field="공고명"]){width:34%;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th[data-field="발굴 등록"],html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th[data-field="업무구분"]{width:4%;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="공고번호"],[data-field="공고/등록번호"]){width:8%;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="발주기관"],[data-field="수요기관"],[data-field="발주/수요기관"]){width:13%;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th[data-field="담당자"]{width:5%;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td.card-title{min-width:0!important;width:auto;--space:100%;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td.card-title .read-target{max-width:calc(100% - var(--badge,0px) - var(--copy,0px) - var(--stage,0px) - 12px)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td .org-val{max-width:100%;}
+}
