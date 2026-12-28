@@ -1704,17 +1704,21 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             for c in headers:
                 if c == "공유":
                     share_row = linked_bid_row(tab_name, row)
-                    if not resolve_direct_bid_link(share_row):
+                    if not resolve_direct_bid_link(share_row) and tab_name != "3. 본규격":
                         tds.append('<td class="ctr" data-label="공유">-</td>')
                         continue
                     s_title = str(share_row.get("공고명") or share_row.get("품명/사업명") or share_row.get("사업명") or "")
+                    if not resolve_direct_bid_link(share_row):
+                        s_title += " (공고번호: " + str(share_row.get("공고/등록번호") or share_row.get("공고번호") or "") + " / 나라장터에서 검색)"
                     s_cat = str(share_row.get("사업분야") or "")
                     s_org = str(share_row.get("발주/수요기관") or share_row.get("발주기관") or share_row.get("수요기관") or "")
                     s_amt = format_amt_kr(get_row_amount(share_row))
                     s_dt = str(share_row.get("마감일시") or share_row.get("의견등록마감일") or share_row.get("발주시기") or share_row.get("마감/발주시기") or "-")
                     s_url = resolve_direct_bid_link(share_row)
+                    if not s_url:
+                        s_url = "https://www.g2b.go.kr/"
                     # Publish only details from public source notices, not favorite-only data.
-                    share_path = build_share_page(s_url, s_title, s_org, s_dt, s_amt) if (
+                    share_path = build_share_page(s_url, s_title, s_org, s_dt, s_amt) if (resolve_direct_bid_link(share_row) and
                         (source_names[2], extract_key_from_row(share_row)) in source_index
                     ) else ""
                     tds.append(
