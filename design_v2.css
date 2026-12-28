@@ -629,3 +629,11 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) #view-g2b #panel-0 table.card-table th:is([data-field="사업명"],[data-field="품명/사업명"],[data-field="공고명"]){width:34%!important;}
  html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table th:is([data-field="사업명"],[data-field="품명/사업명"],[data-field="공고명"]){width:26%!important;}
 }
+
+/* Desktop sheet defaults: single-line cells; user-controlled column widths. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) section.view table.card-table{table-layout:fixed;width:100%;}
+ html:not([data-layout="mobile"]) section.view table.card-table :is(th,td){white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;overflow-wrap:normal!important;word-break:normal!important;}
+ html:not([data-layout="mobile"]) section.view table.card-table td :is(.read-target,.org-val,.company-val,.date-val,.spec-links,.notice-change-preview){white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;flex-wrap:nowrap!important;}
+ html:not([data-layout="mobile"]) section.view table.card-table td :is(.read-target,.org-val,.company-val,.notice-change-preview){max-width:100%;overflow:hidden;text-overflow:ellipsis;}
+}
