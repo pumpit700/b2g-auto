@@ -4,7 +4,7 @@ body.dark{--bg:#171d26;--card:#212a36;--text:#e4e9f1;--text-sub:#c0cbd9;--muted:
 body{font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",sans-serif;font-weight:400;font-size:13px;line-height:1.5;letter-spacing:-.025em}
 button,input,select{font-family:inherit}
 header{padding:7px 20px;min-height:50px;background:var(--header-bg);box-shadow:none;gap:10px;backdrop-filter:none;-webkit-backdrop-filter:none}
-header h1,header.home-header h1{font-size:17px;font-weight:550;letter-spacing:-.035em}
+header h1,header.home-header h1{font-size:17px;font-weight:700;letter-spacing:-.035em}
 .menu-toggle,.theme-btn{border:0;border-radius:6px;box-shadow:none;background:transparent;padding:6px 8px}
 .work-heading .home-header-search{height:32px;flex-basis:325px;border-radius:6px}
 .work-heading .home-header-search{margin-left:auto}
@@ -508,3 +508,6 @@ html,body,.main,.view{overflow-x:clip;}
  .tabs-scroll .tab-btn,.tabs-scroll .tab-btn.active,#view-g2b .tab-btn,#view-g2b .tab-btn.active{flex:1 1 auto;min-width:0;min-height:32px;height:auto;padding:5px 6px;font-size:13px;line-height:20px;border-radius:5px;transform:none;white-space:nowrap;}
  .tabs-scroll .tab-btn .cnt,#view-g2b .tab-btn .cnt{font-size:11px;line-height:15px;padding:0 5px;margin-left:2px;}
 }
+
+/* Shared page title: bold in every menu and viewport. */
+header #pageTitle{font-weight:700!important;}
