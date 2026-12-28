@@ -667,3 +667,16 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) body section.view table.card-table td > :is(.date-val,.dday){display:inline-block!important;vertical-align:middle!important;white-space:nowrap!important;}
  html:not([data-layout="mobile"]) body section.view table.card-table td > .dday{margin-left:0!important;}
 }
+
+/* Approved desktop spacing: keep action controls beside their text. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td.card-title > :is(.read-target,.bid-link),
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td.card-title > :is(.read-target,.bid-link){display:inline-block!important;width:auto!important;min-width:0!important;max-width:calc(100% - var(--badge,0px) - var(--copy,0px) - var(--stage,0px) - 16px)!important;vertical-align:middle!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;margin:0!important;flex:0 1 auto!important;}
+ html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table tbody td.card-title:has(.desktop-inline-share) > .read-target{max-width:calc(100% - var(--badge,0px) - var(--copy,0px) - var(--stage,0px) - 56px)!important;}
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td > :is(.org-val,.company-val){display:inline-block!important;width:auto!important;max-width:calc(100% - 38px)!important;min-width:0!important;vertical-align:middle!important;text-overflow:ellipsis!important;overflow:hidden!important;white-space:nowrap!important;flex:0 1 auto!important;}
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td > :is(button.copy-btn,button.org-btn,button.stage-next),
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td > :is(button.copy-btn,button.org-btn,button.stage-next){margin:0 0 0 8px!important;vertical-align:middle!important;align-self:center!important;transform:none!important;}
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td > :is(button.copy-btn,button.org-btn,button.stage-next) + :is(button.copy-btn,button.org-btn,button.stage-next),
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td > :is(button.copy-btn,button.org-btn,button.stage-next) + :is(button.copy-btn,button.org-btn,button.stage-next){margin-left:4px!important;}
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td.card-title{vertical-align:middle!important;text-align:left!important;}
+}
