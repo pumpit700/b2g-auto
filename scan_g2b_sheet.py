@@ -1639,7 +1639,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     <div class="dashboard-home">
       <div class="work-heading"><h2>01. 업무 현황</h2></div>
       <div class="dashboard-pair home-work">
-        <section class="home-widget" id="home-latest"><div class="widget-head"><h3>최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><button class="link-btn" onclick="openHomeList('new')">공고 목록 →</button></div><p class="market-sub">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</p>{latest_html}</section>
+        <section class="home-widget" id="home-latest"><div class="widget-head"><div style="display:flex;align-items:baseline;gap:8px;flex:1;min-width:0;flex-wrap:wrap"><h3 style="flex:none;margin:0">최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><span class="market-sub" style="padding:0;margin:0;font-size:11px;font-weight:400">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</span></div><button class="link-btn" style="flex-shrink:0" onclick="openHomeList('new')">공고 목록 →</button></div>{latest_html}</section>
         <section class="home-widget" id="home-fav"><div class="widget-head"><h3>발굴대상 사업</h3><button class="link-btn" onclick="openViewByName('g2b', 4)">전체보기 →</button></div>{fav_home_html}</section>
         <section class="home-widget home-koica"><div class="widget-head"><h3>KOICA 발주계획</h3><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button></div><p class="market-sub">2027년 수집 발주계획 · 게시 사업 우선, 발주예정월 순</p>{koica_hl_html}</section>
         <section class="home-widget" id="home-keywords"><div class="widget-head"><h3>키워드 매칭 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 3)">전체보기 →</button></div>{track_today_html}</section>
