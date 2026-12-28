@@ -595,3 +595,9 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
 @media(min-width:1025px) and (hover:hover) and (pointer:fine){
  html:not([data-layout="mobile"]) .notice-layout tr.notice-event td[data-label="변경유형"]{text-align:center!important;vertical-align:middle!important;}
 }
+
+.notice-change-detail{display:none!important;}
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) .notice-layout .notice-change-detail{display:inline-block!important;margin-top:3px;}
+ html:not([data-layout="mobile"]) #homeDetail .home-detail-row span{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;}
+}
