@@ -471,3 +471,14 @@ html[data-layout="mobile"] header{max-width:420px;margin-inline:auto;}
  .notice-layout table.card-table tbody tr.notice-event td[data-label="변경내용"]>div{grid-column:2;min-width:0;max-width:100%;white-space:normal!important;overflow-wrap:anywhere!important;word-break:normal!important;text-align:right!important;line-height:1.45!important;}
  .notice-layout table.card-table tbody tr.notice-event td[data-label="변경내용"]>div+div{border-top:1px solid var(--border-light);padding-top:3px;}
 }
+
+/* Shared sticky navigation and list controls, including touch layouts. */
+html,body,.main,.view{overflow-x:clip;}
+.main>header{position:sticky;top:0;z-index:60;}
+.view .toolbar,#view-calendar .cal-toolbar,#view-stats .stat-panel>.widget-head:has(#companySearch){
+ position:sticky;top:var(--header-h,60px);z-index:30;background:var(--header-bg);
+}
+@media(max-width:1024px){
+ .main>header{position:fixed;top:0;}
+ .view .toolbar,#view-calendar .cal-toolbar,#view-stats .stat-panel>.widget-head:has(#companySearch){top:var(--header-h,86px);}
+}
