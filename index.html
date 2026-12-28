@@ -1429,6 +1429,46 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
   justify-content:flex-start;max-width:100%;overflow-x:auto!important;
 }
 
+/* Desktop sheets share one wrapping policy, including views with legacy cell overrides. */
+@layer sheet-readability {
+  @media (min-width: 1025px) {
+    html:not([data-layout="mobile"]) section.view table.card-table {
+      --sheet-text-size: 14px;
+      width: 100% !important;
+      & :is(th, td, .read-target, .bid-link, .org-val, .company-val, .date-val,
+            .notice-change-preview, .notice-change-preview div) {
+        white-space: normal !important;
+        overflow-wrap: anywhere !important;
+        word-break: normal !important;
+        text-overflow: clip !important;
+        line-height: 1.45 !important;
+        max-height: none !important;
+        -webkit-line-clamp: unset !important;
+      }
+      & tbody td, & .date-val, & .notice-change-preview {
+        font-size: var(--sheet-text-size) !important;
+      }
+      & :is(.read-target, .bid-link, .org-val, .company-val, .date-val) {
+        display: inline !important;
+        max-width: none !important;
+        font-family: inherit !important;
+      }
+      & td[data-label="차수"] { text-align: center !important; }
+      & th { padding-inline: 6px !important; }
+      & .progress-select { width: 100% !important; min-width: 0 !important; }
+      & th[data-field="발굴 진행상태"] { width: 8em !important; }
+    }
+    html:not([data-layout="mobile"]) #panel-3 table.card-table {
+      min-width: 0 !important;
+      & th { width: auto !important; min-width: 0 !important; }
+      & th[data-field="사업명"] { width: 25% !important; }
+      & th[data-field="규격서첨부"] { width: 11% !important; }
+      & th:is([data-field="등록일시"], [data-field="마감일시"]) { width: 10% !important; }
+    }
+  }
+}
+
+
 .new-badge[hidden] { display:none!important; }
 </style>
 <script>
