@@ -99,11 +99,11 @@
   .current-tab-cap strong { color: var(--primary); }
 
   .filters { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
-  .unified-search-row {display:flex;align-items:stretch;gap:8px;min-width:0;}
+  .unified-search-row {display:flex;align-items:stretch;gap:8px;flex:0 1 360px;width:360px;min-width:260px;max-width:100%;}
   .unified-search-row > input[type="search"] {flex:1 1 0!important;width:0!important;min-width:0!important;box-sizing:border-box;}
   .unified-search-row > button.period-search {flex:0 0 auto;min-width:54px;padding:0 12px;box-sizing:border-box;font-size:13px;}
   @media(max-width:1024px) {
-    .unified-search-row {flex:0 0 100%;width:100%;}
+    .unified-search-row {flex:0 0 100%;width:100%;min-width:0;}
     .unified-search-row > input[type="search"],.unified-search-row > button.period-search {height:34px!important;min-height:34px!important;}
   }
 
