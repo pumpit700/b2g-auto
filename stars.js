@@ -531,7 +531,7 @@
         etag = data.tag;
       }
       if (change) notify(change.status ? '진행상태를 저장했습니다.' : '별표를 저장했습니다.', 1800);
-      else if (failures) notify('최신 별표를 확인했습니다.', 2800);
+      else if (failures >= 3) notify('최신 별표를 확인했습니다.', 2800);
       failures = 0;
     } catch (error) {
       if (!change && pending) return;
@@ -541,8 +541,8 @@
           '별표 서버에 연결하지 못했습니다. 잠시 후 다시 확인하세요.';
       }
       failures++;
-      notify(change ? '저장을 확인하지 못했습니다. 다시 조회 후 변경 상태를 확인해 주세요.' :
-        '별표 연결이 끊겼습니다. 자동으로 다시 확인합니다.');
+      if (change) notify('저장을 확인하지 못했습니다. 다시 조회 후 변경 상태를 확인해 주세요.');
+      else if (failures === 3) notify('별표 연결이 끊겼습니다. 자동으로 다시 확인합니다.');
     } finally {
       clearTimeout(timeout);
       if (!change) readController = null;
