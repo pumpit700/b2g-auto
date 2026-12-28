@@ -1391,17 +1391,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             return f'<div class="spec-links">{" ".join(links)}</div>'
         if col in ("사업명", "품명/사업명", "공고명") and str(v).strip():
             title_str = str(v)
+            full_title_attr = f' title="{html.escape(title_str, quote=True)}"' if tab_name in ("1. 발주계획", "2. 사전규격", "3. 본규격") else ""
             row_id = html.escape(str(extract_key_from_row(row) or title_str), quote=True)
             expiry = next((new_expiry(parse_datetime_safe(row[k])) for k in ("공고일시", "규격공개일시", "진행일자", "등록일시", "개찰일시") if k in row and is_in_new_slot(row[k], today)), None)
             new_badge = f'<span class="new-badge" data-new-until="{int(expiry.timestamp()*1000)}">NEW</span>' if expiry else ""
             kw_html = stage_marker(tab_name, row)
             if tab_name in ("1. 발주계획", "2. 사전규격") or (tab_name == "5. 발굴대상 사업" and row.get("원본시트") in ("1. 발주계획", "2. 사전규격")):
                 escaped_js = html.escape(title_str, quote=True)
-                return f'{new_badge}<span class="read-target" data-rid="{row_id}">{html.escape(title_str)}</span><button type="button" class="copy-btn" data-copy="{escaped_js}" onclick="copyText(this)">복사</button>{kw_html}'
+                return f'{new_badge}<span class="read-target" data-rid="{row_id}"{full_title_attr}>{html.escape(title_str)}</span><button type="button" class="copy-btn" data-copy="{escaped_js}" onclick="copyText(this)">복사</button>{kw_html}'
             url = resolve_direct_bid_link(row)
             if url:
-                return f'{new_badge}<a class="bid-link read-target" data-rid="{row_id}" href="{html.escape(url)}" target="_blank" rel="noopener" onclick="markRead(this)">{html.escape(title_str)}<span class="ext-ico" aria-hidden="true">↗</span></a>{kw_html}'
-            return f'{new_badge}<span class="read-target" data-rid="{row_id}">{html.escape(title_str)}</span>{kw_html}'
+                return f'{new_badge}<a class="bid-link read-target" data-rid="{row_id}"{full_title_attr} href="{html.escape(url)}" target="_blank" rel="noopener" onclick="markRead(this)">{html.escape(title_str)}<span class="ext-ico" aria-hidden="true">↗</span></a>{kw_html}'
+            return f'{new_badge}<span class="read-target" data-rid="{row_id}"{full_title_attr}>{html.escape(title_str)}</span>{kw_html}'
         if "링크" in col and isinstance(v, str) and v.startswith("http"):
             label = "공고" if "g2b.go.kr/link" in v else "규격서"
             return f'<a class="dl-btn" href="{html.escape(v)}" target="_blank" rel="noopener">{label}</a>'
