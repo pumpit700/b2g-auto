@@ -524,3 +524,6 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table
 html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td.card-title .read-target{max-width:calc(100% - var(--badge,0px) - var(--copy,0px) - var(--stage,0px) - 12px)!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap!important;}
 html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td .org-val{max-width:100%;}
 }
+
+/* Match procurement copy buttons to compact notice-history controls. */
+#view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table tbody td.card-title > button.copy-btn{font-size:10px!important;line-height:12px!important;padding:1px 4px!important;height:16px!important;min-height:0!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;white-space:nowrap;flex:0 0 auto!important;}
