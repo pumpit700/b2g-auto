@@ -40,7 +40,11 @@
   .sidebar-actions { display:flex; flex-shrink:0; align-items:center; gap:2px; }
   .sidebar-actions .theme-btn { padding:5px; border:0; box-shadow:none; }
   .sidebar-footer .nav-btn { margin:0; padding:10px 14px; flex-shrink:0; }
-  .sidebar-footer .nav-btn[data-view="admin"], .sidebar-footer .nav-btn[data-view="admin"] > span { font-size:12.5px; }
+  .sidebar-footer .nav-btn[data-view="admin"], .sidebar-footer .nav-btn[data-view="admin"] > span { font-size:14px; }
+  .sidebar-actions #themeToggle { display:inline-flex; align-items:center; justify-content:center; color:var(--text); padding:5px; }
+  #themeToggle .theme-sun { display:none; }
+  body.dark #themeToggle .theme-moon { display:none; }
+  body.dark #themeToggle .theme-sun { display:block; }
   .admin-sheet-link { text-decoration:none; display:flex; align-items:center; gap:8px; }
   .admin-sheet-link span:last-child { margin-left:auto; }
   [data-admin-only][hidden] { display:none!important; }
@@ -1616,7 +1620,7 @@ function toggleLayout(){
 <nav id="sidebar" class="sidebar">
   <div class="sidebar-head">
     <div class="brand">사업발굴 대시보드</div>
-    <div class="sidebar-actions"><button type="button" class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="다크모드 전환" aria-label="다크모드 전환">🌙</button><button type="button" class="theme-btn layout-btn" id="layoutToggle" onclick="toggleLayout()" title="PC·모바일 보기 전환" aria-label="PC·모바일 보기 전환"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="3" width="16" height="12" rx="1.5"/><path d="M6 19h8M10 15v4"/><rect x="16" y="10" width="6" height="11" rx="1.5"/></svg></button><button class="close-btn" onclick="toggleMenu(false)" aria-label="메뉴 닫기">×</button></div>
+    <div class="sidebar-actions"><button type="button" class="theme-btn" id="themeToggle" onclick="toggleTheme()" title="다크모드 전환" aria-label="다크모드 전환"><svg class="theme-moon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472 7 7 0 0 0 9.473 9.472Z"/></svg><svg class="theme-sun" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg></button><button type="button" class="theme-btn layout-btn" id="layoutToggle" onclick="toggleLayout()" title="PC·모바일 보기 전환" aria-label="PC·모바일 보기 전환"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="3" width="16" height="12" rx="1.5"/><path d="M6 19h8M10 15v4"/><rect x="16" y="10" width="6" height="11" rx="1.5"/></svg></button><button class="close-btn" onclick="toggleMenu(false)" aria-label="메뉴 닫기">×</button></div>
   </div>
   <button class="nav-btn active" data-view="home" onclick="openView('home', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3z M9 20v-7h6v7"/></svg><span>홈</span></button>
   <button class="nav-btn" data-view="g2b" data-tab="0" onclick="openViewByName('g2b',0)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>나라장터 공고</span></button>
@@ -2139,11 +2143,9 @@ o 기자재 사후관리</div></td><td class="ctr" data-label="나라장터상�
   function toggleTheme() {
     const isDark = document.body.classList.toggle('dark');
     writeLocal('g2b_theme', isDark ? 'dark' : 'light');
-    document.getElementById('themeToggle').textContent = isDark ? '☀️' : '🌙';
   }
   if (readLocal('g2b_theme') === 'dark') {
     document.body.classList.add('dark');
-    document.getElementById('themeToggle').textContent = '☀️';
   }
 
   function getReadSet() {
