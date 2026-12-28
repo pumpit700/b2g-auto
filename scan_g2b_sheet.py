@@ -578,9 +578,7 @@ def load_and_style_exclude_keywords(sh):
     except gspread.WorksheetNotFound:
         rows_data = default_rows
     except Exception:
-        pass
-    if not rows_data:
-        rows_data = default_rows
+        raise
     write_and_style_sheet(sh, "제외키워드", pd.DataFrame(rows_data, columns=["제외키워드", "사유"]), min_rows=25)
     return [r["제외키워드"] for r in rows_data if r["제외키워드"]]
 
