@@ -567,3 +567,12 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  body #view-g2b :is(#panel-0,#panel-1,#panel-2) .table-wrap table.card-table tbody td.card-title,
  body #view-g2b :is(#panel-0,#panel-1,#panel-2) .table-wrap table.card-table tbody td.card-title > :is(.read-target,.bid-link){font-size:12px!important;line-height:1.35!important;font-weight:400!important;}
 }
+
+/* Desktop monitoring keyword banner: compact, aligned, content-driven height. */
+@media (min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) .kw-banner{padding:7px 12px;margin-bottom:8px;height:auto;min-height:0;box-sizing:border-box;}
+ html:not([data-layout="mobile"]) .kw-banner .kw-row{grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:10px;margin:0;}
+ html:not([data-layout="mobile"]) .kw-banner .kw-banner-title{line-height:20px;margin:0;align-self:start;white-space:nowrap;}
+ html:not([data-layout="mobile"]) .kw-banner .kw-chips{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0;}
+ html:not([data-layout="mobile"]) .kw-banner .kw-chip{padding:2px 8px;line-height:16px;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;}
+}
