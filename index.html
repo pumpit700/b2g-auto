@@ -100,10 +100,14 @@
 
   .filters { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
   .unified-search-row {display:flex;align-items:stretch;gap:8px;flex:0 1 360px;width:360px;min-width:260px;max-width:100%;}
+  .extra-list-toolbar > .unified-search-row {margin-left:auto;}
+
   .unified-search-row > input[type="search"] {flex:1 1 0!important;width:0!important;min-width:0!important;box-sizing:border-box;}
   .unified-search-row > button.period-search {flex:0 0 auto;min-width:54px;padding:0 12px;box-sizing:border-box;font-size:13px;}
   @media(max-width:1024px) {
     .unified-search-row {flex:0 0 100%;width:100%;min-width:0;}
+    .extra-list-toolbar > .unified-search-row {margin-left:0;}
+
     .unified-search-row > input[type="search"],.unified-search-row > button.period-search {height:34px!important;min-height:34px!important;}
   }
 
@@ -1404,7 +1408,7 @@ function toggleLayout(){
     </div>
   </section>
   <section id="view-koica" class="view">
-        <div class="toolbar"><div style="font-weight:700;color:var(--text);">KOICA 2027년 기자재·구축 발주계획 (총 58건)</div><div class="koica-filters" role="group" aria-label="관심사업 필터">
+        <div class="toolbar extra-list-toolbar"><div style="font-weight:700;color:var(--text);">KOICA 2027년 기자재·구축 발주계획 (총 58건)</div><div class="koica-filters" role="group" aria-label="관심사업 필터">
               <button type="button" id="koicaAll" aria-pressed="true">전체 58건</button>
               <button type="button" id="koicaOnly" aria-pressed="false" disabled>관심사업 <span id="koicaCount">–</span></button>
             </div><span class="muted" id="koicaNote" role="status">관심사업 확인 중…</span><span class="period-controls"><select id="koicaPeriod" aria-label="조회 기간" onchange="filterExtraPeriod(this.closest('.view'))"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="koicaPeriodFrom" aria-label="시작일" hidden onchange="filterExtraPeriod(this.closest('.view'))"><input type="date" id="koicaPeriodTo" aria-label="종료일" hidden onchange="filterExtraPeriod(this.closest('.view'))"></span><div class="unified-search-row"><input type="search" id="koicaSearch" placeholder="사업명·기관 검색..." aria-label="사업명·기관 검색" oninput="filterExtraPeriod(this.closest('.view'))"><button type="button" class="period-search" onclick="filterExtraPeriod(this.closest('.view'))">검색</button></div></div>
