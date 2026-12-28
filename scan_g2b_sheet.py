@@ -3223,6 +3223,9 @@ def run_scan():
     raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", []) + results_map.get("bid_cnstwk", [])
 
 
+    df_old_awards = load_existing_sheet_df(sh, "6. 낙찰결과")
+    award_full_scan = df_old_awards.empty or os.environ.get("AWARD_FULL_SCAN") == "1"
+
     def fetch_awards_1year(base_url, api_path, category_name):
         items_all = []
         api_key = (api_path, category_name)
@@ -3246,7 +3249,7 @@ def run_scan():
             day = current - datetime.timedelta(days=offset)
             collect(day, day)
         last = current - datetime.timedelta(days=7)
-        while last >= award_cutoff_date:
+        while award_full_scan and last >= award_cutoff_date:
             first = max(award_cutoff_date, last - datetime.timedelta(days=6))
             collect(first, last)
             last = first - datetime.timedelta(days=1)
@@ -3254,7 +3257,7 @@ def run_scan():
         return items_all
 
 
-    print("   -> 낙찰결과 당일 우선 및 최근 1년 분할 수집 중...")
+    print("   -> 낙찰결과 수집: " + ("최근 1년 전체" if award_full_scan else "최근 7일 증분 갱신 (기존 1년 데이터 유지)"))
     award_tasks = [
         (scs_base, "getScsbidListSttusThng", "물품"),
         (scs_base, "getScsbidListSttusServc", "용역"),
@@ -3528,7 +3531,6 @@ def run_scan():
             "참가업체수": a.get("prtcptCnum", ""),
         })
 
-    df_old_awards = load_existing_sheet_df(sh, "6. 낙찰결과")
     df_new_awards = pd.DataFrame(new_awards) if new_awards else pd.DataFrame()
     if not df_old_awards.empty and not df_new_awards.empty:
         df_awards = pd.concat([df_old_awards, df_new_awards], ignore_index=True)
