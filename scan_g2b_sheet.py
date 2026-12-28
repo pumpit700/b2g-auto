@@ -3221,6 +3221,7 @@ def run_scan():
         "pre_thng": (prespec_base, "getPublicPrcureThngInfoThng", "물품", None, 10),
         "pre_servc": (prespec_base, "getPublicPrcureThngInfoServc", "용역", None, 10),
         "pre_frgcpt": (prespec_base, "getPublicPrcureThngInfoFrgcpt", "외자", None, 10),
+        "pre_cnstwk": (prespec_base, "getPublicPrcureThngInfoCnstwk", "공사", None, 10),
         "bid_thng": (bid_base, "getBidPblancListInfoThng02", "물품", None, 10),
         "bid_servc": (bid_base, "getBidPblancListInfoServc02", "용역", None, 10),
         "bid_cnstwk": (bid_base, "getBidPblancListInfoCnstwk02", "공사", None, 10),
@@ -3238,7 +3239,7 @@ def run_scan():
                 results_map[key] = []
 
     raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", []) + results_map.get("plan_cnstwk", [])
-    raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", [])
+    raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", []) + results_map.get("pre_cnstwk", [])
     raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", []) + results_map.get("bid_cnstwk", [])
 
 
@@ -3295,7 +3296,7 @@ def run_scan():
     print("   -> 낙찰결과 수집 상태: " + ", ".join(f"{cat}: {'완료' if API_COMPLETE.get((path, cat), False) else '불완전'}" for _, path, cat in award_tasks))
     print("2. 타겟 사업 분류 중...")
     filtered_plans = [p for p in raw_plans if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
-    filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords)]
+    filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
     filtered_bids = [b for b in raw_bids if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, b.get("업무구분", ""))]
 
     plan_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '') or p.get('dminsttNm', '')})" for p in filtered_plans]
