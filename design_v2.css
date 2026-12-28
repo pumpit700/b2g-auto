@@ -576,3 +576,17 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) .kw-banner .kw-chips{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0;}
  html:not([data-layout="mobile"]) .kw-banner .kw-chip{padding:2px 8px;line-height:16px;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere;}
 }
+
+/* Desktop favorites: allow full labels and values instead of clipping narrow columns. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) #panel-4 table.card-table th{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;word-break:keep-all;overflow-wrap:anywhere;line-height:1.3;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table tbody td:not(.card-title){white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;line-height:1.35;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table th[data-field="사업명"]{width:19%;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table th[data-field="발굴 등록"]{width:4%;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table th:is([data-field="사업분야"],[data-field="세부분류"]){width:5%;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table th[data-field="발굴 등록일"]{width:6%;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table th[data-field="원본시트"]{width:5%;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table th[data-field="규격서첨부"]{width:7%;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table td:not(.card-title) :is(.org-val,.spec-links){white-space:normal!important;max-width:100%;overflow:visible!important;text-overflow:clip!important;flex-wrap:wrap;}
+ html:not([data-layout="mobile"]) #panel-4 table.card-table td:not(.card-title) .dl-btn{white-space:nowrap;max-width:100%;}
+}
