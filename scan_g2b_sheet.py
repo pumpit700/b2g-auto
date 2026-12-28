@@ -549,10 +549,9 @@ def load_and_style_watch_keywords(sh):
     except gspread.WorksheetNotFound:
         rows_data = default_rows
     except Exception:
-        pass
-    if not rows_data:
-        rows_data = default_rows
-    write_and_style_sheet(sh, "모니터링 키워드", pd.DataFrame(rows_data, columns=["모니터링 키워드", "비고"]), min_rows=25)
+        raise
+    if rows_data is default_rows:
+        write_and_style_sheet(sh, "모니터링 키워드", pd.DataFrame(rows_data, columns=["모니터링 키워드", "비고"]), min_rows=25)
     return [r["모니터링 키워드"] for r in rows_data if r["모니터링 키워드"]]
 
 
@@ -579,7 +578,8 @@ def load_and_style_exclude_keywords(sh):
         rows_data = default_rows
     except Exception:
         raise
-    write_and_style_sheet(sh, "제외키워드", pd.DataFrame(rows_data, columns=["제외키워드", "사유"]), min_rows=25)
+    if rows_data is default_rows:
+        write_and_style_sheet(sh, "제외키워드", pd.DataFrame(rows_data, columns=["제외키워드", "사유"]), min_rows=25)
     return [r["제외키워드"] for r in rows_data if r["제외키워드"]]
 
 
@@ -1191,7 +1191,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
     state["notice_changes"] = {k:v for k,v in events.items() if v.get("date", "")[:10] >= cutoff}
 
 
-def notice_changes_html(state, favorites, bids=None, awards=None):
+def notice_changes_html(state, favorites, bids=None, awards=None, exclude_keywords=None):
     esc = lambda x: html.escape(str(x), quote=True)
     favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
     events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: date_sort_key(x.get("published")), reverse=True)
@@ -1208,6 +1208,8 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
     bid_index, award_index = index_rows(bids), index_rows(awards)
     cards = []
     for e in events:
+        if any(str(k).upper() in str(e.get("title", "")).upper() for k in (exclude_keywords or []) if str(k).strip()):
+            continue
         typ = esc(e["type"])
         details = "".join("<div>" + esc(k) + ": " + esc(a) + " → " + esc(b) + "</div>" for k,a,b in e["diffs"])
         url = e.get("url", "")
@@ -1290,7 +1292,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     change_events = [e for e in change_events if is_in_new_slot(e.get("published", ""), today)]
     change_total = len(change_events) if dashboard_state.get("notice_last_complete") else "—"
     change_counts = " · ".join(k + " " + str(sum(e.get("type") == k for e in change_events)) for k in ("정정", "취소", "재공고")) if dashboard_state.get("notice_last_complete") else "정상 수집 대기 중"
-    changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"), tabs_dict.get("3. 본규격"), tabs_dict.get("6. 낙찰결과"))
+    changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"), tabs_dict.get("3. 본규격"), tabs_dict.get("6. 낙찰결과"), exclude_keywords)
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
     bucket_json = json.dumps(BUCKETS, ensure_ascii=False)
     refresh_json = json.dumps(status_payload(dashboard_state, today, koica_state), ensure_ascii=False).replace("<", "\\u003c")
@@ -2520,7 +2522,7 @@ function toggleLayout(){{
     {star_admin}
     <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (등록된 관리자 브라우저에서 발굴 진행상태 변경 가능. Apps Script 업데이트 필요.)</p></div>
     <div class="admin-grid" data-admin-only {"hidden" if live else ""}>
-      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}</div>
+      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}<button type="button" class="admin-btn primary" id="keywordAdmin" data-admin-only hidden>키워드 관리</button></div>
       <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a></div>
       <div class="admin-card"><h3>3. 코이카 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn green" href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">코이카 강제 갱신</a></div>
     </div>
