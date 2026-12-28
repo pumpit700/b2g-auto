@@ -601,3 +601,12 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) .notice-layout .notice-change-detail{display:inline-block!important;margin-top:3px;}
  html:not([data-layout="mobile"]) #homeDetail .home-detail-row span{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0;}
 }
+
+/* Desktop home metrics: align label, count and notes across all four cards. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) #view-home .home-summary .home-metric:nth-child(n){display:grid;grid-template-rows:20px 34px auto;align-content:start;align-items:start;justify-items:start;gap:4px;}
+ html:not([data-layout="mobile"]) #view-home .home-summary .home-metric:nth-child(n) .metric-label{min-height:0;height:20px;line-height:20px;align-items:center;white-space:nowrap;}
+ html:not([data-layout="mobile"]) #view-home .home-summary .home-metric:nth-child(3) .metric-label br{display:none;}
+ html:not([data-layout="mobile"]) #view-home .home-summary .home-metric:nth-child(n) .metric-value{margin:0;line-height:34px;}
+ html:not([data-layout="mobile"]) #view-home .home-summary .home-metric:nth-child(n) .metric-note{margin:0;line-height:1.5;align-self:start;}
+}
