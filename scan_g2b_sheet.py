@@ -1245,7 +1245,7 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
         if not candidates and not previous:
             fields.append(["이전 공고", "공고번호로 연결된 이전 공고 없음"])
         payload = esc(json.dumps({"title": e["title"], "stage": e["type"], "fields": fields, "files": []}, ensure_ascii=False))
-        title_html += '<button type="button" class="org-btn notice-history-btn" data-detail="' + payload + '" onclick="showHomeDetail(this)">입찰이력</button>'
+        title_html += '<button type="button" class="org-btn notice-history-btn" data-detail="' + payload + '" onclick="showHomeDetail(this)" title="입찰이력 조회">이력</button>'
         vals = [typ, esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), ("<div>" + esc(e["reason"]) + "</div>" if e.get("reason") else "<div>공식 사유 미제공</div>") + details]
         labels = ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
