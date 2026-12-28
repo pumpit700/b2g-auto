@@ -493,3 +493,11 @@ html,body,.main,.view{overflow-x:clip;}
 
 /* Compact notice history button overrides generic title-button sizing. */
 .notice-layout .table-wrap table.card-table tbody td.card-title > button.org-btn.notice-history-btn{font-size:10px!important;line-height:12px!important;padding:1px 4px!important;height:16px!important;min-height:0!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;}
+
+/* iOS Safari: avoid compositing a blurred sticky toolbar under a fixed header. */
+@media(max-width:1024px){
+ html,body,.main,.view{overflow-x:visible;}
+ .main>header{position:sticky;top:0;background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;}
+ .main{padding-top:0!important;}
+ .view .toolbar,#view-calendar .cal-toolbar,#view-stats .stat-panel>.widget-head:has(#companySearch){background:var(--card);backdrop-filter:none;-webkit-backdrop-filter:none;transition:none;}
+}
