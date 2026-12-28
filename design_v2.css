@@ -650,3 +650,20 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) body section.view table.card-table td:is([data-field*="일시"],[data-label*="일시"],[data-field="의견등록마감일"],[data-label="의견등록마감일"],[data-field="마감/발주시기"],[data-label="마감/발주시기"]){white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;font-size:12px!important;}
  html:not([data-layout="mobile"]) body section.view table.card-table td .date-val{white-space:nowrap!important;overflow:visible!important;text-overflow:clip!important;max-width:none!important;}
 }
+
+/* Approved PC-only action controls and protected single-line dates. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td :is(button.copy-btn,button.org-btn,button.stage-next),
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td > :is(button.copy-btn,button.org-btn,button.stage-next){display:inline-flex!important;align-items:center!important;justify-content:center!important;font-size:10px!important;font-weight:400!important;line-height:12px!important;height:16px!important;min-height:16px!important;max-height:16px!important;padding:1px 4px!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;border:1px solid #CBD5E1!important;border-radius:4px!important;background:#F1F5F9!important;color:#2563EB!important;vertical-align:middle!important;white-space:nowrap!important;transform:none!important;flex:0 0 auto!important;}
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td > button.stage-next.stage-1,
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td > button.stage-next.stage-1{background:#DCFCE7!important;color:#166534!important;border-color:#86EFAC!important;}
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td > button.stage-next.stage-2,
+ html:not([data-layout="mobile"]) body section.view table.card-table tbody td > button.stage-next.stage-2{background:#FCE7F3!important;color:#BE185D!important;border-color:#F9A8D4!important;}
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table{min-width:1500px!important;}
+ html:not([data-layout="mobile"]) body section.view table.card-table :is(th,td):is([data-field="진행일자"],[data-field*="일시"],[data-label*="일시"],[data-field="의견등록마감일"],[data-label="의견등록마감일"],[data-field="마감/발주시기"]){white-space:nowrap!important;overflow:hidden!important;text-overflow:clip!important;overflow-wrap:normal!important;}
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="진행일자"],[data-field*="일시"]){width:165px!important;min-width:165px!important;}
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="의견등록마감일"],[data-field="마감일시"]){width:205px!important;min-width:205px!important;}
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td:is([data-field="의견등록마감일"],[data-field="마감일시"]){white-space:nowrap!important;overflow:hidden!important;text-overflow:clip!important;text-align:center!important;}
+ html:not([data-layout="mobile"]) body section.view table.card-table td > :is(.date-val,.dday){display:inline-block!important;vertical-align:middle!important;white-space:nowrap!important;}
+ html:not([data-layout="mobile"]) body section.view table.card-table td > .dday{margin-left:0!important;}
+}
