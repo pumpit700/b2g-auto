@@ -3175,12 +3175,14 @@ def run_scan():
     tasks = {
         "plan_thng": (plan_base, "getOrderPlanSttusListThng", "물품", plan_extra, 10),
         "plan_servc": (plan_base, "getOrderPlanSttusListServc", "용역", plan_extra, 10),
+        "plan_cnstwk": (plan_base, "getOrderPlanSttusListCnstwk", "공사", plan_extra, 10),
         "plan_frgcpt": (plan_base, "getOrderPlanSttusListFrgcpt", "외자", plan_extra, 10),
         "pre_thng": (prespec_base, "getPublicPrcureThngInfoThng", "물품", None, 10),
         "pre_servc": (prespec_base, "getPublicPrcureThngInfoServc", "용역", None, 10),
         "pre_frgcpt": (prespec_base, "getPublicPrcureThngInfoFrgcpt", "외자", None, 10),
         "bid_thng": (bid_base, "getBidPblancListInfoThng02", "물품", None, 10),
         "bid_servc": (bid_base, "getBidPblancListInfoServc02", "용역", None, 10),
+        "bid_cnstwk": (bid_base, "getBidPblancListInfoCnstwk02", "공사", None, 10),
         "bid_frgcpt": (bid_base, "getBidPblancListInfoFrgcpt02", "외자", None, 10),
     }
 
@@ -3194,9 +3196,9 @@ def run_scan():
             except Exception:
                 results_map[key] = []
 
-    raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", [])
+    raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", []) + results_map.get("plan_cnstwk", [])
     raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", [])
-    raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", [])
+    raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", []) + results_map.get("bid_cnstwk", [])
 
 
     def fetch_awards_1year(base_url, api_path, category_name):
@@ -3221,6 +3223,7 @@ def run_scan():
         (scs_base, "getScsbidListSttusThng", "물품"),
         (scs_base, "getScsbidListSttusServc", "용역"),
         (scs_base, "getScsbidListSttusFrgcpt", "외자"),
+        (scs_base, "getScsbidListSttusCnstwk", "공사"),
     ]
     raw_awards = []
     with ThreadPoolExecutor(max_workers=2) as executor:
@@ -3584,7 +3587,7 @@ def run_scan():
         dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS, fill_value="").fillna("")
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
-    bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt"))
+    bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt", "bid_cnstwk"))
     notice_rows = raw_bids
     if bid_complete and not next_state.get("notice_backfill_30_complete"):
         notice_rows = []
@@ -3592,7 +3595,7 @@ def run_scan():
             window_end = today - datetime.timedelta(days=offset)
             window_start = window_end - datetime.timedelta(days=4)
             params = {"inqryBgnDt": window_start.strftime("%Y%m%d0000"), "inqryEndDt": window_end.strftime("%Y%m%d2359")}
-            for k in ("bid_thng", "bid_servc", "bid_frgcpt"):
+            for k in ("bid_thng", "bid_servc", "bid_frgcpt", "bid_cnstwk"):
                 base, path, category, _, pages = tasks[k]
                 notice_rows.extend(fetch_g2b_api(base, path, category, extra_params=params, max_pages=pages))
                 if not API_COMPLETE.get((path, category), False):
