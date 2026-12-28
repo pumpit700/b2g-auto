@@ -780,3 +780,65 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
   display:flex;flex-wrap:nowrap!important;white-space:nowrap!important;
   justify-content:flex-start;max-width:100%;overflow-x:auto!important;
 }
+
+/* PC sheets size columns to their full text and scroll inside the table wrapper. */
+@layer sheet-readability {
+  @media (min-width: 1025px) {
+    html:not([data-layout="mobile"]) section.view .table-wrap {
+      overflow-x: auto !important;
+      max-width: 100%;
+      min-width: 0;
+    }
+    html:not([data-layout="mobile"]) section.view table.card-table {
+      table-layout: auto !important;
+      width: 100% !important;
+      min-width: 100% !important;
+      font-size: 14px !important;
+      & :is(th, td, .read-target, .bid-link, .org-val, .company-val, .date-val,
+            .notice-change-preview, .notice-change-preview div) {
+        font-family: inherit !important;
+        font-size: inherit !important;
+        font-variant-numeric: tabular-nums !important;
+        line-height: 1.35 !important;
+        white-space: nowrap !important;
+        word-break: keep-all !important;
+        overflow-wrap: normal !important;
+        width: auto !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        text-overflow: clip !important;
+      }
+      & :is(th, td) {
+        padding: 5px 8px !important;
+        vertical-align: middle !important;
+        font-size: 14px !important;
+      }
+      & th { height: 36px !important; text-align: center !important; }
+      & td { font-weight: 400 !important; }
+      & td:is([data-label="차수"], [data-label="공고번호"], [data-label="공고/등록번호"],
+              [data-field="사업분야"], [data-field="세부분류"]) { text-align: center !important; }
+      & :is(.read-target, .org-val, .company-val, .date-val) {
+        display: inline-block !important;
+        vertical-align: middle !important;
+      }
+      & .spec-links {
+        display: inline-flex !important;
+        flex-wrap: nowrap !important;
+        max-width: none !important;
+        white-space: nowrap !important;
+        gap: 4px !important;
+        vertical-align: middle;
+      }
+      & .spec-links .dl-btn { flex: none !important; white-space: nowrap !important; }
+      & .progress-group-row > td { padding-block: 2px !important; }
+    }
+    html:not([data-layout="mobile"]) #view-changes table.card-table {
+      & :is(th, td):is(:nth-child(1), :nth-child(3)) {
+        width: 1px !important;
+        padding-inline: 6px !important;
+        text-align: center !important;
+      }
+      & td { padding-block: 6px !important; }
+    }
+  }
+}

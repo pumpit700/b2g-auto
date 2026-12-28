@@ -1405,6 +1405,13 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 escaped_js = html.escape(title_str, quote=True)
                 return f'{new_badge}<span class="read-target" data-rid="{row_id}"{full_title_attr}>{html.escape(title_str)}</span><button type="button" class="copy-btn" data-copy="{escaped_js}" onclick="copyText(this)">복사</button>{kw_html}'
             url = resolve_direct_bid_link(row)
+            if tab_name == fav_name and stage_of(tab_name, row) == source_names[2]:
+                source = source_index.get((source_names[2], extract_key_from_row(row)), row)
+                if not resolve_direct_bid_link(source):
+                    source = row
+                url = resolve_direct_bid_link(source)
+                if url:
+                    kw_html += share_button_html(source)
             if url:
                 return f'{new_badge}<a class="bid-link read-target" data-rid="{row_id}"{full_title_attr} href="{html.escape(url)}" target="_blank" rel="noopener" onclick="markRead(this)">{html.escape(title_str)}<span class="ext-ico" aria-hidden="true">↗</span></a>{kw_html}'
             return f'{new_badge}<span class="read-target" data-rid="{row_id}"{full_title_attr}>{html.escape(title_str)}</span>{kw_html}'
@@ -1430,18 +1437,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     home_sections = {}
     fav_keys_home = {extract_key_from_row(r) for _, r in df_fav_tmp.iterrows()}
     selected = {star_id(r.get("원본시트"), r) for _, r in df_fav_tmp.iterrows()} if live else set()
-    def linked_bid_row(name, row):
-        current = (stage_of(name, row), extract_key_from_row(row))
-        seen = set()
-        while current not in seen:
-            seen.add(current)
-            if current[0] == source_names[2]:
-                return source_index.get(current, row if stage_of(name, row) == source_names[2] else {})
-            current = successors.get(current)
-            if not current:
-                break
-        return {}
-
     def stage_of(name, row):
         return row.get("원본시트", "") if name == fav_name else ({v: k for k, v in stage_names.items()}.get(row.get("현재단계", ""), "") if name == match_name else name)
 
@@ -1686,6 +1681,33 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         return display_aliases.get(col, col)
     HIDE_COLS = {"공고링크", "바로가기링크", "링크", "규격서링크1", "규격서링크2", "규격서링크3", "핵심키워드"}
     TITLE_COLS = {"사업명", "품명/사업명", "공고명"}
+    def share_button_html(share_row):
+        s_title = str(share_row.get("공고명") or share_row.get("품명/사업명") or share_row.get("사업명") or "")
+        if not resolve_direct_bid_link(share_row):
+            s_title += " (공고번호: " + str(share_row.get("공고/등록번호") or share_row.get("공고번호") or "") + " / 나라장터에서 검색)"
+        s_cat = str(share_row.get("사업분야") or "")
+        s_org = str(share_row.get("발주/수요기관") or share_row.get("발주기관") or share_row.get("수요기관") or "")
+        s_amt = format_amt_kr(get_row_amount(share_row))
+        s_dt = str(share_row.get("마감일시") or share_row.get("의견등록마감일") or share_row.get("발주시기") or share_row.get("마감/발주시기") or "-")
+        s_url = resolve_direct_bid_link(share_row)
+        if not s_url:
+            s_url = "https://www.g2b.go.kr/"
+        # Publish only details from public source notices, not favorite-only data.
+        share_path = build_share_page(s_url, s_title, s_org, s_dt, s_amt) if (resolve_direct_bid_link(share_row) and
+            (source_names[2], extract_key_from_row(share_row)) in source_index
+        ) else ""
+        return (
+            f'<button type="button" class="copy-btn" '
+            f'data-title="{html.escape(s_title, quote=True)}" '
+            f'data-cat="{html.escape(s_cat, quote=True)}" '
+            f'data-org="{html.escape(s_org, quote=True)}" '
+            f'data-amt="{html.escape(s_amt, quote=True)}" '
+            f'data-dt="{html.escape(s_dt, quote=True)}" '
+            f'data-url="{html.escape(s_url, quote=True)}" '
+            f'data-share-url="{html.escape(share_path, quote=True)}" '
+            f'onclick="shareNotice(this)">공유</button>'
+        )
+
     SHARE_TABS = {"3. 본규격"}
     SHARE_NOTICE_MAP = {"3. 본규격": ("ok", "공유 가능", "본공고 상세 URL이 포함되어 외부 공유가 가능합니다.")}
 
@@ -1697,7 +1719,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         headers = [c for c in df.columns if c not in HIDE_COLS and not (tab_name == "6. 낙찰결과" and c == "기초/추정금액")]
         if any(k in df.columns for k in ("규격서링크1", "규격서링크2", "규격서링크3")) and "규격서첨부" not in headers:
             headers.append("규격서첨부")
-        if tab_name in SHARE_TABS or tab_name == "5. 발굴대상 사업":
+        if tab_name in SHARE_TABS:
             headers.append("공유")
 
         th_html = "".join(f'<th class="sortable" data-field="{html.escape(c, quote=True)}" title="{html.escape(c, quote=True)}" onclick="sortTable(this, {ci})">{html.escape(display_label(c))}</th>' for ci, c in enumerate(headers))
@@ -1706,36 +1728,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             tds = []
             for c in headers:
                 if c == "공유":
-                    share_row = linked_bid_row(tab_name, row)
-                    if not resolve_direct_bid_link(share_row) and tab_name != "3. 본규격":
-                        tds.append('<td class="ctr" data-label="공유">-</td>')
-                        continue
-                    s_title = str(share_row.get("공고명") or share_row.get("품명/사업명") or share_row.get("사업명") or "")
-                    if not resolve_direct_bid_link(share_row):
-                        s_title += " (공고번호: " + str(share_row.get("공고/등록번호") or share_row.get("공고번호") or "") + " / 나라장터에서 검색)"
-                    s_cat = str(share_row.get("사업분야") or "")
-                    s_org = str(share_row.get("발주/수요기관") or share_row.get("발주기관") or share_row.get("수요기관") or "")
-                    s_amt = format_amt_kr(get_row_amount(share_row))
-                    s_dt = str(share_row.get("마감일시") or share_row.get("의견등록마감일") or share_row.get("발주시기") or share_row.get("마감/발주시기") or "-")
-                    s_url = resolve_direct_bid_link(share_row)
-                    if not s_url:
-                        s_url = "https://www.g2b.go.kr/"
-                    # Publish only details from public source notices, not favorite-only data.
-                    share_path = build_share_page(s_url, s_title, s_org, s_dt, s_amt) if (resolve_direct_bid_link(share_row) and
-                        (source_names[2], extract_key_from_row(share_row)) in source_index
-                    ) else ""
-                    tds.append(
-                        f'<td class="ctr" data-label="공유">'
-                        f'<button type="button" class="copy-btn" '
-                        f'data-title="{html.escape(s_title, quote=True)}" '
-                        f'data-cat="{html.escape(s_cat, quote=True)}" '
-                        f'data-org="{html.escape(s_org, quote=True)}" '
-                        f'data-amt="{html.escape(s_amt, quote=True)}" '
-                        f'data-dt="{html.escape(s_dt, quote=True)}" '
-                        f'data-url="{html.escape(s_url, quote=True)}" '
-                        f'data-share-url="{html.escape(share_path, quote=True)}" '
-                        f'onclick="shareNotice(this)">공유</button></td>'
-                    )
+                    tds.append(f'<td class="ctr" data-label="공유">{share_button_html(row)}</td>')
                     continue
                 is_title = c in TITLE_COLS
                 cls = "card-title" if is_title else ("num" if any(k in c for k in MONEY_KEYS) and "변화" not in c else ("ctr" if (c in ("발굴 등록", "발굴 진행상태", "현재단계", "전환여부", "예산변화") or "링크" in c or any(k in c for k in CENTER_KEYS)) else ""))
@@ -1867,7 +1860,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         <button type="button" class="copy-btn" id="starRetry">등록 상태 다시 확인</button>
         <button class="copy-btn" id="starSetup" hidden>관리자 브라우저 등록</button>
         <input hidden type="password" autocomplete="off" placeholder="시트에서 발급한 코드 입력" id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
-    column_resize_js = "(()=>{\nconst mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\nconst states=new Map(); const active=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';\nconst style=document.createElement('style');style.textContent='.col-grip{display:none}@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout=\"mobile\"]) .col-grip{display:block;position:absolute;right:0;top:0;bottom:0;width:9px;cursor:col-resize;z-index:3;touch-action:none;border-right:1px solid #b8c4d2}html:not([data-layout=\"mobile\"]) .col-grip:hover{background:#b9d0ed}}';document.head.append(style);\nfunction restore(st){for(const [el,props] of st.original)for(const [p,v,priority] of props){if(v)el.style.setProperty(p,v,priority);else el.style.removeProperty(p);}st.applied=false;}\nfunction set(st,el,p,v){if(!st.original.has(el))st.original.set(el,[]);let a=st.original.get(el);if(!a.some(x=>x[0]===p))a.push([p,el.style.getPropertyValue(p),el.style.getPropertyPriority(p)]);el.style.setProperty(p,v,'important');}\nfunction minimum(st,h){const f=h.dataset.field||h.textContent.trim();if(['마감일시','의견등록마감일','마감/발주시기'].includes(f))return 205;if(['등록일시','진행일자','공고일시','규격공개일시','개찰일시','발굴 등록일'].includes(f))return 165;if(st.table.closest('#panel-4')&&['발주/수요기관','발주기관','수요기관'].includes(f))return 190;return 36;}\nfunction apply(st,w){if(!active()||!st.table.getBoundingClientRect().width)return;set(st,st.table,'table-layout','fixed');st.hs.forEach((h,i)=>{if(w[i]>0)set(st,h,'width',w[i]+'%');});st.applied=true;}\nfunction widths(st){let a=st.hs.map(h=>h.getBoundingClientRect().width),sum=a.reduce((x,y)=>x+y,0);return a.map(x=>100*x/sum);}\nfunction save(st,w){st.saved=w;try{localStorage.setItem(st.key,JSON.stringify(w));}catch(e){}}\nfunction init(){if(!active()){states.forEach(restore);return;}document.querySelectorAll('section.view table.card-table').forEach((table,index)=>{\nif(states.has(table))return;let hs=Array.from(table.tHead?.rows[0]?.cells||[]);if(hs.length<2||hs.some(h=>h.colSpan!==1))return;\nlet scope=table.closest('.panel[id],section[id]')?.id||'table';let key='column-width-v2:'+scope+':'+index+':'+hs.map(h=>h.dataset.field||h.textContent.trim()).join('|');let st={table,hs,key,original:new Map(),saved:null,applied:false};states.set(table,st);\ntry{let w=JSON.parse(localStorage.getItem(key));if(Array.isArray(w)&&w.length===hs.length&&w.every(x=>Number.isFinite(x)&&x>=0&&x<=100))st.saved=w;}catch(e){}\nhs.forEach((h,i)=>{if(i===hs.length-1)return;let grip=document.createElement('span');grip.className='col-grip';grip.title='드래그: 열 너비 조절 / 더블클릭: 자동 맞춤 / 우클릭: 이 표 초기화';h.append(grip);\ngrip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});\ngrip.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();restore(st);st.saved=null;try{localStorage.removeItem(key);}catch(e){}});\nfunction pair(){let j=i+1;while(j<hs.length&&!hs[j].getBoundingClientRect().width)j++;return j;}\nfunction change(w,j,delta){let total=w[i]+w[j],base=table.getBoundingClientRect().width,lo=100*minimum(st,hs[i])/base,hi=100*minimum(st,hs[j])/base;if(total<lo+hi)return w;w[i]=Math.max(lo,Math.min(total-hi,w[i]+delta));w[j]=total-w[i];apply(st,w);return w;}\ngrip.addEventListener('pointerdown',e=>{if(!active()||e.button!==0)return;let j=pair();if(j>=hs.length)return;e.preventDefault();e.stopPropagation();let base=widths(st),start=e.clientX,latest=null;grip.setPointerCapture(e.pointerId);let move=ev=>{latest=change(base.slice(),j,100*(ev.clientX-start)/table.getBoundingClientRect().width);};let end=()=>{grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',end);grip.removeEventListener('pointercancel',end);if(latest)save(st,latest);};grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);});\ngrip.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();let j=pair();if(j>=hs.length)return;let w=widths(st),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=getComputedStyle(h).font;let target=ctx.measureText(h.textContent.trim()).width+24;for(let row of table.tBodies[0]?.rows||[]){if(row.cells.length!==hs.length)continue;let c=row.cells[i];ctx.font=getComputedStyle(c).font;target=Math.max(target,ctx.measureText(c.textContent.trim()).width+28);}save(st,change(w,j,100*(target-h.getBoundingClientRect().width)/table.getBoundingClientRect().width));});\n});});states.forEach(st=>{if(st.table.getBoundingClientRect().width){st.hs.forEach(h=>{if(getComputedStyle(h).position==='static')h.style.position='relative';});if(!st.applied&&st.saved)apply(st,st.saved);}});}\nlet pending=false;function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;init();});}new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-layout','hidden']});mq.addEventListener('change',schedule);window.addEventListener('resize',schedule);schedule();\n})();"
+    column_resize_js = "(()=>{\nconst mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\nconst states=new Map(); const active=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';\nconst style=document.createElement('style');style.textContent='.col-grip{display:none}@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout=\"mobile\"]) .col-grip{display:block;position:absolute;right:0;top:0;bottom:0;width:9px;cursor:col-resize;z-index:3;touch-action:none;border-right:1px solid #b8c4d2}html:not([data-layout=\"mobile\"]) .col-grip:hover{background:#b9d0ed}}';document.head.append(style);\nfunction restore(st){for(const [el,props] of st.original)for(const [p,v,priority] of props){if(v)el.style.setProperty(p,v,priority);else el.style.removeProperty(p);}st.applied=false;}\nfunction set(st,el,p,v){if(!st.original.has(el))st.original.set(el,[]);let a=st.original.get(el);if(!a.some(x=>x[0]===p))a.push([p,el.style.getPropertyValue(p),el.style.getPropertyPriority(p)]);el.style.setProperty(p,v,'important');}\nfunction minimum(st,h){const f=h.dataset.field||h.textContent.trim();if(['마감일시','의견등록마감일','마감/발주시기'].includes(f))return 205;if(['등록일시','진행일자','공고일시','규격공개일시','개찰일시','발굴 등록일'].includes(f))return 165;if(st.table.closest('#panel-4')&&['발주/수요기관','발주기관','수요기관'].includes(f))return 190;return 36;}\nfunction apply(st,w){if(!active()||!st.table.getBoundingClientRect().width)return;st.hs.forEach((h,i)=>{if(w[i]>0)set(st,h,'width',w[i]+'%');});st.applied=true;}\nfunction widths(st){let a=st.hs.map(h=>h.getBoundingClientRect().width),sum=a.reduce((x,y)=>x+y,0);return a.map(x=>100*x/sum);}\nfunction save(st,w){st.saved=w;try{localStorage.setItem(st.key,JSON.stringify(w));}catch(e){}}\nfunction init(){if(!active()){states.forEach(restore);return;}document.querySelectorAll('section.view table.card-table').forEach((table,index)=>{\nif(states.has(table))return;let hs=Array.from(table.tHead?.rows[0]?.cells||[]);if(hs.length<2||hs.some(h=>h.colSpan!==1))return;\nlet scope=table.closest('.panel[id],section[id]')?.id||'table';let key='column-width-v2:'+scope+':'+index+':'+hs.map(h=>h.dataset.field||h.textContent.trim()).join('|');let st={table,hs,key,original:new Map(),saved:null,applied:false};states.set(table,st);\ntry{let w=JSON.parse(localStorage.getItem(key));if(Array.isArray(w)&&w.length===hs.length&&w.every(x=>Number.isFinite(x)&&x>=0&&x<=100))st.saved=w;}catch(e){}\nhs.forEach((h,i)=>{if(i===hs.length-1)return;let grip=document.createElement('span');grip.className='col-grip';grip.title='드래그: 열 너비 조절 / 더블클릭: 자동 맞춤 / 우클릭: 이 표 초기화';h.append(grip);\ngrip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});\ngrip.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();restore(st);st.saved=null;try{localStorage.removeItem(key);}catch(e){}});\nfunction pair(){let j=i+1;while(j<hs.length&&!hs[j].getBoundingClientRect().width)j++;return j;}\nfunction change(w,j,delta){let total=w[i]+w[j],base=table.getBoundingClientRect().width,lo=100*minimum(st,hs[i])/base,hi=100*minimum(st,hs[j])/base;if(total<lo+hi)return w;w[i]=Math.max(lo,Math.min(total-hi,w[i]+delta));w[j]=total-w[i];apply(st,w);return w;}\ngrip.addEventListener('pointerdown',e=>{if(!active()||e.button!==0)return;let j=pair();if(j>=hs.length)return;e.preventDefault();e.stopPropagation();let base=widths(st),start=e.clientX,latest=null;grip.setPointerCapture(e.pointerId);let move=ev=>{latest=change(base.slice(),j,100*(ev.clientX-start)/table.getBoundingClientRect().width);};let end=()=>{grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',end);grip.removeEventListener('pointercancel',end);if(latest)save(st,latest);};grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);});\ngrip.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();let j=pair();if(j>=hs.length)return;let w=widths(st),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=getComputedStyle(h).font;let target=ctx.measureText(h.textContent.trim()).width+24;for(let row of table.tBodies[0]?.rows||[]){if(row.cells.length!==hs.length)continue;let c=row.cells[i];ctx.font=getComputedStyle(c).font;target=Math.max(target,ctx.measureText(c.textContent.trim()).width+28);}save(st,change(w,j,100*(target-h.getBoundingClientRect().width)/table.getBoundingClientRect().width));});\n});});states.forEach(st=>{if(st.table.getBoundingClientRect().width){st.hs.forEach(h=>{if(getComputedStyle(h).position==='static')h.style.position='relative';});if(!st.applied&&st.saved)apply(st,st.saved);}});}\nlet pending=false;function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;init();});}new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-layout','hidden']});mq.addEventListener('change',schedule);window.addEventListener('resize',schedule);schedule();\n})();"
     notice_hover_js = "(()=>{\nconst mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\nconst active=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';\nlet popup=null,anchor=null;\nfunction close(){popup?.remove();popup=null;anchor=null;}\nfunction show(el){close();if(!active())return;let data;try{data=JSON.parse(el.dataset.changeDetail);}catch(e){return;}anchor=el;popup=document.createElement('div');popup.className='notice-hover-popup';popup.setAttribute('role','tooltip');\nconst head=document.createElement('strong');head.className='notice-hover-title';head.textContent='변경내용';popup.append(head);\nfor(const field of data.fields||[]){const section=document.createElement('div');section.className='notice-hover-section';const title=document.createElement('strong');title.textContent=field[0];section.append(title);const value=String(field[1]??'');const split=field[0]!=='변경 사유'?value.indexOf(' → '):-1;if(split>=0){for(const [label,txt,cls] of [['기존',value.slice(0,split),'old'],['변경',value.slice(split+3),'new']]){const row=document.createElement('div');row.className='notice-hover-value '+cls;const tag=document.createElement('span');tag.textContent=label;const content=document.createElement('span');content.textContent=txt;row.append(tag,content);section.append(row);}}else{const body=document.createElement('div');body.className='notice-hover-reason';body.textContent=value;section.append(body);}popup.append(section);}\ndocument.body.append(popup);const r=el.getBoundingClientRect(),p=popup.getBoundingClientRect();popup.style.left=Math.max(8,Math.min(r.left,innerWidth-p.width-8))+'px';popup.style.top=Math.max(8,r.bottom+p.height+8<=innerHeight?r.bottom+5:r.top-p.height-5)+'px';}\ndocument.addEventListener('mouseover',e=>{const el=e.target.closest?.('#view-changes .notice-change-preview');if(el&&el!==anchor)show(el);});\ndocument.addEventListener('mouseout',e=>{if(anchor&&anchor.contains(e.target)&&!anchor.contains(e.relatedTarget))close();});\ndocument.addEventListener('scroll',close,true);window.addEventListener('resize',close);mq.addEventListener('change',close);\n})();"
     design_css = Path(__file__).with_name('design_v2.css').read_text(encoding='utf-8')
     page = f'''<!DOCTYPE html>

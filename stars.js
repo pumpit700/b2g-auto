@@ -211,6 +211,11 @@
     };
     const badge = (text, cls) => '<span class="st-badge st-'+cls+'">'+escaped(text)+'</span>';
     const safe = u => /^https?:\/\//i.test(u) ? u : '';
+    const bids = new Map();
+    for (const row of document.querySelectorAll('#panel-2 tr[data-key]')) {
+      const link = row.querySelector('a.bid-link');
+      if (link) bids.set(row.dataset.key, link);
+    }
     const entries = data.records.map(r => {
       const title = r['사업명'], org = r['발주/수요기관'], status = normalizeProgress(r['발굴 진행상태']);
       const stage = r['원본시트'].slice(3), no = r['공고/등록번호'].trim();
@@ -219,7 +224,9 @@
       const amount = Number(r['예산/추정가격'].replace(/[^0-9]/g,'')) || 0;
       const money = amount ? amount.toLocaleString('ko-KR')+'원' : '금액 미확인';
       const files = [1,2,3].map(n=>safe(r['규격서링크'+n])).filter(Boolean);
-      const url = stage==='본규격' && /^https?:\/\/(www\.)?g2b\.go\.kr\/link\//i.test(r['링크']) ? r['링크'] : '';
+      const bid = stage === '본규격' && bids.get('NO:' + no);
+      const directLink = bid?.href || r['링크'];
+      const url = stage==='본규격' && /^https?:\/\/(www\.)?g2b\.go\.kr\/link\//i.test(directLink) ? directLink : '';
       const link = (url, label, cls) => `<a class="${cls}" href="${escaped(url)}" target="_blank" rel="noopener">${escaped(label)}</a>`;
       const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크')).map(([k,v])=>[k==='발주/수요기관'?'발주기관':k,k==='발굴 진행상태'?normalizeProgress(v):v])}));
       const homeTitle = url ? link(url,title,'home-title-link') :
@@ -244,14 +251,19 @@
         if (k==='사업명') {
           cls = 'card-title';
           const attr = 'data-rid="NO:'+escaped(no)+'"';
-          content = url ? `<a class="bid-link read-target" ${attr} href="${escaped(url)}" target="_blank" rel="noopener" onclick="markRead(this)">${escaped(title)}↗</a>` :
-            `<span class="read-target" ${attr}>${escaped(title)}</span><button class="copy-btn" data-copy="${escaped(title)}" onclick="copyText(this)">복사</button>`;
+          if (url) {
+            const share = bid?.closest('tr').querySelector('[data-label="공유"] button');
+            content = `<a class="bid-link read-target" ${attr} href="${escaped(url)}" target="_blank" rel="noopener" onclick="markRead(this)">${escaped(title)}↗</a>`;
+            content += share ? share.outerHTML : `<button class="copy-btn" data-title="${escaped(title)}" data-cat="${escaped(r['사업분야'])}" data-org="${escaped(org)}" data-amt="${money}" data-dt="${escaped(r['마감/발주시기'])}" data-url="${escaped(url)}" onclick="shareNotice(this)">공유</button>`;
+          } else {
+            content = `<span class="read-target" ${attr}>${escaped(title)}</span>`;
+            if (stage !== '본규격') content += `<button class="copy-btn" data-copy="${escaped(title)}" onclick="copyText(this)">복사</button>`;
+          }
         }
         if (k==='규격서첨부') content = files.length ?
           '<div class="spec-links">'+files.map((u,i)=>link(u,'규격서'+(i+1),'dl-btn')).join(' ')+'</div>' : '-';
         if (k==='마감/발주시기') content += ' '+due;
         if (k==='예산/추정가격') { cls='num'; if(amount) content=amount.toLocaleString('ko-KR'); }
-        if (k==='공유') content = url ? `<button class="copy-btn" data-title="${escaped(title)}" data-cat="${escaped(r['사업분야'])}" data-org="${escaped(org)}" data-amt="${money}" data-dt="${escaped(r['마감/발주시기'])}" data-url="${escaped(url)}" onclick="shareNotice(this)">공유</button>` : '-';
         return `<td class="${cls}" data-label="${escaped(label)}" data-field="${escaped(k)}">${content}</td>`;
       });
       const row = `<tr data-key="NO:${escaped(no)}" data-cat="${escaped(r['사업분야'])}" data-amt="${amount}" data-home-due="${escaped(status==='포기'?'':deadline)}" data-progress-status="${escaped(status)}" data-progress-deadline="${escaped(deadline)}">${cells.join('')}</tr>`;
@@ -296,31 +308,11 @@
       const next = button.closest('tr').querySelector('.stage-next');
       if (next && button.dataset.star) sources.set(button.dataset.star, next);
     }
-    const stageRows = new Map();
-    for (const row of document.querySelectorAll('#panel-0 tr[data-key], #panel-1 tr[data-key], #panel-2 tr[data-key]')) {
-      const index = row.closest('.tab-panel')?.id?.slice(6) ?? row.closest('[id^="panel-"]')?.id?.slice(6);
-      if (index != null) stageRows.set(index + ':' + row.dataset.key, row);
-    }
-    function linkedShare(next) {
-      const seen = new Set();
-      while (next) {
-        const key = next.dataset.tab + ':' + next.dataset.key;
-        if (seen.has(key)) return null;
-        seen.add(key);
-        const target = stageRows.get(key);
-        if (!target) return null;
-        if (next.dataset.tab === '2') return target.querySelector('button[data-url]');
-        next = target.querySelector('.stage-next');
-      }
-      return null;
-    }
     for (const row of document.querySelectorAll('#panel-4 tr[data-key]')) {
       const id = row.querySelector('[data-star]')?.dataset.star;
       const next = sources.get(id);
       if (next) row.querySelector('.card-title')?.append(next.cloneNode(true));
-      const share = linkedShare(next) || (id?.startsWith('3:') ? stageRows.get('2:NO:' + id.slice(2))?.querySelector('button[data-url]') : null);
-      const shareCell = row.querySelector('[data-label="공유"]');
-      if (share && shareCell) shareCell.replaceChildren(share.cloneNode(true));
+      for (const text of row.querySelectorAll('.read-target, .org-val')) text.title = text.textContent.trim();
       const org = row.querySelector('.org-val');
       if (org && Object.hasOwn(ORG_HISTORY, org.textContent)) {
         const button = document.createElement('button');
