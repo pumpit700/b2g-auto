@@ -14,6 +14,7 @@ on:
         options:
           - koica
           - all
+          - scheduled
 
 concurrency:
   group: g2b-auto-scan
@@ -40,19 +41,21 @@ jobs:
       - name: Check if today's KOICA update already succeeded
         id: daily
         env:
-          EVENT: ${{ github.event_name }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && inputs.target != 'scheduled' }}
         run: |
           python - <<'PYTHON'
           import datetime as d, json, os
           from pathlib import Path
           tz = d.timezone(d.timedelta(hours=9))
+          now = d.datetime.now(tz)
+          due = now.replace(hour=9, minute=7, second=0, microsecond=0)
           done = False
           try:
               stamp = d.datetime.fromisoformat(json.loads(Path('koica_scan_status.json').read_text())['last_complete'])
-              done = stamp.astimezone(tz).date() == d.datetime.now(tz).date() and Path('koica_plan.xlsx').is_file() and Path('index.html').is_file()
+              done = due <= stamp.astimezone(tz) <= now and Path('koica_plan.xlsx').is_file() and Path('index.html').is_file()
           except (OSError, ValueError, KeyError, TypeError):
               pass
-          needed = os.environ['EVENT'] == 'workflow_dispatch' or not done
+          needed = os.environ['MANUAL'] == 'true' or (now >= due and not done)
           with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
               f.write('needed=' + str(needed).lower() + '\n')
           print('Collection needed:', needed)
