@@ -1745,6 +1745,13 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 stamp = parse_datetime_safe(val_to_fmt) if c in ("진행일자", "규격공개일시", "공고일시", "등록일시", "개찰일시", "마감일시", "의견등록마감일", "발굴 등록일") else None
                 sort_attr = f' data-sort-time="{int(stamp.timestamp())}"' if stamp else ""
                 tds.append(f'<td class="{cls}" data-label="{html.escape(display_label(c), quote=True)}" data-field="{html.escape(c, quote=True)}"{sort_attr}>{fmt_cell(tab_name, row, c, val_to_fmt)}</td>')
+            if tab_name == "3. 본규격" and "공유" in headers:
+                share_cell = tds[headers.index("공유")]
+                if "<button " in share_cell:
+                    share_button = share_cell.split(">", 1)[1].rsplit("</td>", 1)[0].replace('class="copy-btn"', 'class="copy-btn desktop-inline-share"', 1)
+                    title_idx = next((i for i, col in enumerate(headers) if col in TITLE_COLS), None)
+                    if title_idx is not None:
+                        tds[title_idx] = tds[title_idx].replace("</td>", share_button + "</td>", 1)
             cat = html.escape(str(row.get("사업분야", ""))) if "사업분야" in df.columns else ""
             amt_attr = get_row_amount(row)
             row_key = extract_key_from_row(row)
