@@ -637,3 +637,9 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) section.view table.card-table td :is(.read-target,.org-val,.company-val,.date-val,.spec-links,.notice-change-preview){white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important;flex-wrap:nowrap!important;}
  html:not([data-layout="mobile"]) section.view table.card-table td :is(.read-target,.org-val,.company-val,.notice-change-preview){max-width:100%;overflow:hidden;text-overflow:ellipsis;}
 }
+
+/* Shared desktop action button dimensions across all sheets. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body section.view table td :is(.copy-btn,.stage-next,.org-btn,.desktop-inline-share),
+ html:not([data-layout="mobile"]) body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-4) table.card-table tbody td.card-title > :is(.copy-btn,.stage-next,.org-btn,.desktop-inline-share){font-size:10px!important;line-height:12px!important;height:16px!important;min-height:16px!important;max-height:16px!important;padding:1px 4px!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;white-space:nowrap!important;font-weight:400!important;border-width:1px!important;border-radius:4px!important;vertical-align:middle!important;align-items:center!important;justify-content:center!important;flex:0 0 auto!important;transform:none!important;}
+}
