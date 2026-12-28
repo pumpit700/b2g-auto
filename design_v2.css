@@ -926,8 +926,7 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
 /* Approved card badge sizing: match the existing history button.
    Card layouts only; preserve colors, text-dependent widths and existing actions. */
 @media(max-width:1024px){
- html:root body #view-g2b .table-wrap table.card-table tbody tr>td:not(.card-title) :is(.new-badge,.amend-badge,.dday,.st-badge,.notice-kind-badge,.copy-btn,.org-btn,.stage-next,.dl-btn,.spec-alternate,.spec-copy),
- html:root body section.view .table-wrap table.card-table tbody tr>td :is(.new-badge,.amend-badge,.dday,.st-badge,.notice-kind-badge,.copy-btn,.org-btn,.stage-next,.dl-btn,.spec-alternate,.spec-copy){
+ html:root body section.view:is(#view-g2b,#view-changes,#view-koica,#view-ext,#view-stats) .table-wrap table.card-table tbody tr>td :is(.new-badge,.amend-badge,.dday,.st-badge,.notice-kind-badge,.copy-btn,.org-btn,.stage-next,.dl-btn,.spec-alternate,.spec-copy):not([hidden],.desktop-inline-share,.koica-title-copy){
   box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
   font-size:10px!important;line-height:12px!important;height:18px!important;min-height:18px!important;max-height:18px!important;
   min-width:37px!important;width:auto!important;padding:2px 8px!important;border-radius:5px!important;white-space:nowrap!important;flex:0 0 auto!important;
@@ -936,7 +935,7 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
  html:root body #view-g2b td[data-label="규격서첨부"] .spec-links :is(.dl-btn,.spec-alternate){height:18px!important;min-height:18px!important;max-height:18px!important;padding:2px 8px!important;font-size:10px!important;line-height:12px!important;}
  html:root body section.view .table-wrap table.card-table tbody tr>td :is(.desktop-inline-share,.koica-title-copy){display:none!important;}
  html:root body section.view .table-wrap table.card-table tbody tr>td .new-badge[hidden]{display:none!important;}
- html:root body section.view .table-wrap table.card-table tbody tr>td.card-title>:is(.copy-btn,.stage-next,.notice-history-btn){transform:none!important;}
+ html:root body section.view:is(#view-g2b,#view-changes,#view-koica,#view-ext,#view-stats) .table-wrap table.card-table tbody tr>td.card-title>:is(.copy-btn,.stage-next,.notice-history-btn){transform:none!important;}
  html:root body section.view .table-wrap table.card-table tbody tr>td[data-label="규격서첨부"] .spec-links,
  html:root body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4,#panel-5) .table-wrap table.card-table tbody tr>td[data-field="규격서첨부"] .spec-links{flex-wrap:wrap!important;justify-content:flex-end;overflow:visible!important;min-width:0;max-width:100%;}
 }
