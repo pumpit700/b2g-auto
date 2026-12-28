@@ -720,3 +720,15 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) body #panel-4 table.card-table tbody td:is([data-field="마감/발주시기"],[data-field="등록일시"],[data-field="발굴 등록일"]){white-space:nowrap!important;text-overflow:clip!important;}
  html:not([data-layout="mobile"]) body #panel-4 table.card-table tbody td .date-val{white-space:nowrap!important;display:inline-block!important;vertical-align:middle!important;}
 }
+
+/* Approved desktop favorites group headers; retain status selector and behavior. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body #panel-4 .progress-group-row>td{padding:3px 8px!important;background:var(--card)!important;}
+ html:not([data-layout="mobile"]) body #panel-4 .progress-group-toggle{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:8px!important;background:var(--row-alt)!important;border:0!important;border-left:3px solid currentColor!important;border-radius:3px!important;padding:4px 8px!important;min-height:0!important;white-space:nowrap!important;text-align:left!important;}
+ html:not([data-layout="mobile"]) body #panel-4 .progress-group-toggle>span:nth-child(2){font-size:13.5px!important;font-weight:700!important;white-space:nowrap!important;line-height:1.3!important;}
+ html:not([data-layout="mobile"]) body #panel-4 .progress-group-toggle>.progress-group-count{font-size:12px!important;font-weight:500!important;white-space:nowrap!important;}
+ html:not([data-layout="mobile"]) body #panel-4 .progress-group-toggle>.progress-group-arrow{font-size:13px!important;flex:none!important;}
+ html:not([data-layout="mobile"]) body #panel-4 table.card-table th[data-field="발굴 진행상태"]{width:144px!important;min-width:144px!important;}
+ html:not([data-layout="mobile"]) body #panel-4 table.card-table td[data-field="발굴 진행상태"]{white-space:nowrap!important;}
+ html:not([data-layout="mobile"]) body #panel-4 table.card-table td[data-field="발굴 진행상태"] .progress-select{width:124px!important;min-width:124px!important;max-width:124px!important;white-space:nowrap!important;box-sizing:border-box!important;}
+}
