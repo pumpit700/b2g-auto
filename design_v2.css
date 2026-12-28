@@ -546,3 +546,9 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table
 #panel-4 table.card-table td select{max-width:100%;}
 #panel-4 table.card-table td.card-title > button.copy-btn{font-size:10px!important;line-height:12px!important;padding:1px 4px!important;height:16px!important;min-height:0!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;}
 }
+
+/* Compact change-type badges; keep existing row layout and filters. */
+.notice-layout tr.notice-event[data-kind] td[data-label="변경유형"] .notice-kind-badge{display:inline-block;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:700;line-height:15px;white-space:nowrap;}
+.notice-layout tr[data-kind="재공고"] .notice-kind-badge{background:#e1edfc;color:#245b9b;}
+.notice-layout tr[data-kind="취소"] .notice-kind-badge{background:#fde4e4;color:#b42332;}
+.notice-layout tr[data-kind="정정"] .notice-kind-badge{background:#fff0d1;color:#92600d;}
