@@ -351,36 +351,83 @@
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'manual-refresh-button';
-    button.title = '나라장터 및 KOICA 전체 갱신';
+    button.title = '나라장터 즉시 갱신';
     button.setAttribute('aria-label', button.title);
     button.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5M4 13a8 8 0 0 0 14 5l3-3m0 5v-5h-5"/></svg>';
     button.style.cssText = 'display:grid;place-items:center;width:36px;height:36px;border:1px solid var(--border,#dce2e8);border-radius:10px;background:transparent;color:inherit;cursor:pointer;padding:0';
     refreshControl.replaceChildren(button);
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    async function followRun(runId, started) {
+      // Only public run metadata is read here. Credentials stay in Apps Script.
+      let complete = false;
+      for (let i = 0; i < 42; i++) {
+        await wait(complete ? 8000 : i < 8 ? 15000 : 45000);
+        try {
+          if (!complete && Number.isSafeInteger(runId)) {
+            const r = await fetch('https://api.github.com/repos/pumpit700/b2g-auto/actions/runs/'+runId,
+              {cache:'no-store', credentials:'omit', signal:AbortSignal.timeout(12000)});
+            if (r.ok) {
+              const run = await r.json();
+              if (run.status !== 'completed') {
+                notify(run.status === 'in_progress' ? '나라장터 수집·게시 중…' : '나라장터 수집 대기 중…');
+                continue;
+              }
+              if (run.conclusion !== 'success') return '나라장터 수집 또는 게시 실패 · 실행 번호 '+runId;
+              started = Date.parse(run.created_at) || started;
+              complete = true;
+            }
+          }
+          if (!complete && i % 3 !== 2) continue;
+          const page = new URL(location.href);
+          page.searchParams.set('_g2b', String(Date.now()));
+          const res = await fetch(page, {cache:'no-store', signal:AbortSignal.timeout(30000)});
+          if (!res.ok) continue;
+          const match = (await res.text()).match(/const REFRESH_DATA\s*=\s*(\{[^\n]+\});/);
+          if (!match) continue;
+          const next = JSON.parse(match[1]);
+          if (!(Date.parse(next.attempt) >= started)) continue;
+          if (!next.complete || !(Date.parse(next.last) >= started))
+            return '일부 나라장터 자료를 수집하지 못해 이전 완료 시각을 유지합니다.';
+          notify('나라장터 갱신 완료 · 새 화면을 불러옵니다.');
+          location.replace(page.href);
+          return '';
+        } catch (_) { /* A status check can be retried without dispatching again. */ }
+      }
+      return '나라장터 게시 확인이 지연되고 있습니다. 잠시 뒤 수집 시각을 확인하세요.';
+    }
     button.onclick = async () => {
       if (!isAdmin() || button.disabled) return;
       button.disabled = true;
       button.setAttribute('aria-busy','true');
       const spin = button.querySelector('svg').animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:1000,iterations:Infinity});
-      notify('전체 갱신 요청 중…');
-      let accepted = false;
+      notify('나라장터 즉시 수집 요청 중…');
       try {
-        const options = await signed({id:'1:manual-refresh',active:true});
-        const response = await fetch(endpoint+'?action=refresh', {...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
+        const started = Math.floor(Date.now()/1000)*1000;
+        const options = await signed({id:'1:manual-g2b',active:true});
+        const response = await fetch(endpoint+'?action=g2bRefresh', {...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
         const data = await response.json();
         if (data.ok && data.status === 'queued') {
-          accepted = true;
-          notify('전체 수집 요청 접수 · 수집 완료 후 최신 데이터가 게시됩니다.',8000);
-        } else {
-          notify(data.error===429?'최근 갱신 요청이 있습니다. 잠시 후 다시 시도하세요.':data.error===403?'관리자 등록을 확인하세요.':data.error===409?'최신 관리자 상태 확인 후 다시 시도하세요.':'갱신 요청 실패 · GitHub 실행 상태를 확인하세요.',8000);
-          if(data.error===409) sync();
+          notify('나라장터 요청 접수 · 게시 후 자동으로 화면이 바뀝니다.');
+          const message = await followRun(data.runId, started);
+          if (message) notify(message,12000);
+          return;
         }
+        if (data.error===409) sync();
+        const reasons = {
+          403:'이 브라우저의 관리자 등록을 확인하세요.',
+          409:'관리자 정보가 바뀌었습니다. 동기화 후 다시 눌러주세요.',
+          429:'이미 갱신을 요청했습니다. 잠시 뒤 다시 시도하세요.',
+          503:'관리자 웹 앱 연결 또는 실행 권한을 확인하세요.',
+          missing_token:'관리자 웹 앱에 GitHub 토큰이 설정되지 않았습니다.',
+          dispatch:'나라장터 실행 요청이 거부됐습니다. HTTP '+data.status
+        };
+        notify(reasons[data.error] || '나라장터 수동 갱신용 Apps Script 배포를 확인하세요.',10000);
       } catch (_) {
-        notify('갱신 요청 결과를 확인하지 못했습니다. 중복 실행 전 GitHub 상태를 확인하세요.',8000);
+        notify('수집 요청 결과를 확인하지 못했습니다. 잠시 뒤 수집 시각을 확인하세요.',10000);
       } finally {
         spin.cancel();
         button.removeAttribute('aria-busy');
-        if (accepted) setTimeout(()=>{button.disabled=false;},300000);
-        else button.disabled=false;
+        button.disabled=false;
       }
     };
   }

@@ -249,4 +249,43 @@ function specResponse_(url) {
 function doGet(e) {
   return e.parameter.spec !== undefined ? specResponse_(e.parameter.spec) : serve_(e,false);
 }
-function doPost(e) { return serve_(e,true); }
+function doPost(e) {
+  const action = e.parameter && e.parameter.action;
+  if (action !== 'g2bRefresh' && action !== 'refresh') return serve_(e, true);
+  const lock = LockService.getScriptLock();
+  try {
+    if (!lock.tryLock(8000)) return json_({error:503});
+    const properties = PropertiesService.getScriptProperties();
+    const config = properties.getProperties();
+    const op = verify_(e.postData && e.postData.contents, config);
+    const expected = action === 'g2bRefresh' ? '1:manual-g2b' : '1:manual-refresh';
+    if (!op || op.id !== expected || op.active !== true || op.origin !== 'https://pumpit700.github.io')
+      return json_({error:403});
+    return requestG2b_(op, config, properties);
+  } catch (_) { return json_({error:503}); }
+  finally { if (lock.hasLock()) lock.releaseLock(); }
+}
+
+// Accept only the signed, fixed G2B command. Never forward a URL or inputs from the client.
+function requestG2b_(op, config, properties) {
+  const token = (config.GITHUB_TOKEN || '').trim();
+  if (!token) return json_({error:'missing_token'});
+  const now = Date.now();
+  if (now - Number(config.g2bRequestedAt || 0) < 60000)
+    return json_({error:429});
+  if (op.time <= Number(config.g2bLastRequest || 0)) return json_({error:429});
+  const response = UrlFetchApp.fetch('https://api.github.com/repos/pumpit700/b2g-auto/actions/workflows/run_scan.yml/dispatches', {
+    method:'post', followRedirects:false, muteHttpExceptions:true, contentType:'application/json',
+    headers:{Authorization:'Bearer '+token, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2026-03-10'},
+    payload:JSON.stringify({ref:'main',inputs:{recovery:false,history_batch:'0'}})
+  });
+  const status = response.getResponseCode();
+  if (status !== 200 && status !== 204) return json_({error:'dispatch',status:status});
+  properties.setProperty('g2bRequestedAt', String(now));
+  properties.setProperty('g2bLastRequest', String(op.time));
+  let runId = null;
+  if (status === 200) {
+    try { runId = JSON.parse(response.getContentText()).workflow_run_id; } catch (_) {}
+  }
+  return json_({ok:true,status:'queued',runId:runId});
+}
