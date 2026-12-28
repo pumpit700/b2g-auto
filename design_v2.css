@@ -610,3 +610,11 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) #view-home .home-summary .home-metric:nth-child(n) .metric-value{margin:0;line-height:34px;}
  html:not([data-layout="mobile"]) #view-home .home-summary .home-metric:nth-child(n) .metric-note{margin:0;line-height:1.5;align-self:start;}
 }
+
+/* Main bid share placement: retain original mobile and tablet column. */
+#panel-2 .desktop-inline-share{display:none!important;}
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) #panel-2 th[data-field="공유"],html:not([data-layout="mobile"]) #panel-2 td[data-label="공유"]{display:none!important;}
+ html:not([data-layout="mobile"]) #panel-2 td.card-title > .desktop-inline-share{display:inline-block!important;margin-left:5px;vertical-align:middle;}
+ html:not([data-layout="mobile"]) #view-g2b #panel-2 table.card-table td.card-title:has(.desktop-inline-share) .read-target{max-width:calc(100% - var(--badge,0px) - var(--stage,0px) - 55px)!important;}
+}
