@@ -552,3 +552,12 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table
 .notice-layout tr[data-kind="재공고"] .notice-kind-badge{background:#e1edfc;color:#245b9b;}
 .notice-layout tr[data-kind="취소"] .notice-kind-badge{background:#fde4e4;color:#b42332;}
 .notice-layout tr[data-kind="정정"] .notice-kind-badge{background:#fff0d1;color:#92600d;}
+
+/* Reserve room for every attachment control on desktop. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table th[data-field="규격서첨부"]{width:190px!important;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table th:is([data-field="사업명"],[data-field="품명/사업명"],[data-field="공고명"]){width:26%!important;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table td[data-field="규격서첨부"]{white-space:normal!important;overflow:visible!important;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table td[data-field="규격서첨부"] .spec-links{display:flex;flex-wrap:wrap!important;gap:4px;white-space:normal!important;}
+html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table td[data-field="규격서첨부"] .dl-btn{flex:0 0 auto;white-space:nowrap;}
+}
