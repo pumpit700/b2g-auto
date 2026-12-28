@@ -624,5 +624,6 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="등록일시"],[data-field="공고일시"],[data-field="규격공개일시"],[data-field="마감일시"],[data-field="의견등록마감일"]){width:155px!important;}
  html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td:is([data-field="등록일시"],[data-field="공고일시"],[data-field="규격공개일시"],[data-field="마감일시"],[data-field="의견등록마감일"]){white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:normal!important;}
  html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table td .date-val{display:inline-block;white-space:nowrap!important;max-width:none!important;overflow:visible!important;text-overflow:clip!important;}
- html:not([data-layout="mobile"]) #view-g2b :is(#panel-0,#panel-1,#panel-2) table.card-table th:is([data-field="사업명"],[data-field="품명/사업명"],[data-field="공고명"]){width:auto!important;}
+ html:not([data-layout="mobile"]) #view-g2b #panel-0 table.card-table th:is([data-field="사업명"],[data-field="품명/사업명"],[data-field="공고명"]){width:34%!important;}
+ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-table th:is([data-field="사업명"],[data-field="품명/사업명"],[data-field="공고명"]){width:26%!important;}
 }
