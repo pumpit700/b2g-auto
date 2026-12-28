@@ -913,3 +913,12 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
 
 /* Keep desktop notice-change scrollbars within the viewport. */
 @media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout="mobile"]) body #view-changes .notice-layout > .table-wrap{max-height:var(--notice-available-height,calc(100vh - 190px))!important;overflow-x:auto!important;overflow-y:auto;}}
+
+/* KOICA desktop title: reuse the existing scope tooltip and compact copy button. */
+#view-koica .koica-title-copy{display:none!important;}
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body #view-koica table.card-table .koica-title-wrap{display:inline-flex;align-items:center;gap:8px;max-width:100%;min-width:0;vertical-align:middle;overflow:hidden;}
+ html:not([data-layout="mobile"]) body #view-koica table.card-table:not([data-column-resized]) .koica-title-wrap{max-width:500px;}
+ html:not([data-layout="mobile"]) body #view-koica table.card-table .koica-title-text{display:block;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help;}
+ html:not([data-layout="mobile"]) body #view-koica table.card-table .koica-title-copy{display:inline-flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:center!important;font-size:10px!important;font-weight:400!important;line-height:12px!important;height:16px!important;min-height:16px!important;max-height:16px!important;padding:1px 4px!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;border:1px solid #CBD5E1!important;border-radius:4px!important;background:#F1F5F9!important;color:#2563EB!important;white-space:nowrap!important;margin:0!important;vertical-align:middle!important;transform:none!important;}
+}
