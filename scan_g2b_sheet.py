@@ -2009,7 +2009,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .is-read {{ opacity: 0.45 !important; }}
   .ext-ico {{ margin-left: 4px; font-size: 11px; color: var(--muted); font-weight: 700; }}
   .copy-btn, .org-btn {{ margin-left: 6px; padding: 2px 8px; font-size: 10.5px; border: 1px solid var(--border); background: var(--row-alt); color: var(--primary); font-weight: 600; border-radius: 7px; cursor: pointer; vertical-align: middle; white-space: nowrap; }}
-  .notice-layout button.org-btn.notice-history-btn {{ display: inline-flex; align-items: center; justify-content: center; font-size: 9px !important; line-height: 12px !important; height: 16px !important; min-height: 0 !important; padding: 0 3px !important; margin-left: 4px; border-radius: 4px; vertical-align: middle; white-space: nowrap; }}
+  .notice-layout button.org-btn.notice-history-btn {{ margin-left: 6px; padding: 2px 8px; font-size: 10.5px; line-height: normal; height: auto; min-height: 0; }}
   .copy-btn.big {{ padding: 6px 12px; font-size: 12px; background: var(--primary); color: #fff; border-color: var(--primary); border-radius: 9px; }}
   .new-badge {{ display: inline-block; margin-right: 5px; padding: 2px 6px; font-size: 10px; font-weight: 800; color: #fff; background: var(--red); border-radius: 6px; vertical-align: middle; }}
   .amend-badge {{ display: inline-block; margin-left: 4px; padding: 2px 6px; font-size: 10px; font-weight: 700; color: #c2410c; background: #ffedd5; border-radius: 5px; }}
