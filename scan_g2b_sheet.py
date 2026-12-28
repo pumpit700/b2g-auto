@@ -1892,7 +1892,6 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     stats_html = build_awards_stats_html(df_aw_tmp)
     org_hist_json = json.dumps(org_history_map, ensure_ascii=False).replace("<", "\\u003c")
 
-    sheet_btn_sidebar = f'<a class="nav-btn admin-sheet-link" href="{html.escape(sheet_url, quote=True)}" target="_blank" rel="noopener"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M10 3v18"/></svg><span>관리자 시트 열기</span><span aria-hidden="true">↗</span></a>' if sheet_url else ""
     sheet_admin_btn = f'<a class="admin-btn primary" href="{html.escape(sheet_url)}" target="_blank" rel="noopener">관리자시트 열기</a>' if sheet_url else '<span class="muted">구글 시트 URL이 연결되지 않았습니다.</span>'
     g2b_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_scan.yml"
     koica_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_koica.yml"
@@ -1955,6 +1954,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   .sidebar-actions {{ display:flex; flex-shrink:0; align-items:center; gap:2px; }}
   .sidebar-actions .theme-btn {{ padding:5px; border:0; box-shadow:none; }}
   .sidebar-footer .nav-btn {{ margin:0; padding:10px 14px; flex-shrink:0; }}
+  .sidebar-footer .nav-btn[data-view="admin"], .sidebar-footer .nav-btn[data-view="admin"] > span {{ font-size:12.5px; }}
   .admin-sheet-link {{ text-decoration:none; display:flex; align-items:center; gap:8px; }}
   .admin-sheet-link span:last-child {{ margin-left:auto; }}
   [data-admin-only][hidden] {{ display:none!important; }}
@@ -2507,7 +2507,6 @@ function toggleLayout(){{
   <button class="nav-btn" data-view="stats" onclick="openView('stats', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18 M7 16v-5 M12 16V6 M17 16v-8"/></svg><span>낙찰 통계</span></button>
   <div class="sidebar-footer" data-admin-only {"hidden" if live else ""}>
     <button class="nav-btn" data-view="admin" onclick="openView('admin', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg><span>관리자 메뉴</span></button>
-    {sheet_btn_sidebar}
   </div>
 </nav>
 <div class="main">
