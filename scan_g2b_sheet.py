@@ -3228,22 +3228,36 @@ def run_scan():
 
     def fetch_awards_1year(base_url, api_path, category_name):
         items_all = []
-        cur_end = today
-        while cur_end.date() > award_cutoff_date:
-            cur_start = max(
-                cur_end - datetime.timedelta(days=29),
-                datetime.datetime(award_cutoff_date.year, award_cutoff_date.month, award_cutoff_date.day, 0, 0, tzinfo=KST),
-            )
-            ep = {
-                "inqryBgnDt": cur_start.strftime("%Y%m%d0000"),
-                "inqryEndDt": cur_end.strftime("%Y%m%d2359"),
-            }
-            items_all.extend(fetch_g2b_api(base_url, api_path, category_name, extra_params=ep, max_pages=10))
-            cur_end = cur_start - datetime.timedelta(days=1)
+        api_key = (api_path, category_name)
+        complete = True
+        def collect(first, last):
+            nonlocal complete
+            ep = {"inqryBgnDt": first.strftime("%Y%m%d0000"),
+                  "inqryEndDt": last.strftime("%Y%m%d2359")}
+            rows = fetch_g2b_api(base_url, api_path, category_name, extra_params=ep, max_pages=30)
+            if not API_COMPLETE.get(api_key, False):
+                if first < last:
+                    mid = first + datetime.timedelta(days=(last-first).days//2)
+                    collect(first, mid)
+                    collect(mid + datetime.timedelta(days=1), last)
+                    return
+                complete = False
+                print(f"   [낙찰결과 수집 불완전] {category_name} {first}")
+            items_all.extend(rows)
+        current = today.date()
+        for offset in range(7):
+            day = current - datetime.timedelta(days=offset)
+            collect(day, day)
+        last = current - datetime.timedelta(days=7)
+        while last >= award_cutoff_date:
+            first = max(award_cutoff_date, last - datetime.timedelta(days=6))
+            collect(first, last)
+            last = first - datetime.timedelta(days=1)
+        API_COMPLETE[api_key] = complete
         return items_all
 
 
-    print("   -> 낙찰결과 최근 1년치(30일 단위 분할) 수집 중...")
+    print("   -> 낙찰결과 당일 우선 및 최근 1년 분할 수집 중...")
     award_tasks = [
         (scs_base, "getScsbidListSttusThng", "물품"),
         (scs_base, "getScsbidListSttusServc", "용역"),
@@ -3259,6 +3273,7 @@ def run_scan():
             except Exception as e:
                 print(f"   -> 낙찰결과 1년치 수집 중 오류: {e}")
 
+    print("   -> 낙찰결과 수집 상태: " + ", ".join(f"{cat}: {'완료' if API_COMPLETE.get((path, cat), False) else '불완전'}" for _, path, cat in award_tasks))
     print("2. 타겟 사업 분류 중...")
     filtered_plans = [p for p in raw_plans if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
     filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords)]
@@ -3484,12 +3499,12 @@ def run_scan():
             match_source = "본규격일치"
         elif t_key and t_key in plan_prespec_keys:
             match_source = "발주/사전/본일치"
-        elif match_keywords(title, org, exclude_keywords):
+        elif match_keywords(title, org, exclude_keywords, a.get("업무구분", "")):
             match_source = "키워드"
         else:
             continue
 
-        info = fallback_classify(title, org, exclude_keywords)
+        info = (ict_construction_classify(title) if a.get("업무구분") == "공사" else None) or fallback_classify(title, org, exclude_keywords)
         if match_source == "키워드" and info.get("사업분야") == "제외":
             continue
 
