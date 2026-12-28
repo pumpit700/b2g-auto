@@ -1301,6 +1301,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     cell_links = cell_links or {}
     # Restore the five-calendar-day display at the source, including home counts.
     cutoff = today_date - datetime.timedelta(days=4)
+    # Preserve full award history independently of the five-day list.
+    df_aw_history = tabs_dict.get("6. 낙찰결과", pd.DataFrame()).copy()
     def recent_display(name, df):
         field = NOTICE_DATE_FIELDS.get(name, "")
         if name == "5. 발굴대상 사업" or field not in df.columns:
@@ -1333,7 +1335,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     return True
         return False
 
-    df_aw_tmp = tabs_dict.get("6. 낙찰결과", pd.DataFrame())
+    df_aw_tmp = df_aw_history
     org_history_map = build_org_history_map(df_aw_tmp)
     company_history_map = {}
     for org, info in org_history_map.items():
@@ -2881,6 +2883,9 @@ function toggleLayout(){{
     document.querySelectorAll('.nav-btn[data-view="g2b"]').forEach(b => b.classList.toggle('active', Number(b.dataset.tab) === navIndex));
     document.querySelectorAll('.tab-btn').forEach((b, i) => {{ b.classList.toggle('active', i === idx); b.setAttribute('aria-pressed', String(i === idx)); }});
     document.querySelectorAll('.panel').forEach((p, i) => p.classList.toggle('active', i === idx));
+    const listPeriod = document.getElementById('listPeriod');
+    if(idx===5) listPeriod.value='5';
+    listPeriod.disabled=idx===5;
     applyFilter();
   }}
   function openTab(idx) {{ if(homeListMode==='new'&&idx===2)homeListMode='';pushViewState('g2b',idx);renderTab(idx); }}
