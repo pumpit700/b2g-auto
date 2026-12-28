@@ -13,6 +13,7 @@ from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 from pathlib import Path
 from share_preview import build_share_page
+import ict_monitoring as ict
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dashboard_support import (business_day, new_expiry, read_json, write_json, update_state, market_payload, status_payload, iso_label, STATE, KOICA_STATE, BUCKETS, THEME_CSS, MARKET_JS, parse_kst_datetime, project_identity, stage_successors, date_sort_key)
 
@@ -79,6 +80,7 @@ FINAL_SHEET_ORDER = [
     "6. 낙찰결과",
     "모니터링 키워드",
     "제외키워드",
+    ict.SHEET,
 ]
 
 
@@ -1912,6 +1914,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     main_bid_scroll_js = "(()=>{\n const panel=document.querySelector('#view-g2b #panel-2');\n const wrap=panel?.querySelector(':scope > .table-wrap');\n if(!wrap)return;\n const view=panel.closest('.view');\n const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\n let queued=false;\n function update(){\n  if(!mq.matches||document.documentElement.dataset.layout==='mobile'||!wrap.getClientRects().length){wrap.style.removeProperty('--main-bid-available-height');return;}\n  const top=wrap.getBoundingClientRect().top+window.scrollY;\n  const padding=parseFloat(getComputedStyle(panel).paddingBottom)||0;\n  const height=Math.max(80,Math.floor(window.innerHeight-top-Math.max(8,padding)))+'px';\n  if(wrap.style.getPropertyValue('--main-bid-available-height')!==height)wrap.style.setProperty('--main-bid-available-height',height);\n }\n function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;update();});}\n const ro=new ResizeObserver(schedule);\n for(const el of [panel,document.querySelector('.main > header'),view.querySelector('.toolbar'),panel.querySelector('.current-tab-cap'),panel.querySelector('.share-notice')])if(el)ro.observe(el);\n const mo=new MutationObserver(schedule);\n for(const el of [panel,view,document.documentElement])mo.observe(el,{attributes:true,attributeFilter:['class','data-layout','hidden','style']});\n window.addEventListener('resize',schedule);mq.addEventListener('change',schedule);schedule();\n})();"
     koica_scope_hover_js = "(()=>{\nconst mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\nconst active=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';\nlet popup=null,anchor=null,timer=0;\nfunction close(){clearTimeout(timer);popup?.remove();popup=null;anchor=null;}\nfunction schedule(){clearTimeout(timer);timer=setTimeout(close,150);}\nfunction show(el){if(!active())return;if(anchor===el){clearTimeout(timer);return;}close();const value=el.textContent.trim();if(!value)return;anchor=el;popup=document.createElement('div');popup.className='koica-scope-popup';popup.setAttribute('role','tooltip');const heading=document.createElement('strong');heading.textContent=el.matches('.koica-title-text')?'발주명':'입찰범위';const content=document.createElement('div');content.textContent=value;popup.append(heading,content);document.body.append(popup);const r=el.getBoundingClientRect(),p=popup.getBoundingClientRect();popup.style.left=Math.max(12,Math.min(r.left,innerWidth-p.width-12))+'px';popup.style.top=Math.max(12,Math.min(r.bottom+5,innerHeight-p.height-12))+'px';popup.addEventListener('mouseenter',()=>clearTimeout(timer));popup.addEventListener('mouseleave',schedule);}\nconst selector='#view-koica .koica-scope, #view-koica .koica-title-text';\ndocument.addEventListener('mouseover',e=>{const el=e.target.closest?.(selector);if(el)show(el);});\ndocument.addEventListener('mouseout',e=>{if(anchor&&anchor.contains(e.target)&&!anchor.contains(e.relatedTarget))schedule();});\ndocument.addEventListener('focusin',e=>{if(e.target.matches?.(selector))show(e.target);});\ndocument.addEventListener('focusout',e=>{if(e.target===anchor)schedule();});\ndocument.addEventListener('keydown',e=>{if(e.key==='Escape')close();});\ndocument.addEventListener('scroll',e=>{if(!popup?.contains(e.target))close();},true);window.addEventListener('resize',close);\nfunction sync(){document.querySelectorAll(selector).forEach(el=>{if(active())el.tabIndex=0;else el.removeAttribute('tabindex');});if(!active())close();}\nmq.addEventListener('change',sync);new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:['data-layout']});sync();\n})();"
     design_css = Path(__file__).with_name('design_v2.css').read_text(encoding='utf-8')
+    design_css += '\n' + Path(__file__).with_name('ict_product_admin.css').read_text(encoding='utf-8')
     page = f'''<!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -2585,7 +2588,7 @@ function toggleLayout(){{
     {star_admin}
     <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (등록된 관리자 브라우저에서 발굴 진행상태 변경 가능. Apps Script 업데이트 필요.)</p></div>
     <div class="admin-grid" data-admin-only {"hidden" if live else ""}>
-      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}<button type="button" class="admin-btn primary" id="keywordAdmin" data-admin-only hidden>키워드 관리</button></div>
+      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}<button type="button" class="admin-btn primary" id="keywordAdmin" data-admin-only hidden>키워드 관리</button><button type="button" class="admin-btn primary" id="ictProductAdmin" data-admin-only hidden>모니터링 품목코드</button></div>
       <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a></div>
       <div class="admin-card"><h3>3. 코이카 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn green" href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">코이카 강제 갱신</a></div>
     </div>
@@ -3258,6 +3261,7 @@ def run_scan():
     prev_tracking_map = load_prev_tracking_stages(sh)
     watch_keywords = load_and_style_watch_keywords(sh)
     exclude_keywords = load_and_style_exclude_keywords(sh)
+    products = ict.load_products(sh, gspread.WorksheetNotFound)
     df_favorites, fav_keys, fav_title_keys = load_and_sync_favorites_gsheet(sh)
 
     print("1. 나라장터 API 수집 중 (동시 4개, 타임아웃 30초, 최대 3회 재시도)...")
@@ -3295,6 +3299,15 @@ def run_scan():
     raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", []) + results_map.get("plan_cnstwk", [])
     raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", []) + results_map.get("pre_cnstwk", [])
     raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", []) + results_map.get("bid_cnstwk", [])
+    # Explicit opt-in until the real API response fields and quota are checked.
+    ict_extra_ok = True
+    if os.environ.get("ICT_EXTRA_QUERY_ENABLED") == "1":
+        ict_extra_ok = ict.collect_extra(raw_prespec, raw_bids, products, fetch_g2b_api,
+            API_COMPLETE, prespec_base, bid_base, start_dt, end_dt)
+        print("   -> ICT 품목 추가 조회:", "완료" if ict_extra_ok else "일부 조회 불완전")
+    else:
+        print("   -> ICT 품목 상세조회 미활성화: 목록 응답 품목코드 및 추가 사업명만 적용")
+
 
 
     df_old_awards = load_existing_sheet_df(sh, "6. 낙찰결과")
@@ -3349,9 +3362,9 @@ def run_scan():
 
     print("   -> 낙찰결과 수집 상태: " + ", ".join(f"{cat}: {'완료' if API_COMPLETE.get((path, cat), False) else '불완전'}" for _, path, cat in award_tasks))
     print("2. 타겟 사업 분류 중...")
-    filtered_plans = [p for p in raw_plans if match_keywords(plan_search_text(p), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
-    filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
-    filtered_bids = [b for b in raw_bids if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, b.get("업무구분", ""))]
+    filtered_plans = [p for p in raw_plans if ict.include(p, p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords, products, match_keywords, plan_search_text(p))]
+    filtered_prespec = [p for p in raw_prespec if ict.include(p, p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords, products, match_keywords)]
+    filtered_bids = [b for b in raw_bids if ict.include(b, b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, products, match_keywords)]
 
     plan_texts = [f"{plan_search_text(p)} (기관: {p.get('orderInsttNm', '') or p.get('dminsttNm', '')})" for p in filtered_plans]
     pre_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '')})" for p in filtered_prespec]
@@ -3365,6 +3378,7 @@ def run_scan():
         org = p.get("orderInsttNm", "") or p.get("dminsttNm", "")
         search_title = plan_search_text(p)
         info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or computing_classify(search_title, org, exclude_keywords, p.get("업무구분", "")) or ai_cache.get(txt) or fallback_classify(search_title, org, exclude_keywords)
+        info = ict.classify_extra(p, title, org, exclude_keywords, products, info, match_keywords(search_title, org, exclude_keywords, p.get("업무구분", "")), search_title)
         if info.get("사업분야") != "제외":
             raw_amt = str(p.get("sumOrderAmt", "") or p.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3391,6 +3405,7 @@ def run_scan():
         title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
         org = p.get("orderInsttNm", "")
         info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or computing_classify(title, org, exclude_keywords, p.get("업무구분", "")) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        info = ict.classify_extra(p, title, org, exclude_keywords, products, info, match_keywords(title, org, exclude_keywords, p.get("업무구분", "")), title)
         if info.get("사업분야") != "제외":
             raw_amt = str(p.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3419,6 +3434,7 @@ def run_scan():
         title = str(b.get("bidNtceNm", ""))
         org = str(b.get("ntceInsttNm", "") or b.get("dminsttNm", ""))
         info = (ict_construction_classify(title) if b.get("업무구분") == "공사" else None) or computing_classify(title, org, exclude_keywords, b.get("업무구분", "")) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        info = ict.classify_extra(b, title, org, exclude_keywords, products, info, match_keywords(title, org, exclude_keywords, b.get("업무구분", "")), title)
         if info.get("사업분야") != "제외":
             raw_amt = str(b.get("presmptPrce", "") or b.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3448,6 +3464,8 @@ def run_scan():
         for p in raw_plans:
             title = str(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""))
             org = str(p.get("orderInsttNm", "") or p.get("dminsttNm", ""))
+            if ict.maintenance(title):
+                continue
             matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
             if matched_kw:
                 raw_amt = str(p.get("sumOrderAmt", "") or p.get("asignBdgtAmt", "")).replace(",", "").strip()
@@ -3469,6 +3487,8 @@ def run_scan():
         for p in raw_prespec:
             title = str(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""))
             org = str(p.get("orderInsttNm", ""))
+            if ict.maintenance(title):
+                continue
             matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
             if matched_kw:
                 raw_amt = str(p.get("asignBdgtAmt", "")).replace(",", "").strip()
@@ -3493,6 +3513,8 @@ def run_scan():
         for b in raw_bids:
             title = str(b.get("bidNtceNm", ""))
             org = str(b.get("ntceInsttNm", "") or b.get("dminsttNm", ""))
+            if ict.maintenance(title):
+                continue
             matched_kw = [kw for kw in watch_keywords if kw.upper() in f"{title} {org}".upper()]
             if matched_kw:
                 raw_amt = str(b.get("presmptPrce", "") or b.get("asignBdgtAmt", "")).replace(",", "").strip()
@@ -3568,6 +3590,8 @@ def run_scan():
         title = str(a.get("bidNtceNm", ""))
         org = str(a.get("dminsttNm", "") or a.get("ntceInsttNm", ""))
         bid_no = f"{a.get('bidNtceNo', '')}-{a.get('bidNtceOrd', '')}"
+        if ict.maintenance(title):
+            continue
         t_key = norm_title_key(title)
 
         if bid_no in bid_no_set:
@@ -3621,6 +3645,8 @@ def run_scan():
             df_awards = df_awards[df_awards["_tmp_dt"].apply(lambda d: d is None or d >= award_cutoff_date)].copy()
             df_awards = sorted_notice_frame(df_awards.drop(columns=["_tmp_dt"]), "개찰일시")
 
+    if not ict_extra_ok:
+        raise RuntimeError("ICT 품목 추가 조회 불완전: 기존 공고 시트 보호를 위해 저장 중단")
     print("3. 구글 시트(1~6번 + 모니터링/제외키워드) 업데이트 및 정렬 중...")
 
 
@@ -3721,7 +3747,8 @@ def run_scan():
             next_state["notice_backfill_30_complete"] = True
     next_state["notice_scan_complete"] = bid_complete
     if bid_complete:
-        notice_relevant = [{"공고번호": b.get("bidNtceNo", "")} for b in notice_rows if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, b.get("업무구분", ""))]
+        notice_relevant = [{"공고번호": b.get("bidNtceNo", "")} for b in notice_rows if ict.include(b, b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, products, match_keywords)]
+        notice_relevant.extend({"공고번호": b.get("bidNtceNo", "")} for b in filtered_bids)
         update_notice_changes(next_state, notice_rows, notice_relevant, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
         next_state["notice_last_complete"] = finished.isoformat(timespec="seconds")
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")

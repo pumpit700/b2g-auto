@@ -80,6 +80,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
           G2B_HISTORY_BATCH: ${{ inputs.history_batch || '0' }}
+          ICT_EXTRA_QUERY_ENABLED: ${{ vars.ICT_EXTRA_QUERY_ENABLED || '0' }}
           G2B_SCHEDULE: ${{ github.event.schedule }}
         run: python scan_g2b_sheet.py
 

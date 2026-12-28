@@ -251,6 +251,7 @@ function doGet(e) {
 }
 function doPost(e) {
   const action = e.parameter && e.parameter.action;
+  if (action === 'ictProducts') return ictProductRequest_(e);
   if (action !== 'g2bRefresh' && action !== 'refresh') return serve_(e, true);
   const lock = LockService.getScriptLock();
   try {

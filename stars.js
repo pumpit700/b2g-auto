@@ -394,6 +394,74 @@
     readSettings().catch(()=>{});
   }
 
+
+  // Product settings use the existing administrator signing key.
+  const ictProductButton = byId('ictProductAdmin');
+  if (ictProductButton) {
+    const dialog = document.createElement('dialog');
+    dialog.className='ict-product-dialog';
+    dialog.setAttribute('aria-labelledby','ictProductHeading');
+    dialog.innerHTML='<div class="ict-product-head"><h3 id="ictProductHeading">모니터링 품목코드</h3><button type="button" class="copy-btn" data-ict-close>닫기</button></div>'+
+      '<p class="ict-product-desc">등록된 세부품명번호와 일치하는 공고를 기존 공고 목록에 추가합니다. 유지보수 사업 및 기존 제외키워드는 수집하지 않습니다.</p>'+
+      '<p class="ict-product-status" role="status"></p>'+
+      '<form class="ict-product-add"><label><span>세부품명번호</span><input name="code" inputmode="numeric" pattern="[0-9]{10}" maxlength="10" required placeholder="10자리 코드"></label><label><span>세부품명</span><input name="name" maxlength="80" required placeholder="품목명"></label><button type="submit" class="admin-btn primary">등록</button></form>'+
+      '<div class="ict-product-search"><strong data-ict-count></strong><input type="search" aria-label="품목 검색" placeholder="품목명 또는 코드 검색"></div>'+
+      '<div class="ict-product-list" role="region" aria-label="등록된 품목"></div>';
+    document.body.append(dialog);
+    const status=dialog.querySelector('.ict-product-status'),list=dialog.querySelector('.ict-product-list');
+    const form=dialog.querySelector('form'),search=dialog.querySelector('input[type=search]');
+    let products=[],saving=false,loaded=false;
+    function setBusy(value) {
+      saving=value;
+      for(const el of dialog.querySelectorAll('input,button:not([data-ict-close])')) el.disabled=value||!loaded;
+    }
+    function render() {
+      list.replaceChildren();
+      dialog.querySelector('[data-ict-count]').textContent='등록 '+products.length+'개';
+      const q=search.value.trim().toLowerCase();
+      for(const item of products.filter(x=>(x.code+' '+x.name).toLowerCase().includes(q))) {
+        const row=document.createElement('div');row.className='ict-product-row';
+        const body=document.createElement('div'),name=document.createElement('strong'),code=document.createElement('small');
+        name.textContent=item.name;code.textContent=item.code;body.append(name,code);
+        if(['8111189901','8111229901'].includes(item.code)){
+          const note=document.createElement('small');note.textContent='유지보수 단독 매칭 제외';body.append(note);
+        }
+        const del=document.createElement('button');del.type='button';del.className='copy-btn';del.textContent='삭제';
+        del.setAttribute('aria-label',item.name+' 삭제');del.onclick=()=>save(item.code,item.name,false);
+        row.append(body,del);list.append(row);
+      }
+      if(!list.children.length)list.textContent='등록된 품목이 없습니다.';
+    }
+    async function response(res) {
+      if(!res.ok)throw Error('품목코드 연결 실패');
+      const data=await res.json();
+      if(!Array.isArray(data.products)||!data.products.every(x=>typeof x.code==='string'&&/^[0-9]{10}$/.test(x.code)&&typeof x.name==='string'))throw Error('품목코드 연결 실패 · Apps Script 업데이트 확인');
+      products=data.products;loaded=true;render();
+    }
+    async function save(code,name,active){
+      if(saving||!loaded||!isAdmin())return;
+      if(!/^[0-9]{10}$/.test(code)||!name.trim())return;
+      if(active&&products.some(x=>x.code===code)){status.textContent='이미 등록된 품목코드입니다.';return;}
+      setBusy(true);status.textContent='저장 중…';
+      try{
+        const options=await signed({id:'1:ict-products',code,name:name.trim(),active});
+        await response(await fetch(endpoint+'?action=ictProducts',{...options,credentials:'omit'}));
+        status.textContent='저장 완료 · 다음 나라장터 전체 갱신부터 적용';if(active)form.reset();
+      }catch(e){status.textContent=e.message;}finally{setBusy(false);}
+    }
+    form.addEventListener('submit',e=>{e.preventDefault();save(form.elements.code.value.trim(),form.elements.name.value.trim(),true);});
+    search.addEventListener('input',render);
+    dialog.querySelector('[data-ict-close]').onclick=()=>dialog.close();
+    ictProductButton.onclick=async()=>{
+      if(!isAdmin()||saving)return;
+      loaded=false;products=[];search.value='';render();setBusy(true);dialog.showModal();status.textContent='불러오는 중…';
+      try{
+        const options=await signed({id:'1:ict-products',active:true,read:true});
+        await response(await fetch(endpoint+'?action=ictProducts',{...options,credentials:'omit'}));status.textContent='';
+      }catch(e){status.textContent=e.message;}finally{setBusy(false);}
+    };
+  }
+
   // Manual collection uses the same signed administrator protocol as stars.
   const refreshControl = document.querySelector('.admin-refresh');
   if (refreshControl) {
