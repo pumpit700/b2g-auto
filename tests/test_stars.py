@@ -223,9 +223,9 @@ class Stars(unittest.TestCase):
                     self.assertAlmostEqual(latest['y'],fav['y'],delta=2)
                     self.assertAlmostEqual(latest['width'],fav['width'],delta=2)
                     self.assertAlmostEqual(latest['height'],fav['height'],delta=2)
-                expect(page.locator('#home-due')).to_have_count(0)
                 else:
                     self.assertGreater(page.locator('#home-latest').bounding_box()['width'],width*.8)
+                expect(page.locator('#home-due')).to_have_count(0)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
             for selector, label, cls in [
                 ('#home-latest [data-latest-stage="사전규격"] .home-title-link','사전규격','st-check'),
