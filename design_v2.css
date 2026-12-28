@@ -910,3 +910,6 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
   html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table td[data-field="발주/수요기관"]:has(.org-btn) > .org-val{max-width:calc(100% - 46px)!important;}
  }
 }
+
+/* Keep desktop notice-change scrollbars within the viewport. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout="mobile"]) body #view-changes .notice-layout > .table-wrap{max-height:var(--notice-available-height,calc(100vh - 190px))!important;overflow-x:auto!important;overflow-y:auto;}}
