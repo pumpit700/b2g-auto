@@ -590,3 +590,8 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) #panel-4 table.card-table td:not(.card-title) :is(.org-val,.spec-links){white-space:normal!important;max-width:100%;overflow:visible!important;text-overflow:clip!important;flex-wrap:wrap;}
  html:not([data-layout="mobile"]) #panel-4 table.card-table td:not(.card-title) .dl-btn{white-space:nowrap;max-width:100%;}
 }
+
+/* Center notice change badges on desktop only. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) .notice-layout tr.notice-event td[data-label="변경유형"]{text-align:center!important;vertical-align:middle!important;}
+}
