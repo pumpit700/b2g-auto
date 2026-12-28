@@ -881,11 +881,25 @@ keywords = (
 )
 
 
-def match_keywords(title, org="", exclude_list=None):
+def ict_construction_classify(title):
+    t = str(title or "").upper()
+    for terms, field, sub, tags in (
+        (("CCTV", "영상감시", "영상보안", "방범카메라"), "ICT·인프라", "CCTV", "#CCTV #영상감시"),
+        (("LED 디스플레이", "LED디스플레이", "디스플레이", "전광판", "영상장비", "방송", "음향"), "방송·영상·음향", "방송·영상설비", "#방송 #영상"),
+        (("정보통신", "통신공사", "통신설비", "네트워크", "무선랜", "WIFI", "WI-FI", "광케이블", "LAN공사", "구내통신", "통합배선", "ICT"), "ICT·인프라", "정보통신설비", "#ICT #통신"),
+    ):
+        if any(k in t for k in terms):
+            return {"사업분야": field, "세부분류": sub, "핵심키워드": tags}
+    return None
+
+
+def match_keywords(title, org="", exclude_list=None, category=""):
     combined = f"{title} {org}".upper()
     ex_words = exclude_list if exclude_list is not None else ("유지보수", "감리")
     if any(str(ex).upper() in str(title).upper() for ex in ex_words if str(ex).strip()):
         return False
+    if category == "공사":
+        return bool(ict_construction_classify(title)) or any(k in str(title).upper() for k in ("서버", "스튜디오", "영상", "인프라", "시스템"))
     return any(k.upper() in combined for k in keywords)
 
 
@@ -3246,9 +3260,9 @@ def run_scan():
                 print(f"   -> 낙찰결과 1년치 수집 중 오류: {e}")
 
     print("2. 타겟 사업 분류 중...")
-    filtered_plans = [p for p in raw_plans if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords)]
+    filtered_plans = [p for p in raw_plans if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", "") or p.get("dminsttNm", ""), exclude_keywords, p.get("업무구분", ""))]
     filtered_prespec = [p for p in raw_prespec if match_keywords(p.get("bizNm", "") or p.get("prdctClsfcNoNm", ""), p.get("orderInsttNm", ""), exclude_keywords)]
-    filtered_bids = [b for b in raw_bids if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords)]
+    filtered_bids = [b for b in raw_bids if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, b.get("업무구분", ""))]
 
     plan_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '') or p.get('dminsttNm', '')})" for p in filtered_plans]
     pre_texts = [f"{p.get('bizNm', '') or p.get('prdctClsfcNoNm', '')} (기관: {p.get('orderInsttNm', '')})" for p in filtered_prespec]
@@ -3260,7 +3274,7 @@ def run_scan():
     for p, txt in zip(filtered_plans, plan_texts):
         title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
         org = p.get("orderInsttNm", "") or p.get("dminsttNm", "")
-        info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
         if info.get("사업분야") != "제외":
             raw_amt = str(p.get("sumOrderAmt", "") or p.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3286,7 +3300,7 @@ def run_scan():
     for p, txt in zip(filtered_prespec, pre_texts):
         title = p.get("bizNm", "") or p.get("prdctClsfcNoNm", "")
         org = p.get("orderInsttNm", "")
-        info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        info = (ict_construction_classify(title) if p.get("업무구분") == "공사" else None) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
         if info.get("사업분야") != "제외":
             raw_amt = str(p.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3314,7 +3328,7 @@ def run_scan():
     for b, txt in zip(filtered_bids, bid_texts):
         title = str(b.get("bidNtceNm", ""))
         org = str(b.get("ntceInsttNm", "") or b.get("dminsttNm", ""))
-        info = ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
+        info = (ict_construction_classify(title) if b.get("업무구분") == "공사" else None) or ai_cache.get(txt) or fallback_classify(title, org, exclude_keywords)
         if info.get("사업분야") != "제외":
             raw_amt = str(b.get("presmptPrce", "") or b.get("asignBdgtAmt", "")).replace(",", "").strip()
             amt_val = int(float(raw_amt)) if raw_amt.replace(".", "", 1).isdigit() else raw_amt
@@ -3618,7 +3632,7 @@ def run_scan():
             next_state["notice_backfill_30_complete"] = True
     next_state["notice_scan_complete"] = bid_complete
     if bid_complete:
-        notice_relevant = [{"공고번호": b.get("bidNtceNo", "")} for b in notice_rows if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords)]
+        notice_relevant = [{"공고번호": b.get("bidNtceNo", "")} for b in notice_rows if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, b.get("업무구분", ""))]
         update_notice_changes(next_state, notice_rows, notice_relevant, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
         next_state["notice_last_complete"] = finished.isoformat(timespec="seconds")
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
