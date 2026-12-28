@@ -882,3 +882,10 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
   html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table {table-layout:auto!important;width:max-content!important;min-width:100%!important;max-width:none!important;}
  }
 }
+
+/* Desktop main bids: keep the existing table scrollbar inside the viewport. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body #view-g2b #panel-2 > .table-wrap{
+  max-height:var(--main-bid-available-height,calc(100vh - 190px))!important;
+ }
+}
