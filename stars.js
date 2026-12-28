@@ -345,6 +345,63 @@
       body:JSON.stringify({message, signature:encode(bytes)})};
   }
 
+  // Keyword settings use the existing administrator signing key.
+  const keywordButton = byId('keywordAdmin');
+  if (keywordButton) {
+    const dialog = document.createElement('dialog');
+    dialog.style.cssText = 'width:min(520px,90vw);max-height:80vh;overflow:auto;border:1px solid #aaa;border-radius:12px;padding:20px;background:var(--card);color:var(--text)';
+    document.body.append(dialog);
+    const heading = document.createElement('h3'); heading.textContent = '키워드 관리'; dialog.append(heading);
+    const msg = document.createElement('p'); msg.setAttribute('role','status'); dialog.append(msg);
+    const body = document.createElement('div'); dialog.append(body);
+    const close = document.createElement('button'); close.textContent='닫기'; close.className='copy-btn'; close.onclick=()=>dialog.close(); dialog.append(close);
+    let settings, saving=false;
+    function applyExclusions() {
+      const words=settings.exclude.map(x=>x.toUpperCase());
+      for (const row of document.querySelectorAll('table.card-table tbody tr')) {
+        const panel=row.closest('.panel');
+        if (!panel || !['panel-0','panel-1','panel-2','panel-3'].includes(panel.id)) continue;
+        const cell=row.querySelector('[data-field="사업명"],[data-field="공고명"],[data-field="품명/사업명"]');
+        row.classList.toggle('keyword-excluded',!!cell && words.some(w=>cell.textContent.toUpperCase().includes(w)));
+      }
+    }
+    const css=document.createElement('style'); css.textContent='.keyword-excluded{display:none!important}'; document.head.append(css);
+    async function readSettings() {
+      const res=await fetch(endpoint+'?action=keywords',{cache:'no-store',credentials:'omit'});
+      const data=await res.json();
+      if (!Array.isArray(data.watch)||!Array.isArray(data.exclude)) throw Error('키워드 연결 실패 · Apps Script 업데이트 확인');
+      settings=data; applyExclusions();
+    }
+    function renderSettings() {
+      body.replaceChildren();
+      for (const [kind,label] of [['watch','모니터링 키워드'],['exclude','제외 키워드']]) {
+        const h=document.createElement('h4'); h.textContent=label+' ('+settings[kind].length+'개)'; body.append(h);
+        const input=document.createElement('input'); input.placeholder='키워드 입력'; input.maxLength=100;
+        const add=document.createElement('button'); add.className='copy-btn'; add.textContent='등록'; add.onclick=()=>save(kind,input.value,true);
+        body.append(input,add);
+        for(const word of settings[kind]) {
+          const row=document.createElement('div'); row.style.cssText='display:flex;justify-content:space-between;gap:8px;padding:5px';
+          const name=document.createElement('span'); name.textContent=word;
+          const del=document.createElement('button'); del.className='copy-btn'; del.textContent='삭제'; del.onclick=()=>save(kind,word,false); row.append(name,del); body.append(row);
+        }
+      }
+    }
+    async function save(kind,word,active) {
+      word=word.trim(); if (!word||saving||!isAdmin()) return;
+      saving=true; msg.textContent='저장 중…';
+      try {
+        const options=await signed({id:'1:keywords',kind,word,active});
+        const res=await fetch(endpoint+'?action=keywords',{...options,credentials:'omit'});
+        const data=await res.json();
+        if (!Array.isArray(data.watch)||!Array.isArray(data.exclude)) throw Error('저장 실패');
+        settings=data; applyExclusions(); renderSettings();
+        msg.textContent='저장 완료 · 누락된 공고 복원 및 모니터링 결과는 다음 나라장터 갱신 후 반영됩니다.';
+      } catch(e) {msg.textContent=e.message;} finally {saving=false;}
+    }
+    keywordButton.onclick=async()=>{if(!isAdmin())return; dialog.showModal(); body.replaceChildren(); msg.textContent='불러오는 중…'; try{await readSettings();renderSettings();msg.textContent='';}catch(e){msg.textContent=e.message;}};
+    readSettings().catch(()=>{});
+  }
+
   // Manual collection uses the same signed administrator protocol as stars.
   const refreshControl = document.querySelector('.admin-refresh');
   if (refreshControl) {
