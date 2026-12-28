@@ -1592,11 +1592,20 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
  html:root body section.view .table-wrap table.card-table tbody tr>td[data-label="규격서첨부"] .spec-links,
  html:root body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4,#panel-5) .table-wrap table.card-table tbody tr>td[data-field="규격서첨부"] .spec-links{flex-wrap:wrap!important;justify-content:flex-end;overflow:visible!important;min-width:0;max-width:100%;}
 }
-/* Approved project-title typography: phone and PC only; tablet stays unchanged. */
-@media(max-width:640px),(min-width:1025px) and (hover:hover) and (pointer:fine){
+/* Approved project-title typography: shared phone/tablet cards and PC. */
+@media(max-width:1024px),(min-width:1025px) and (hover:hover) and (pointer:fine){
  html:root body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4,#panel-5) .table-wrap table.card-table tbody td.card-title :is(.read-target,.bid-link,.koica-title-text),
  html:root body section.view .table-wrap table.card-table tbody td.card-title :is(.read-target,.bid-link,.koica-title-text),
  html:root body #view-koica .table-wrap table.card-table tbody td[data-label="발주명"] .koica-title-text{font-weight:700!important;}
+}
+
+/* Approved phone/tablet card alignment: enlarge the star without changing its hitbox,
+   align its right edge with the history button, and tighten agency spacing. */
+@media(max-width:1024px){
+ html:root body #view-g2b .table-wrap table.card-table tbody td[data-label="발굴 등록"] > button.home-star{font-size:22.5px!important;line-height:1!important;justify-content:flex-end!important;margin-right:0!important;margin-left:auto!important;}
+ html:root body #view-g2b .table-wrap table.card-table tbody td:is([data-label="발주기관"],[data-label="수요기관"],[data-label="발주/수요기관"]):has(>.org-btn){gap:5px!important;}
+ html:root body #view-g2b .table-wrap table.card-table tbody td:is([data-label="발주기관"],[data-label="수요기관"],[data-label="발주/수요기관"]):has(>.org-btn) > .org-val{text-align:right!important;}
+ html:root body #view-g2b .table-wrap table.card-table tbody td:is([data-label="발주기관"],[data-label="수요기관"],[data-label="발주/수요기관"]) > .org-btn{margin-left:0!important;}
 }
 
 .new-badge[hidden] { display:none!important; }
