@@ -889,3 +889,24 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
   max-height:var(--main-bid-available-height,calc(100vh - 190px))!important;
  }
 }
+
+/* Desktop main bids only: use compact defaults aligned to the pre-spec sheet. */
+@layer sheet-readability {
+ @media(min-width:1025px) and (hover:hover) and (pointer:fine){
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]){table-layout:fixed!important;width:2292px!important;min-width:100%!important;max-width:none!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="발굴 등록"]{width:88px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="사업분야"]{width:106px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="세부분류"]{width:100px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="업무구분"]{width:68px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="공고번호"]{width:150px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="공고명"]{width:736px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="발주/수요기관"]{width:312px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="추정가격"]{width:132px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="공고일시"]{width:165px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="마감일시"]{width:205px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table:not([data-column-resized]) th[data-field="규격서첨부"]{width:230px!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table td.card-title > .read-target{max-width:calc(100% - var(--badge,0px) - var(--copy,0px) - var(--stage,0px) - 16px)!important;overflow:hidden!important;text-overflow:ellipsis!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table td[data-field="발주/수요기관"] > .org-val{max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;}
+  html:not([data-layout="mobile"]) body #view-g2b #panel-2 table.card-table td[data-field="발주/수요기관"]:has(.org-btn) > .org-val{max-width:calc(100% - 46px)!important;}
+ }
+}
