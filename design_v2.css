@@ -482,3 +482,11 @@ html,body,.main,.view{overflow-x:clip;}
  .main>header{position:fixed;top:0;}
  .view .toolbar,#view-calendar .cal-toolbar,#view-stats .stat-panel>.widget-head:has(#companySearch){top:var(--header-h,86px);}
 }
+
+/* Desktop density: match browser 90% scale across all dashboard views.
+   Keep touch devices and the explicitly selected mobile layout unchanged. */
+@media (min-width:1025px){
+ @media (hover:hover) and (pointer:fine){
+  html:not([data-layout="mobile"]) body{zoom:0.9;}
+ }
+}
