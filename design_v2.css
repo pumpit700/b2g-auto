@@ -922,3 +922,27 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
  html:not([data-layout="mobile"]) body #view-koica table.card-table .koica-title-text{display:block;flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:help;}
  html:not([data-layout="mobile"]) body #view-koica table.card-table .koica-title-copy{display:inline-flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:center!important;font-size:10px!important;font-weight:400!important;line-height:12px!important;height:16px!important;min-height:16px!important;max-height:16px!important;padding:1px 4px!important;min-width:0!important;width:auto!important;box-sizing:border-box!important;border:1px solid #CBD5E1!important;border-radius:4px!important;background:#F1F5F9!important;color:#2563EB!important;white-space:nowrap!important;margin:0!important;vertical-align:middle!important;transform:none!important;}
 }
+
+/* Approved card badge sizing: match the existing history button.
+   Card layouts only; preserve colors, text-dependent widths and existing actions. */
+@media(max-width:1024px){
+ html:root body #view-g2b .table-wrap table.card-table tbody tr>td:not(.card-title) :is(.new-badge,.amend-badge,.dday,.st-badge,.notice-kind-badge,.copy-btn,.org-btn,.stage-next,.dl-btn,.spec-alternate,.spec-copy),
+ html:root body section.view .table-wrap table.card-table tbody tr>td :is(.new-badge,.amend-badge,.dday,.st-badge,.notice-kind-badge,.copy-btn,.org-btn,.stage-next,.dl-btn,.spec-alternate,.spec-copy){
+  box-sizing:border-box!important;display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  font-size:10px!important;line-height:12px!important;height:18px!important;min-height:18px!important;max-height:18px!important;
+  min-width:37px!important;width:auto!important;padding:2px 8px!important;border-radius:5px!important;white-space:nowrap!important;flex:0 0 auto!important;
+ }
+ html:root body #view-g2b .table-wrap table.card-table tbody tr>td :is(.new-badge,.dday){padding-inline:4px!important;}
+ html:root body #view-g2b td[data-label="규격서첨부"] .spec-links :is(.dl-btn,.spec-alternate){height:18px!important;min-height:18px!important;max-height:18px!important;padding:2px 8px!important;font-size:10px!important;line-height:12px!important;}
+ html:root body section.view .table-wrap table.card-table tbody tr>td :is(.desktop-inline-share,.koica-title-copy){display:none!important;}
+ html:root body section.view .table-wrap table.card-table tbody tr>td .new-badge[hidden]{display:none!important;}
+ html:root body section.view .table-wrap table.card-table tbody tr>td.card-title>:is(.copy-btn,.stage-next,.notice-history-btn){transform:none!important;}
+ html:root body section.view .table-wrap table.card-table tbody tr>td[data-label="규격서첨부"] .spec-links,
+ html:root body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4,#panel-5) .table-wrap table.card-table tbody tr>td[data-field="규격서첨부"] .spec-links{flex-wrap:wrap!important;justify-content:flex-end;overflow:visible!important;min-width:0;max-width:100%;}
+}
+/* Approved project-title typography: phone and PC only; tablet stays unchanged. */
+@media(max-width:640px),(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:root body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4,#panel-5) .table-wrap table.card-table tbody td.card-title :is(.read-target,.bid-link,.koica-title-text),
+ html:root body section.view .table-wrap table.card-table tbody td.card-title :is(.read-target,.bid-link,.koica-title-text),
+ html:root body #view-koica .table-wrap table.card-table tbody td[data-label="발주명"] .koica-title-text{font-weight:700!important;}
+}
