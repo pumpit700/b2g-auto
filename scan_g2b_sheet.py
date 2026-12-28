@@ -1795,7 +1795,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             period_date = period_stamp.date().isoformat() if period_stamp else ""
             rows_s.append(f'<tr data-period-date="{period_date}"{tr_cls}>{"".join(tds)}</tr>')
         return f'''
-        <div class="toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div>{controls}<span class="period-controls"><select id="{'koicaPeriod' if is_koica else 'extPeriod'}" aria-label="조회 기간" onchange="filterExtraPeriod(this.closest('.view'))"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}From" aria-label="시작일" hidden onchange="filterExtraPeriod(this.closest('.view'))"><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}To" aria-label="종료일" hidden onchange="filterExtraPeriod(this.closest('.view'))"></span><div class="unified-search-row"><input type="search" id="{'koicaSearch' if is_koica else 'extSearch'}" placeholder="사업명·기관 검색..." aria-label="사업명·기관 검색" oninput="filterExtraPeriod(this.closest('.view'))"><button type="button" class="period-search" onclick="filterExtraPeriod(this.closest('.view'))">검색</button></div></div>
+        <div class="toolbar extra-list-toolbar"><div style="font-weight:700;color:var(--text);">{html.escape(title_text)} (총 {len(df)}건)</div>{controls}<span class="period-controls"><select id="{'koicaPeriod' if is_koica else 'extPeriod'}" aria-label="조회 기간" onchange="filterExtraPeriod(this.closest('.view'))"><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}From" aria-label="시작일" hidden onchange="filterExtraPeriod(this.closest('.view'))"><input type="date" id="{'koicaPeriod' if is_koica else 'extPeriod'}To" aria-label="종료일" hidden onchange="filterExtraPeriod(this.closest('.view'))"></span><div class="unified-search-row"><input type="search" id="{'koicaSearch' if is_koica else 'extSearch'}" placeholder="사업명·기관 검색..." aria-label="사업명·기관 검색" oninput="filterExtraPeriod(this.closest('.view'))"><button type="button" class="period-search" onclick="filterExtraPeriod(this.closest('.view'))">검색</button></div></div>
         <div class="panel-pad"><div class="table-wrap"><table class="card-table"><thead><tr>{th_s}</tr></thead><tbody>{"".join(rows_s)}</tbody></table></div></div>'''
 
     koica_section_html = build_excel_section(
@@ -1933,10 +1933,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
   .filters {{ margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }}
   .unified-search-row {{display:flex;align-items:stretch;gap:8px;flex:0 1 360px;width:360px;min-width:260px;max-width:100%;}}
+  .extra-list-toolbar > .unified-search-row {{margin-left:auto;}}
+
   .unified-search-row > input[type="search"] {{flex:1 1 0!important;width:0!important;min-width:0!important;box-sizing:border-box;}}
   .unified-search-row > button.period-search {{flex:0 0 auto;min-width:54px;padding:0 12px;box-sizing:border-box;font-size:13px;}}
   @media(max-width:1024px) {{
     .unified-search-row {{flex:0 0 100%;width:100%;min-width:0;}}
+    .extra-list-toolbar > .unified-search-row {{margin-left:0;}}
+
     .unified-search-row > input[type="search"],.unified-search-row > button.period-search {{height:34px!important;min-height:34px!important;}}
   }}
 
