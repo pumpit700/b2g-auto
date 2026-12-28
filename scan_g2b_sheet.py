@@ -1168,7 +1168,7 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
                 published = str(b.get("chgDt") or published).strip()
             if not old or rev > old["rev"] or diffs or key in events:
                 event = events.setdefault(key, {"type": typ, "title": current["공고명"], "no": no, "revision": rev, "org": str(b.get("ntceInsttNm") or b.get("dminsttNm") or ""), "date": now.isoformat(timespec="seconds"), "diffs": diffs, "url": str(b.get("bidNtceUrl") or "")})
-                for field, value in (("published", published), ("reason", reason), ("previous_no", previous_no)):
+                for field, value in (("published", published), ("reason", reason), ("previous_no", previous_no), ("budget", str(b.get("presmptPrce") or b.get("asignBdgtAmt") or "").strip())):
                     if value:
                         event[field] = value
                 if diffs:
@@ -1246,8 +1246,18 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
             fields.append(["이전 공고", "공고번호로 연결된 이전 공고 없음"])
         payload = esc(json.dumps({"title": e["title"], "stage": e["type"], "fields": fields, "files": []}, ensure_ascii=False))
         title_html += '<button type="button" class="org-btn notice-history-btn" data-detail="' + payload + '" onclick="showHomeDetail(this)" title="입찰이력 조회">입찰이력</button>'
-        vals = [typ, esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), ("<div>" + esc(e["reason"]) + "</div>" if e.get("reason") else "<div>공식 사유 미제공</div>") + details]
-        labels = ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]
+        budget = e.get("budget") or (current_rows[0].get("추정가격") if current_rows else "")
+        if not budget:
+            snapshot = state.get("notice_snapshots", {}).get(no, {})
+            if snapshot.get("rev") == revision:
+                budget = snapshot.get("fields", {}).get("추정가격", "")
+        budget_text = str(budget or "").replace(",", "").strip()
+        try:
+            budget_display = f"{int(float(budget_text)):,}" if float(budget_text) > 0 else "-"
+        except (ValueError, OverflowError):
+            budget_display = "-"
+        vals = [typ, esc(e["no"]), esc(e["revision"]), title_html, '<span class="org-val">' + esc(e["org"]) + '</span>', esc(budget_display), esc(stamp or "미확인"), esc(e["date"][:16].replace("T"," ")), ("<div>" + esc(e["reason"]) + "</div>" if e.get("reason") else "<div>공식 사유 미제공</div>") + details]
+        labels = ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
         cards.append('<tr class="notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc(stamp[:10]) + '">' + cells + '</tr>')
     ready = bool(state.get("notice_last_complete"))
@@ -1255,7 +1265,7 @@ def notice_changes_html(state, favorites, bids=None, awards=None):
     if state.get("notice_scan_complete") is False:
         status = "최근 입찰공고 수집 실패, 기존 이력 유지"
     counts = "".join('<button type="button" class="notice-stat" data-filter="' + k + '" onclick="document.getElementById(\'noticeKind\').value=this.dataset.filter;filterNoticeChanges()"><span>' + label + '</span><strong>' + (str(sum(not k or e["type"] == k for e in events)) if ready else "—") + '</strong></button>' for k,label in (("", "전체"), ("정정", "정정"), ("취소", "취소"), ("재공고", "재공고")))
-    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="toolbar notice-searchbar"><div class="filters notice-filters"><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><div class="unified-search-row"><input type="search" id="noticeSearch" placeholder="사업명·발주기관 검색..." oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button></div><span id="noticeCount"></span></div>' + ('<div class="notice-check-status muted">' + status + '</div>' if status else '') + '</div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
+    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="toolbar notice-searchbar"><div class="filters notice-filters"><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><div class="unified-search-row"><input type="search" id="noticeSearch" placeholder="사업명·발주기관 검색..." oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button></div><span id="noticeCount"></span></div>' + ('<div class="notice-check-status muted">' + status + '</div>' if status else '') + '</div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
 
 
 def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
