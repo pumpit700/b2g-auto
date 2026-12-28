@@ -2401,8 +2401,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 {THEME_CSS}
 {design_css}
 .new-badge[hidden] {{ display:none!important; }}
+html[data-restoring-view] body {{opacity:0!important;}}
 </style>
 <script>
+if(location.hash&&location.hash!=='#home'){{document.documentElement.setAttribute('data-restoring-view','');window.addEventListener('DOMContentLoaded',()=>{{requestAnimationFrame(()=>document.documentElement.removeAttribute('data-restoring-view'));}},{{once:true}});}}
 function layoutCssForMode(css, mode) {{
   if(mode!=='pc'&&mode!=='mobile')return css;
   const width=mode==='pc'?1440:420;
