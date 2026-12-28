@@ -1858,19 +1858,19 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
   html, body {{ margin: 0; padding: 0; max-width: 100%; overflow-x: hidden; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; -webkit-text-size-adjust: 100%; }}
   .backdrop {{ display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.38); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); z-index: 90; }}
   .backdrop.open {{ display: block; }}
-  .sidebar {{ position: fixed; top: 0; left: 0; height: 100vh; width: 268px; background: var(--card); color: var(--text); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 16px 12px; transform: translateX(-100%); transition: transform 0.26s cubic-bezier(0.25, 0.8, 0.25, 1); z-index: 100; box-shadow: 6px 0 28px rgba(0,0,0,0.14); }}
+  .sidebar {{ position: fixed; top: 0; left: 0; bottom: 0; height: auto; width: 300px; max-width: 100%; background: var(--card); color: var(--text); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 16px 12px; transform: translateX(-100%); transition: transform 0.26s cubic-bezier(0.25, 0.8, 0.25, 1); z-index: 100; box-shadow: 6px 0 28px rgba(0,0,0,0.14); }}
   .sidebar.open {{ transform: translateX(0); }}
-  .sidebar-head {{ display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 14px; border-bottom: 1px solid var(--border-light); margin-bottom: 12px; }}
-  .sidebar .brand {{ font-size: 18px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }}
+  .sidebar-head {{ display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 4px 14px; border-bottom: 1px solid var(--border-light); margin-bottom: 12px; }}
+  .sidebar .brand {{ white-space: nowrap; flex-shrink: 0; font-size: 16px; font-weight: 800; color: var(--text); letter-spacing: -0.02em; }}
   .close-btn {{ border: none; background: transparent; color: var(--muted); font-size: 24px; cursor: pointer; padding: 2px 6px; border-radius: 8px; }}
   .nav-btn {{ border: none; background: transparent; color: var(--text-sub); text-align: left; padding: 14px 16px; margin-bottom: 5px; font-size: 17px; font-weight: 600; cursor: pointer; border-radius: 12px; transition: all 0.16s ease; }}
   .nav-btn:hover {{ background: var(--seg-bg); color: var(--text); }}
   .nav-btn.active {{ background: rgba(0, 122, 255, 0.15); color: var(--primary); font-size: 17.5px; font-weight: 800; box-shadow: inset 4px 0 0 var(--primary); }}
   body.dark .nav-btn.active {{ background: rgba(10, 132, 255, 0.22); }}
-  .sidebar-footer {{ margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-light); display: flex; flex-direction:column; align-items:stretch; gap: 4px; }}
+  .sidebar-footer {{ flex-shrink: 0; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border-light); display: flex; flex-direction:column; align-items:stretch; gap: 4px; }}
   .sidebar {{ overflow-y:auto; }}
   .sidebar > .nav-btn, .sidebar-head, .nav-separator {{ flex-shrink:0; }}
-  .sidebar-actions {{ display:flex; align-items:center; gap:4px; }}
+  .sidebar-actions {{ display:flex; flex-shrink:0; align-items:center; gap:2px; }}
   .sidebar-actions .theme-btn {{ padding:5px; border:0; box-shadow:none; }}
   .sidebar-footer .nav-btn {{ margin:0; padding:10px 14px; flex-shrink:0; }}
   .admin-sheet-link {{ text-decoration:none; display:flex; align-items:center; gap:8px; }}
