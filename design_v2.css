@@ -732,3 +732,24 @@ html:not([data-layout="mobile"]) #view-g2b :is(#panel-1,#panel-2) table.card-tab
  html:not([data-layout="mobile"]) body #panel-4 table.card-table td[data-field="발굴 진행상태"]{white-space:nowrap!important;}
  html:not([data-layout="mobile"]) body #panel-4 table.card-table td[data-field="발굴 진행상태"] .progress-select{width:124px!important;min-width:124px!important;max-width:124px!important;white-space:nowrap!important;box-sizing:border-box!important;}
 }
+
+/* Approved desktop notice changes: alignment and structured hover details. */
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) body #view-changes .notice-layout table.card-table tbody td[data-label="사업예산"]{text-align:right!important;font-size:12px!important;font-weight:400!important;font-variant-numeric:tabular-nums;}
+ html:not([data-layout="mobile"]) body #view-changes .notice-layout table.card-table tbody td:is([data-label="공고일시"],[data-label="확인일시"]){font-size:12px!important;font-weight:400!important;line-height:1.4!important;text-align:center!important;white-space:nowrap!important;font-variant-numeric:tabular-nums;}
+ html:not([data-layout="mobile"]) body #view-changes .notice-layout .notice-change-detail{display:none!important;}
+ html:not([data-layout="mobile"]) body #view-changes .notice-layout table.card-table td[data-label="변경내용"]>.notice-change-preview{display:block!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;max-width:100%!important;cursor:help;font-size:12px!important;font-weight:400!important;}
+ html:not([data-layout="mobile"]) body #view-changes .notice-change-preview>div{display:inline!important;white-space:nowrap!important;font:inherit!important;}
+ html:not([data-layout="mobile"]) body #view-changes .notice-change-preview>div+div::before{content:" · ";}
+ .notice-hover-popup{position:fixed;z-index:100000;pointer-events:none;box-sizing:border-box;width:400px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:hidden;background:var(--card,#fff);color:var(--text,#1e293b);border:1px solid var(--border,#cbd5e1);border-radius:6px;box-shadow:0 5px 20px rgba(0,0,0,.15);padding:12px 14px;font-size:12px;line-height:1.5;white-space:normal;overflow-wrap:anywhere;}
+ .notice-hover-title{display:block;font-size:13px;font-weight:700;margin-bottom:6px;}
+ .notice-hover-section{padding:7px 0;}
+ .notice-hover-section+.notice-hover-section{border-top:1px solid var(--border,#e2e8f0);}
+ .notice-hover-section>strong{display:block;font-weight:700;margin-bottom:4px;}
+ .notice-hover-reason{white-space:pre-wrap;}
+ .notice-hover-value{display:grid;grid-template-columns:32px minmax(0,1fr);gap:8px;margin:2px 0;}
+ .notice-hover-value>span:first-child{color:var(--muted,#64748b);}
+ .notice-hover-value>span:last-child{white-space:pre-wrap;}
+ .notice-hover-value.old>span:last-child{color:#B45309;}
+ .notice-hover-value.new>span:last-child{color:#15803D;}
+}
