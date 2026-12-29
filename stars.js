@@ -51,9 +51,11 @@
   const apiProgress = s => s === '입찰예정' && !state?.statusOptions?.includes(s) ? '투찰예정' : s;
   const supportsProgress = () => Array.isArray(state?.statusOptions) && progressOptions.every(s=>state.statusOptions.includes(apiProgress(s)));
 
+  const webNotes = typeof createWebNotes === 'function' ? createWebNotes({endpoint,signed,notify}) : null;
   function showAccess() {
     const admin = isAdmin();
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
+    webNotes?.access(admin,state);
     const code = byId('starCode');
     setup.hidden = admin || !state || storage !== 'ready';
     if (setup.hidden) {
@@ -142,7 +144,7 @@
     for (const row of document.querySelectorAll('#view-koica tr[data-koica-row]')) {
       const active = selected.has(row.querySelector('[data-star]')?.dataset.star);
       if (active) count++;
-      row.hidden = onlyInterested && !active;
+      row.hidden = onlyInterested && !active && !window.webNotesHiddenMode?.(row);
     }
     byId('koicaAll').setAttribute('aria-pressed', String(!onlyInterested));
     byId('koicaOnly').setAttribute('aria-pressed', String(onlyInterested));
