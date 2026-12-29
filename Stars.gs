@@ -251,6 +251,7 @@ function doGet(e) {
   return e.parameter.spec !== undefined ? specResponse_(e.parameter.spec) : serve_(e,false);
 }
 function doPost(e) {
+  if (e.parameter && e.parameter.action === 'quoteLink') return quoteLinkResponse_(e);
   const action = e.parameter && e.parameter.action;
   if (action === 'webNotes') return webNotesRoute_(e, true);
   if (action !== 'g2bRefresh' && action !== 'refresh') return serve_(e, true);

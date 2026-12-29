@@ -47,21 +47,22 @@
   function installQuoteMenu(isAdmin,notify){
     const menu=document.getElementById('quoteMenu');
     if(!menu)return;
-    const key='g2b-quote-webapp-v1';
-    function valid(raw){
-      try{const u=new URL(String(raw||'').trim());return u.origin==='https://script.google.com'&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)?u.href:'';}catch(_){return '';}
-    }
-    menu.addEventListener('click',e=>{
-      if(!isAdmin())return;
-      let address='';try{address=valid(localStorage.getItem(key));}catch(_){}
-      if(!address||e.shiftKey){
-        const entered=window.prompt('견적관리 홈페이지 주소를 입력하세요. (최초 1회 설정)',address);
-        if(entered===null)return;
-        address=valid(entered);
-        if(!address){notify('올바른 Google Apps Script 웹앱 주소를 입력하세요.',3500);return;}
-        try{localStorage.setItem(key,address);}catch(_){notify('이 브라우저에서는 주소를 저장할 수 없습니다.',3500);}
-      }
-      window.open(address,'_blank','noopener,noreferrer');
+    let opening=false;
+    menu.addEventListener('click',async()=>{
+      if(!isAdmin()||opening)return;
+      opening=true;
+      let tab=null;
+      try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.document.title='견적관리';tab.document.body.textContent='견적관리 연결 확인 중…';}}catch(_){}
+      try{
+        const options=await signed({id:'quote-link'});
+        const response=await fetch(endpoint+'?action=quoteLink',{...options,credentials:'omit',cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(30000)});
+        const data=await response.json();
+        if(data.error===403)throw Error('관리자 인증 또는 연결 서버 설정을 확인하세요.');
+        if(!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
+        if(!isAdmin())throw Error('관리자 인증을 다시 확인하세요.');
+        if(tab&&!tab.closed)tab.location.replace(data.url);else if(!tab)location.assign(data.url);
+      }catch(e){if(tab&&!tab.closed)tab.close();notify(e.message||'견적관리 연결 실패',5000);}
+      finally{opening=false;}
     });
   }
   installQuoteMenu(isAdmin,notify);
