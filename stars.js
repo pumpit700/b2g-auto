@@ -280,8 +280,10 @@
     for (const el of document.querySelectorAll('#panel-4 [data-progress-id]')) {
       const editable=admin && supportsProgress() && !!el.dataset.progressId;
       const select=el.querySelector('select'), badge=el.querySelector('.progress-read');
-      select.hidden=!editable;
-      badge.hidden=editable;
+      // Keep one control shape while the server confirms this browser's access.
+      // Permission still decides whether the control can change a value.
+      select.hidden=false;
+      badge.hidden=true;
       select.disabled=!editable || Boolean(pending);
       select.value=el.dataset.progressValue;
       select.className='progress-select '+(progressClass[select.value]||'progress-hold');
