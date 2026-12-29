@@ -7,7 +7,7 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
   let address='', loading=false, ready=false, attempted=false, sequence=0, timeout=0, source=null, nonce='';
   const active=()=>view.classList.contains('active');
   function reset(){
-    ++sequence;clearTimeout(timeout);loading=ready=attempted=false;address='';source=null;nonce='';
+    lookup=null;++sequence;clearTimeout(timeout);loading=ready=attempted=false;address='';source=null;nonce='';
     frame.hidden=true;frame.style.visibility='hidden';frame.removeAttribute('src');fallback.hidden=true;fallback.removeAttribute('href');
     retryButton.hidden=true;status.hidden=false;status.removeAttribute('aria-busy');status.textContent='등록된 관리자 기기에서만 열 수 있습니다.';
   }
@@ -30,17 +30,27 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
       clearTimeout(timeout);loading=false;ready=true;retryButton.hidden=true;status.removeAttribute('aria-busy');status.hidden=true;fallback.hidden=true;frame.hidden=false;frame.style.visibility='visible';
     }
   });
+  // Run the signed URL lookup alongside the dashboard check, without starting a private frame.
+  let lookup=null;
+  async function resolveAddress(){
+    try{
+      const options=await signed({id:'quote-link'});
+      const response=await fetch(endpoint+'?action=quoteLink',{...options,credentials:'omit',cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(30000)});
+      const data=await response.json();
+      if(!response.ok||!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
+      return data;
+    }catch(failure){return {failure};}
+  }
   async function connect(retry=false){
     if(!isAdmin()||loading||ready||(!retry&&attempted))return;
     if(retry)reset();
     status.setAttribute('aria-busy','true');
     const current=++sequence;loading=attempted=true;status.hidden=false;status.textContent='사업과 견적을 불러오는 중…';fallback.hidden=true;
     try{
-      const options=await signed({id:'quote-link'});
-      const response=await fetch(endpoint+'?action=quoteLink',{...options,credentials:'omit',cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(30000)});
-      const data=await response.json();
+      const data=await (lookup||resolveAddress());
       if(current!==sequence||!isAdmin())return;
-      if(!response.ok||!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
+      lookup=null;
+      if(data.failure)throw data.failure;
       address=data.url;const url=new URL(address);url.searchParams.set('embed','dashboard');
       frame.style.visibility='hidden';frame.src=url.href;frame.hidden=false;
       timeout=setTimeout(()=>{if(!ready&&current===sequence){frame.hidden=true;error('견적관리 연결이 지연됩니다. Google 로그인과 브라우저 쿠키 설정을 확인하세요.');}},20000);
@@ -50,11 +60,11 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
   menu.addEventListener('click',()=>{if(!menu.hidden)openView('quote');});
   // Start once when administrator access is confirmed. Keep the frame across view changes.
   return (admin,checking)=>{
-    // Local registration only makes the menu visible. Network access still requires isAdmin().
+    // Private content still requires both checks.
     menu.hidden=!(admin||checking);
-    if(checking)return;
+    if(checking){lookup ||= resolveAddress();return;}
     if(admin){connect();return;}
-    if(attempted)reset();
+    if(attempted||lookup)reset();
     if(active()&&menu.hidden)openView('home');
   };
 }

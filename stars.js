@@ -340,7 +340,7 @@
 
   async function signed(change) {
     const wireChange = change.status ? {...change, status:apiProgress(change.status)} : change;
-    const message = JSON.stringify({...wireChange, version:state.version,
+    const message = JSON.stringify({...wireChange, version:change.id==='quote-link'?state?.version:state.version,
       origin:location.origin, time:Math.floor(Date.now()/1000)});
     const bytes = await crypto.subtle.sign('HMAC', device.key,
       new TextEncoder().encode(message));
