@@ -1045,11 +1045,25 @@ def populate_ai_cache_parallel(all_texts):
 # ==========================================
 # iOS 스타일 통합 웹 대시보드
 # ==========================================
-def resolve_direct_bid_link(row):
+def bid_detail_url(number):
+    # Use the same current KONEPS detail route as the existing award links.
+    # A missing/invalid number or revision must never become a guessed link.
+    match = re.fullmatch(r"(R[0-9]{2}BK[0-9]{8})-([0-9]{3})", str(number or "").strip())
+    if match:
+        return f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={match.group(1)}&bidPbancOrd={match.group(2)}"
+    return ""
+
+
+def resolve_direct_bid_link(row, *, number_fallback=True):
     for key in ("공고링크", "바로가기링크", "링크"):
         val = str(row.get(key, "") or "").strip()
         if val.startswith("http") and "g2b.go.kr/link" in val:
             return val
+    if number_fallback:
+        for key in ("공고번호", "공고/등록번호"):
+            url = bid_detail_url(row.get(key, ""))
+            if url:
+                return url
     return ""
 
 
@@ -1487,17 +1501,15 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
             if tab_name in ("1. 발주계획", "2. 사전규격") or (tab_name == "5. 발굴대상 사업" and row.get("원본시트") in ("1. 발주계획", "2. 사전규격")):
                 escaped_js = html.escape(title_str, quote=True)
                 return f'{new_badge}<span class="read-target" data-rid="{row_id}"{full_title_attr}>{html.escape(title_str)}</span><button type="button" class="copy-btn" data-copy="{escaped_js}" onclick="copyText(this)">복사</button>{kw_html}'
-            url = resolve_direct_bid_link(row)
+            url = resolve_direct_bid_link(row, number_fallback=tab_name != "6. 낙찰결과")
             if tab_name == "6. 낙찰결과" and not url:
                 source = source_index.get((source_names[2], extract_key_from_row(row)), {})
-                url = resolve_direct_bid_link(source)
-                if not url:
-                    bid_no = str(row.get("공고번호", "") or "").strip()
-                    match = re.fullmatch(r"(R\d{2}BK\d{8})-(\d{3})", bid_no)
-                    if match:
-                        url = f"https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo={match.group(1)}&bidPbancOrd={match.group(2)}"
+                url = resolve_direct_bid_link(source, number_fallback=False) or bid_detail_url(row.get("공고번호", ""))
             if tab_name == fav_name and stage_of(tab_name, row) == source_names[2]:
                 source = source_index.get((source_names[2], extract_key_from_row(row)), row)
+                # Prefer existing source/favorite detail URLs over generated ones.
+                if not resolve_direct_bid_link(source, number_fallback=False) and resolve_direct_bid_link(row, number_fallback=False):
+                    source = row
                 if not resolve_direct_bid_link(source):
                     source = row
                 url = resolve_direct_bid_link(source)

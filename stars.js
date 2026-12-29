@@ -228,7 +228,9 @@
       const files = [1,2,3].map(n=>safe(r['규격서링크'+n])).filter(Boolean);
       const bid = stage === '본규격' && bids.get('NO:' + no);
       const directLink = bid?.href || r['링크'];
-      const url = stage==='본규격' && /^https?:\/\/(www\.)?g2b\.go\.kr\/link\//i.test(directLink) ? directLink : '';
+      const number = /^(R[0-9]{2}BK[0-9]{8})-([0-9]{3})$/.exec(no);
+      const url = stage==='본규격' ? (/^https?:\/\/(www\.)?g2b\.go\.kr\/link\//i.test(directLink) ? directLink :
+        number ? 'https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo='+number[1]+'&bidPbancOrd='+number[2] : '') : '';
       const link = (url, label, cls) => `<a class="${cls}" href="${escaped(url)}" target="_blank" rel="noopener">${escaped(label)}</a>`;
       const detail = escaped(JSON.stringify({stage,title,files,fields:Object.entries(r).filter(([k])=>!k.includes('링크')).map(([k,v])=>[k==='발주/수요기관'?'발주기관':k,k==='발굴 진행상태'?normalizeProgress(v):v])}));
       const homeTitle = url ? link(url,title,'home-title-link') :
