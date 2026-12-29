@@ -2040,7 +2040,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     star_script = ""
     star_admin = ""
     if live:
-        star_script = Path(__file__).with_name("web_notes.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
+        star_script = Path(__file__).with_name("web_notes.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("quote_embed.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
         star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole" role="status">별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…</p>
         <button type="button" class="copy-btn" id="starRetry">등록 상태 다시 확인</button>
         <button class="copy-btn" id="starSetup" hidden>관리자 브라우저 등록</button>
@@ -2654,7 +2654,7 @@ function toggleLayout(){{
   <div class="nav-separator"></div>
   <button class="nav-btn" data-view="calendar" onclick="openView('calendar', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>일정 캘린더</span></button>
   <button class="nav-btn" data-view="stats" onclick="openView('stats', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18 M7 16v-5 M12 16V6 M17 16v-8"/></svg><span>낙찰 통계</span></button>
-  <button class="nav-btn" type="button" id="quoteMenu" data-admin-only hidden><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M8 7h8 M8 11h1 M12 11h1 M16 11h.1 M8 15h1 M12 15h1 M16 15h.1 M8 18h1 M12 18h1 M16 18h.1"/></svg><span>견적관리</span></button>
+  <button class="nav-btn" type="button" id="quoteMenu" data-view="quote" data-admin-only hidden><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M8 7h8 M8 11h1 M12 11h1 M16 11h.1 M8 15h1 M12 15h1 M16 15h.1 M8 18h1 M12 18h1 M16 18h.1"/></svg><span>견적관리</span></button>
   <div class="sidebar-footer" data-admin-only {"hidden" if live else ""}>
     <button class="nav-btn" data-view="admin" onclick="openView('admin', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg><span>관리자 메뉴</span></button>
   </div>
@@ -2726,6 +2726,7 @@ function toggleLayout(){{
   </section>
   <section id="view-koica" class="view">{koica_section_html}</section>
   <section id="view-ext" class="view">{ext_section_html}</section>
+  <section id="view-quote" class="view" aria-label="견적관리"><p id="quoteFrameStatus" role="status">관리자 인증을 확인하고 있습니다.</p><button type="button" id="quoteRetry" hidden>다시 연결</button><a id="quoteFrameFallback" target="_blank" rel="noopener noreferrer" hidden>별도 창에서 열기</a><iframe id="quoteFrame" title="견적관리 작업 화면" referrerpolicy="no-referrer" hidden></iframe></section>
   <section id="view-stats" class="view">{stats_html}</section>
   <section id="view-admin" class="view">
     {star_admin}
@@ -2810,7 +2811,7 @@ function toggleLayout(){{
   const TODAY_Y = {today_date.year}, TODAY_M = {today_date.month - 1}, TODAY_D = {today_date.day};
   let calYear = TODAY_Y, calMonth = TODAY_M;
 
-  const titles = {{ changes: '공고 변경 알림', home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', admin: '관리자 메뉴' }};
+  const titles = {{ changes: '공고 변경 알림', home: '홈', g2b: '나라장터 공고 모니터링', calendar: '일정 캘린더', koica: '코이카 발주계획', ext: '유관기관 공고', stats: '낙찰 통계', quote: '견적관리', admin: '관리자 메뉴' }};
   let currentTabIdx = 0;
   let homeListMode = "";
 

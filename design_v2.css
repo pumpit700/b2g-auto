@@ -954,3 +954,15 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
  html:root body #view-g2b .table-wrap table.card-table tbody td:is([data-label="발주기관"],[data-label="수요기관"],[data-label="발주/수요기관"]):has(>.org-btn) > .org-val{text-align:right!important;}
  html:root body #view-g2b .table-wrap table.card-table tbody td:is([data-label="발주기관"],[data-label="수요기관"],[data-label="발주/수요기관"]) > .org-btn{margin-left:0!important;}
 }
+
+/* Integrated quote workspace: scope all layout changes to this view. */
+#view-quote.active{position:relative;display:block;background:var(--card);overflow:hidden;height:calc(100dvh - var(--header-h,50px));min-height:0;padding:0}
+#quoteFrame{display:block;width:100%;height:100%;border:0;background:#fff}
+#quoteFrame[hidden],#quoteFrameStatus[hidden],#quoteFrameFallback[hidden]{display:none!important}
+#quoteFrameStatus{margin:0;padding:18px 20px;color:var(--text-sub);font-size:13px}
+#quoteFrameFallback{display:inline-block;margin:0 20px 18px;color:var(--primary);font-size:13px}
+body:has(#view-quote.active){overflow:hidden}
+body:has(#view-quote.active) .main>header .refresh-details,body:has(#view-quote.active) .main>header .admin-refresh{display:none!important}
+
+#quoteRetry{margin:0 0 16px 20px;border:1px solid var(--border);background:var(--card);color:var(--primary);font:inherit;font-size:13px;padding:8px 12px;border-radius:8px;cursor:pointer}
+#quoteFrameStatus[aria-busy="true"]::after{content:"";display:block;margin-top:18px;border-radius:8px;height:174px;background:repeating-linear-gradient(var(--seg-bg) 0 30px,transparent 30px 48px)}
