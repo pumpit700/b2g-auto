@@ -2,6 +2,7 @@ name: Dashboard isolated tests
 on:
   push:
     branches:
+      - test/pc-admin-baseline-1229
       - fix/dashboard-handoff-1227
       - feature/dashboard-design-v2
       - feature/market-history-backfill
