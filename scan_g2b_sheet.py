@@ -13,6 +13,7 @@ from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 from pathlib import Path
 from share_preview import build_share_page
+from g2b_api_guard import ApiGuard, collect_pages, collect_award_windows, preserve_partial_rows
 from long_watch import watch_key, collect_long_watch, current_stages, recent_events as recent_watch_events
 from koica_stage import STAGES as KOICA_STAGES, plan_id as koica_plan_id, merge_matches as merge_koica_matches, raw_candidates as koica_raw_candidates, sheet_candidates as koica_sheet_candidates
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -819,65 +820,29 @@ UNQUOTED_KEY = requests.utils.unquote(DATA_GO_KR_KEY)
 
 
 API_COMPLETE = {}
+API_REASON = {}
+API_GUARD = ApiGuard()
 HISTORY_BATCH = max(0, min(5, int(os.environ.get("G2B_HISTORY_BATCH", "0") or "0")))
 
 def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_pages=10):
     api_key = (api_path, category_name)
     API_COMPLETE[api_key] = False
-    url = f"{base_url}/{api_path}"
-    all_items = []
-    for page in range(1, max_pages + 1):
-        params = {
-            "serviceKey": UNQUOTED_KEY,
-            "numOfRows": "999",
-            "pageNo": str(page),
-            "inqryDiv": "1",
-            "inqryBgnDt": start_dt,
-            "inqryEndDt": end_dt,
-            "type": "json",
-        }
-        if extra_params:
-            params.update(extra_params)
-
-        success = False
-        items = []
-        for attempt in range(1, 4):
-            try:
-                res = HTTP_SESSION.get(url, params=params, timeout=(10, 45))
-                data = res.json()
-                header = data.get("response", {}).get("header", {})
-                if header.get("resultCode") != "00":
-                    print(f"   [{category_name}:{api_path}] 응답코드={header.get('resultCode')} / {header.get('resultMsg', '')}")
-                    return all_items
-                body = data.get("response", {}).get("body", {})
-                items = body.get("items", [])
-                total_count = int(body["totalCount"])
-                if total_count < 0 or (not items and len(all_items) < total_count):
-                    raise ValueError("Incomplete API response")
-                success = True
-                break
-            except Exception as e:
-                print(f"   [{category_name}:{api_path}] {page}p 시도 {attempt}/3 실패: {type(e).__name__}")
-                if attempt < 3:
-                    time.sleep(4 * attempt)
-
-        if not success:
-            break
-        if not items:
-            API_COMPLETE[api_key] = True
-            break
-        if isinstance(items, dict):
-            items = [items]
-        for item in items:
-            item["업무구분"] = category_name
-        all_items.extend(items)
-        if len(all_items) >= total_count:
-            API_COMPLETE[api_key] = True
-            break
-        if len(items) < 999:
-            break
-    print(f"   [{category_name}:{api_path}] 수집 {len(all_items)}건")
-    return all_items
+    params = {
+        "serviceKey": UNQUOTED_KEY,
+        "numOfRows": "999",
+        "inqryDiv": "1",
+        "inqryBgnDt": start_dt,
+        "inqryEndDt": end_dt,
+        "type": "json",
+    }
+    if extra_params:
+        params.update(extra_params)
+    rows, complete, reason = collect_pages(
+        HTTP_SESSION, base_url, api_path, category_name, params, max_pages, API_GUARD)
+    API_COMPLETE[api_key] = complete
+    API_REASON[api_key] = reason
+    print(f"   [{category_name}:{api_path}] 수집 {len(rows)}건 / {'완료' if complete else '불완전: '+reason}")
+    return rows
 
 
 keywords = (
@@ -3458,7 +3423,7 @@ def run_scan():
     exclude_keywords = load_and_style_exclude_keywords(sh)
     df_favorites, fav_keys, fav_title_keys = load_and_sync_favorites_gsheet(sh)
 
-    print("1. 나라장터 API 수집 중 (동시 4개, 타임아웃 30초, 최대 3회 재시도)...")
+    print("1. 나라장터 API 수집 중 (동시 2개, 오류 유형별 제한 재시도)...")
     plan_base = "https://apis.data.go.kr/1230000/ao/OrderPlanSttusService"
     plan_extra = {"orderBgnYm": start_ym, "orderEndYm": end_ym}
     prespec_base = "https://apis.data.go.kr/1230000/ao/HrcspSsstndrdInfoService"
@@ -3490,6 +3455,11 @@ def run_scan():
             except Exception:
                 results_map[key] = []
 
+    primary_complete = {
+        group: all(API_COMPLETE.get((args[1], args[2]), False)
+                   for key, args in tasks.items() if key.startswith(group + "_"))
+        for group in ("plan", "pre", "bid")
+    }
     raw_plans = results_map.get("plan_thng", []) + results_map.get("plan_servc", []) + results_map.get("plan_frgcpt", []) + results_map.get("plan_cnstwk", [])
     raw_prespec = results_map.get("pre_thng", []) + results_map.get("pre_servc", []) + results_map.get("pre_frgcpt", []) + results_map.get("pre_cnstwk", [])
     raw_bids = results_map.get("bid_thng", []) + results_map.get("bid_servc", []) + results_map.get("bid_frgcpt", []) + results_map.get("bid_cnstwk", [])
@@ -3499,34 +3469,17 @@ def run_scan():
     award_full_scan = df_old_awards.empty or os.environ.get("AWARD_FULL_SCAN") == "1"
 
     def fetch_awards_1year(base_url, api_path, category_name):
-        items_all = []
         api_key = (api_path, category_name)
-        complete = True
-        def collect(first, last):
-            nonlocal complete
+        def fetch_window(first, last):
             ep = {"inqryBgnDt": first.strftime("%Y%m%d0000"),
                   "inqryEndDt": last.strftime("%Y%m%d2359")}
             rows = fetch_g2b_api(base_url, api_path, category_name, extra_params=ep, max_pages=30)
-            if not API_COMPLETE.get(api_key, False):
-                if first < last:
-                    mid = first + datetime.timedelta(days=(last-first).days//2)
-                    collect(first, mid)
-                    collect(mid + datetime.timedelta(days=1), last)
-                    return
-                complete = False
-                print(f"   [낙찰결과 수집 불완전] {category_name} {first}")
-            items_all.extend(rows)
-        current = today.date()
-        for offset in range(7):
-            day = current - datetime.timedelta(days=offset)
-            collect(day, day)
-        last = current - datetime.timedelta(days=7)
-        while award_full_scan and last >= award_cutoff_date:
-            first = max(award_cutoff_date, last - datetime.timedelta(days=6))
-            collect(first, last)
-            last = first - datetime.timedelta(days=1)
+            return rows, API_COMPLETE.get(api_key, False), API_REASON.get(api_key, "")
+        rows, complete = collect_award_windows(
+            fetch_window, today.date(), award_cutoff_date, award_full_scan,
+            blocked=lambda: API_GUARD.blocked(base_url, api_path))
         API_COMPLETE[api_key] = complete
-        return items_all
+        return rows
 
 
     print("   -> 낙찰결과 수집: " + ("최근 1년 전체" if award_full_scan else "최근 7일 증분 갱신 (기존 1년 데이터 유지)"))
@@ -3866,6 +3819,32 @@ def run_scan():
     else:
         df_fav_out = pd.DataFrame(columns=FAV_COLS)
 
+    # A partial response must not replace a previously complete sheet.
+    # Keep prior notices and add observed results without regressing tracked stages.
+    def keep_partial(new, name, complete):
+        if complete or new.empty:
+            return new
+        old = load_existing_sheet_df(sh, name)
+        if old.empty:
+            return new
+        if name == "4. 키워드 매칭 공고":
+            key = lambda row: norm_title_key(row.get("사업명", "")) or extract_key_from_row(row)
+            rank = lambda row: (stage_rank(row.get("현재단계", "")), date_sort_key(row.get("등록일시", "")))
+        else:
+            def key(row):
+                ident = extract_key_from_row(row)
+                return (str(row.get("업무구분", "")), ident) if ident else None
+            rank = None
+        merged = preserve_partial_rows(old.fillna("").to_dict("records"),
+                                       new.fillna("").to_dict("records"), key, rank)
+        print(f"   -> [부분수집 보호] {name}: 기존 {len(old)}건 + 관측 {len(new)}건 -> {len(merged)}건")
+        return pd.DataFrame(merged).reindex(columns=new.columns, fill_value="").fillna("")
+
+    df_plan_out = keep_partial(df_plan_out, "1. 발주계획", primary_complete["plan"])
+    df_pre_out = keep_partial(df_pre_out, "2. 사전규격", primary_complete["pre"])
+    df_bid_out = keep_partial(df_bid_out, "3. 본규격", primary_complete["bid"])
+    df_track_out = keep_partial(df_track_out, "4. 키워드 매칭 공고", all(primary_complete.values()))
+
     df_plan_out = sorted_notice_frame(df_plan_out, "진행일자")
     df_pre_out = sorted_notice_frame(df_pre_out, "규격공개일시")
     df_bid_out = sorted_notice_frame(df_bid_out, "공고일시")
@@ -3915,7 +3894,7 @@ def run_scan():
         "5. 발굴대상 사업": df_fav_out,
         "6. 낙찰결과": df_awards if not df_awards.empty else pd.DataFrame(),
     }
-    scan_complete = all(API_COMPLETE.get((args[1], args[2]), False) for args in tasks.values()) and all((plan_results, prespec_results, bid_results))
+    scan_complete = all(primary_complete.values()) and all((plan_results, prespec_results, bid_results))
     if STAR_API:
         # A star may have changed during collection. Never publish the early snapshot.
         current, _, _ = load_and_sync_favorites_gsheet(sh)
@@ -3923,8 +3902,11 @@ def run_scan():
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
     # Read-only, bounded lookup independent of the five-day source tables.
-    collect_long_watch(next_state,dashboard_tabs[FINAL_SHEET_ORDER[4]].fillna("").to_dict("records"),
-        UNQUOTED_KEY,finished,raw_prespec,raw_bids)
+    if raw_plans or raw_prespec or raw_bids or any(primary_complete.values()):
+        collect_long_watch(next_state,dashboard_tabs[FINAL_SHEET_ORDER[4]].fillna("").to_dict("records"),
+            UNQUOTED_KEY,finished,raw_prespec,raw_bids)
+    else:
+        print("   -> 핵심 API 전체 수집 불완전: 장기 관심사업 추가 조회 보류 (기존 이력 보존)")
     if df_koica is not None and not df_koica.empty:
         next_state["koica_matches"] = merge_koica_matches(df_koica.fillna("").to_dict("records"), koica_raw_candidates(raw_plans, raw_prespec, raw_bids), next_state.get("koica_matches", {}))
     bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt", "bid_cnstwk"))
@@ -3952,6 +3934,9 @@ def run_scan():
             for r in current_stages(track) if r["stage"]=="본규격"]
         update_notice_changes(next_state, notice_rows, notice_relevant, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
         next_state["notice_last_complete"] = finished.isoformat(timespec="seconds")
+    next_state["api_health"] = dict(API_GUARD.summary(), primary_complete=primary_complete,
+                                    attempted_at=finished.isoformat(timespec="seconds"))
+    print("   -> API 진단:", json.dumps(next_state["api_health"], ensure_ascii=False))
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
     if scan_complete:
         next_state["last_complete"] = finished.isoformat(timespec="seconds")
