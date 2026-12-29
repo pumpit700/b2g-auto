@@ -13,6 +13,7 @@ from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 from pathlib import Path
 from share_preview import build_share_page
+from long_watch import watch_key, collect_long_watch, current_stages, recent_events as recent_watch_events
 from koica_stage import STAGES as KOICA_STAGES, plan_id as koica_plan_id, merge_matches as merge_koica_matches, raw_candidates as koica_raw_candidates, sheet_candidates as koica_sheet_candidates
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dashboard_support import (business_day, new_expiry, read_json, write_json, update_state, market_payload, status_payload, iso_label, STATE, KOICA_STATE, BUCKETS, THEME_CSS, MARKET_JS, parse_kst_datetime, project_identity, stage_successors, date_sort_key)
@@ -1278,10 +1279,86 @@ def update_notice_changes(state, raw_bids, relevant_rows, favorites, now):
     state["notice_changes"] = {k:v for k,v in events.items() if v.get("date", "")[:10] >= cutoff}
 
 
+def long_watch_marker(row, state):
+    key = watch_key(row)
+    if not key:
+        return ""
+    track = state.get("long_watch", {}).get(key, {})
+    records = current_stages(track)
+    bids = [r for r in records if r["stage"]=="본규격"]
+    pres = [r for r in records if r["stage"]=="사전규격"]
+    stage = "본규격" if bids else "사전규격" if pres else row.get("원본시트","")[3:]
+    current = bids or pres
+    label = stage+" 게시" if current else "후속 미조회" if track.get("checked_at") else "추적 대기"
+    if len(current)>1:
+        label = stage+" "+str(len(current))+"건"
+    if track.get("error") and not current:
+        label = "조회 확인 필요"
+    if track.get("error") and current:
+        label += " · 재조회"
+    fields = [["원본 공고/등록번호",key[2:]],["발주기관",row.get("발주/수요기관","")],
+              ["발주예정월",track.get("order_month") or (row.get("마감/발주시기","") if key.startswith("1:") else "")],
+              ["최근 정상 조회",track.get("checked_at","").replace("T"," ")[:16] or "아직 없음"],
+              ["최근 조회 상태","조회 실패 · 기존 확인 이력 유지" if track.get("error") else "공식 연계정보 확인" if records else "후속 정보 미조회 (미게시로 단정하지 않음)" if track.get("checked_at") else "다음 정기 수집 시 조회"]]
+    links = []
+    files = []
+    for record in records:
+        fields.append([record["stage"],record["number"]+" · "+record.get("title","")])
+        if record.get("published"):
+            fields.append(["게시일시",record["published"]])
+        if record.get("deadline"):
+            fields.append(["마감일시",record["deadline"]])
+        if record.get("budget"):
+            fields.append(["확인 금액",record["budget"]])
+        url = bid_detail_url(record["number"]) if record["stage"]=="본규격" else ""
+        if url:
+            links.append([record["number"]+" 원본 공고",url])
+        for file in record.get("files",[]):
+            if file not in files:
+                files.append(file)
+    if pres and not bids:
+        links.append(["나라장터에서 사전규격번호 검색","https://www.g2b.go.kr/"])
+    detail = {"title":row.get("사업명",""),"stage":stage,"fields":fields,"files":files,"links":links}
+    payload = html.escape(json.dumps(detail,ensure_ascii=False,default=str),quote=True)
+    return f'<button type="button" class="stage-next long-watch stage-{2 if bids else 1 if pres else 0}" data-detail="{payload}" onclick="showHomeDetail(this)" title="공식 계약과정 연계 및 장기 추적 이력">{html.escape(label)}</button>'
+
+
+def long_watch_alert_html(e, active):
+    esc = lambda x: html.escape(str(x),quote=True)
+    number = e["number"]
+    bid = e["stage"]=="본규격"
+    no,rev = number.rsplit("-",1) if bid else (number,"-")
+    url = bid_detail_url(number) if bid else ""
+    fields = [["변경 사유","관심사업의 공식 후속 공고 확인"],["원본 공고/등록번호",e["watch_id"][2:]],
+              ["원본 사업명",e.get("source_title","")],["후속 공고/등록번호",number],
+              ["공고일시",e.get("published","") or "미확인"],["마감일시",e.get("deadline","")]]
+    detail = {"title":e.get("title",""),"stage":e["stage"],"fields":fields,
+              "files":e.get("files",[]),"links":[[number+" 원본 공고",url]] if url else []}
+    payload = esc(json.dumps(detail,ensure_ascii=False))
+    title = esc(e.get("title",""))
+    if url:
+        title = f'<a class="bid-link" href="{esc(url)}" target="_blank" rel="noopener">{title}<span class="ext-ico" aria-hidden="true">↗</span></a>'
+    budget = e.get("budget","")
+    try:
+        budget = f"{int(float(str(budget).replace(',',''))):,}" if float(str(budget).replace(',',''))>0 else "-"
+    except (ValueError,OverflowError):
+        budget = "-"
+    values = ['<span class="notice-kind-badge">'+esc(e["type"])+'</span>',esc(no),esc(rev),title,
+        '<span class="org-val">'+esc(e.get("org",""))+'</span>',esc(budget),
+        esc(e.get("published","") or "미확인"),esc(e["date"][:16].replace("T"," ")),
+        '<div class="notice-change-preview" data-change-detail="'+payload+'">관심사업 공식 연계 · '+esc(e["watch_id"][2:])+'</div><button type="button" class="org-btn notice-change-detail" data-detail="'+payload+'" onclick="showHomeDetail(this)">전체보기</button>']
+    labels = ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]
+    cells = "".join('<td data-label="'+label+'" class="'+("card-title" if label=="사업명" else "")+'">'+v+'</td>' for label,v in zip(labels,values))
+    # Long-watch alerts are not hideable by the normal bid-revision hide endpoint.
+    return '<tr class="notice-event" data-watch-id="'+esc(e["watch_id"])+'" data-kind="'+esc(e["type"])+'" data-fav="'+("1" if e["watch_id"] in active else "0")+'" data-period-date="'+esc(e["date"][:10])+'">'+cells+'</tr>'
+
+
 def notice_changes_html(state, favorites, bids=None, awards=None, exclude_keywords=None):
     esc = lambda x: html.escape(str(x), quote=True)
     favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
     events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: date_sort_key(x.get("published")), reverse=True)
+    active_watches = {watch_key(r) for r in favorites if watch_key(r)}
+    events = sorted(events + recent_watch_events(state,datetime.datetime.now(KST)),key=lambda e:date_sort_key(e["date"] if e.get("watch_id") else e.get("published")),reverse=True)
     def index_rows(frame):
         result = {}
         if frame is not None:
@@ -1295,6 +1372,9 @@ def notice_changes_html(state, favorites, bids=None, awards=None, exclude_keywor
     bid_index, award_index = index_rows(bids), index_rows(awards)
     cards = []
     for e in events:
+        if e.get("watch_id"):
+            cards.append(long_watch_alert_html(e,active_watches))
+            continue
         if any(str(k).upper() in str(e.get("title", "")).upper() for k in (exclude_keywords or []) if str(k).strip()):
             continue
         typ = esc(e["type"])
@@ -1364,12 +1444,12 @@ def notice_changes_html(state, favorites, bids=None, awards=None, exclude_keywor
         labels = ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
         cards.append('<tr class="notice-event" data-web-note-id="' + esc("C:" + no + "-" + str(revision)) + '" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc(stamp[:10]) + '">' + cells + '</tr>')
-    ready = bool(state.get("notice_last_complete"))
+    ready = bool(state.get("notice_last_complete") or any(e.get("watch_id") for e in events))
     status = "" if ready else "첫 정상 수집 대기 중"
     if state.get("notice_scan_complete") is False:
         status = "최근 입찰공고 수집 실패, 기존 이력 유지"
     counts = "".join('<button type="button" class="notice-stat" data-filter="' + k + '" onclick="document.getElementById(\'noticeKind\').value=this.dataset.filter;filterNoticeChanges()"><span>' + label + '</span><strong>' + (str(sum(not k or e["type"] == k for e in events)) if ready else "—") + '</strong></button>' for k,label in (("", "전체"), ("정정", "정정"), ("취소", "취소"), ("재공고", "재공고")))
-    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="toolbar notice-searchbar"><div class="filters notice-filters"><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><div class="unified-search-row"><input type="search" id="noticeSearch" placeholder="사업명·발주기관 검색..." oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button></div><span id="noticeCount"></span></div>' + ('<div class="notice-check-status muted">' + status + '</div>' if status else '') + '</div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
+    return '<div class="notice-layout"><div class="notice-stats">' + counts + '</div><div class="toolbar notice-searchbar"><div class="filters notice-filters"><span class="period-controls"><select id="noticePeriod" aria-label="조회 기간" onchange="filterNoticeChanges()"><option value="5" selected>최근 5일</option><option value="">전체 기간</option><option value="7">1주</option><option value="1m">1개월</option><option value="3m">3개월</option><option value="6m">6개월</option><option value="12m">1년</option><option value="custom">직접 설정</option></select><input type="date" id="noticePeriodFrom" aria-label="시작일" hidden onchange="filterNoticeChanges()"><input type="date" id="noticePeriodTo" aria-label="종료일" hidden onchange="filterNoticeChanges()"></span><select id="noticeKind" onchange="filterNoticeChanges()"><option value="">전체 유형</option><option>정정</option><option>취소</option><option>재공고</option><option>사전규격 게시</option><option>본규격 게시</option></select><label><input id="noticeFav" type="checkbox" onchange="filterNoticeChanges()"> 발굴대상 사업만</label><div class="unified-search-row"><input type="search" id="noticeSearch" placeholder="사업명·발주기관 검색..." oninput="filterNoticeChanges()"><button type="button" class="period-search" onclick="filterNoticeChanges()">검색</button></div><span id="noticeCount"></span></div>' + ('<div class="notice-check-status muted">' + status + '</div>' if status else '') + '</div>' + '<div class="table-wrap"><table class="card-table"><thead><tr>' + "".join('<th>' + x + '</th>' for x in ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]) + '</tr></thead><tbody>' + "".join(cards) + '</tbody></table></div><div id="noticeEmpty" class="notice-empty">' + ("확인된 변경공고가 없습니다." if ready else "정상 수집 완료 후 변경공고가 표시됩니다.") + '</div></div>'
 
 
 def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=None, exclude_keywords=None, df_koica=None, koica_links=None, df_ext=None, ext_links=None, cell_links=None, dashboard_state=None, koica_state=None):
@@ -1381,8 +1461,11 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     koica_match_map = merge_koica_matches(df_koica.fillna("").to_dict("records"), koica_sheet_candidates(tabs_dict), dashboard_state.get("koica_matches", {})) if df_koica is not None and not df_koica.empty else {}
     change_events = [e for e in dashboard_state.get("notice_changes", {}).values() if (today.date() - datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= today.date().isoformat()]
     change_events = [e for e in change_events if is_in_new_slot(e.get("published", ""), today)]
-    change_total = len(change_events) if dashboard_state.get("notice_last_complete") else "—"
+    watch_new = [e for e in recent_watch_events(dashboard_state,today) if is_in_new_slot(e["date"],today)]
+    change_total = len(change_events)+len(watch_new) if dashboard_state.get("notice_last_complete") or watch_new else "—"
     change_counts = " · ".join(k + " " + str(sum(e.get("type") == k for e in change_events)) for k in ("정정", "취소", "재공고")) if dashboard_state.get("notice_last_complete") else "정상 수집 대기 중"
+    if watch_new:
+        change_counts += " · 관심사업 " + str(len(watch_new))
     changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"), tabs_dict.get("3. 본규격"), tabs_dict.get("6. 낙찰결과"), exclude_keywords)
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
     bucket_json = json.dumps(BUCKETS, ensure_ascii=False)
@@ -1414,6 +1497,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     successors = stage_successors(stage_rows, extract_key_from_row)
 
     def stage_marker(name, row):
+        if name == "5. 발굴대상 사업" and watch_key(row):
+            return long_watch_marker(row,dashboard_state)
         original = row.get("원본시트", "") if name == "5. 발굴대상 사업" else ({"발주계획":source_names[0],"사전규격":source_names[1],"본규격":source_names[2]}.get(row.get("현재단계", ""), "") if name == "4. 키워드 매칭 공고" else name)
         target = successors.get((original, extract_key_from_row(row)))
         if not target:
@@ -1530,6 +1615,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     df_bid_tmp = tabs_dict.get("3. 본규격", pd.DataFrame())
     df_track_tmp = tabs_dict.get("4. 키워드 매칭 공고", pd.DataFrame())
     df_fav_tmp = tabs_dict.get("5. 발굴대상 사업", pd.DataFrame())
+    long_watch_markers_json = json.dumps({watch_key(r):long_watch_marker(r,dashboard_state)
+        for r in df_fav_tmp.fillna("").to_dict("records") if watch_key(r)},ensure_ascii=False).replace("<","\\u003c")
 
 
     source_names = ("1. 발주계획", "2. 사전규격", "3. 본규격")
@@ -1592,7 +1679,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         next_stage = stage_marker(name, row)
         if name == fav_name:
             meta = status
-            title_cell = f'<div class="home-fav-title">{t}</div>'
+            title_cell = f'<div class="home-fav-title">{t}{next_stage if watch_key(row) else ""}</div>'
         else:
             meta = stage_badge + next_stage
             title_cell = f'<div>{t}</div>'
@@ -2740,6 +2827,10 @@ function toggleLayout(){{
     const body=document.getElementById('homeDetailBody'); body.replaceChildren();
     d.fields.forEach(([k,v])=>{{ if(v===''||v==null)return; const row=document.createElement('div'); row.className='home-detail-row'; const a=document.createElement('span'), b=document.createElement('span'); a.textContent=k;b.textContent=String(v); row.append(a,b); if (['기관','발주기관','수요기관','발주/수요기관'].includes(k)) {{ const historyBtn=document.createElement('button'); historyBtn.type='button'; historyBtn.className='org-btn'; historyBtn.textContent='이력'; historyBtn.dataset.org=String(v); historyBtn.onclick=()=>showOrgHist(historyBtn); b.append(' ',historyBtn); }} body.append(row); }});
     appendSpecs(body, d.files);
+    for (const pair of d.links||[]) {{
+      if(!Array.isArray(pair)||!/^https:\/\/www\.g2b\.go\.kr\/(?:link\/PNPE027_01\/single\/\?bidPbancNo=R[0-9]{{2}}BK[0-9]{{8}}&bidPbancOrd=[0-9]{{3}})?$/.test(pair[1]))continue;
+      const a=document.createElement('a');a.className='dl-btn';a.textContent=pair[0];a.href=pair[1];a.target='_blank';a.rel='noopener';body.append(a);
+    }}
     document.getElementById('homeDetail').classList.add('open');
   }}
   document.addEventListener('keydown',e=>{{if(e.key==='Escape'){{ if(document.getElementById('orgModal').classList.contains('open')) closeOrgModal(); else closeHomeDetail(); }}}});
@@ -2747,6 +2838,7 @@ function toggleLayout(){{
   const ORG_HISTORY = {org_hist_json};
   const COMPANY_HISTORY = {company_hist_json};
   const CAL_EVENTS = {cal_events_json};
+  const LONG_WATCH_MARKERS = {long_watch_markers_json};
   const TODAY_Y = {today_date.year}, TODAY_M = {today_date.month - 1}, TODAY_D = {today_date.day};
   let calYear = TODAY_Y, calMonth = TODAY_M;
 
@@ -3827,6 +3919,9 @@ def run_scan():
         dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS, fill_value="").fillna("")
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
+    # Read-only, bounded lookup independent of the five-day source tables.
+    collect_long_watch(next_state,dashboard_tabs[FINAL_SHEET_ORDER[4]].fillna("").to_dict("records"),
+        UNQUOTED_KEY,finished,raw_prespec,raw_bids)
     if df_koica is not None and not df_koica.empty:
         next_state["koica_matches"] = merge_koica_matches(df_koica.fillna("").to_dict("records"), koica_raw_candidates(raw_plans, raw_prespec, raw_bids), next_state.get("koica_matches", {}))
     bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt", "bid_cnstwk"))
@@ -3850,6 +3945,8 @@ def run_scan():
     next_state["notice_scan_complete"] = bid_complete
     if bid_complete:
         notice_relevant = [{"공고번호": b.get("bidNtceNo", "")} for b in notice_rows if match_keywords(b.get("bidNtceNm", ""), b.get("ntceInsttNm", "") or b.get("dminsttNm", ""), exclude_keywords, b.get("업무구분", ""))]
+        notice_relevant += [{"공고번호":r["number"]} for track in next_state.get("long_watch",{}).values()
+            for r in current_stages(track) if r["stage"]=="본규격"]
         update_notice_changes(next_state, notice_rows, notice_relevant, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
         next_state["notice_last_complete"] = finished.isoformat(timespec="seconds")
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
