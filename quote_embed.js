@@ -6,10 +6,13 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
   const fallback=document.getElementById('quoteFrameFallback'), retryButton=document.getElementById('quoteRetry');
   let address='', loading=false, ready=false, attempted=false, sequence=0, timeout=0, source=null, nonce='';
   const active=()=>view.classList.contains('active');
+  // Mobile/tablet browsers frequently block Google Apps Script in third-party frames.
+  // Keep the signed device check and offer the standalone Google web app instead.
+  const standalone=()=>window.matchMedia?.('(max-width: 900px), (pointer: coarse)').matches===true;
   function reset(){
     lookup=null;++sequence;clearTimeout(timeout);loading=ready=attempted=false;address='';source=null;nonce='';
     frame.hidden=true;frame.style.visibility='hidden';frame.removeAttribute('src');fallback.hidden=true;fallback.removeAttribute('href');
-    retryButton.hidden=true;status.hidden=false;status.removeAttribute('aria-busy');status.textContent='등록된 관리자 기기에서만 열 수 있습니다.';
+    retryButton.hidden=true;status.hidden=false;status.removeAttribute('aria-busy');status.textContent=standalone()?'모바일·태블릿은 이 브라우저를 관리자 기기로 등록한 뒤 사용할 수 있습니다.':'등록된 관리자 기기에서만 열 수 있습니다.';
   }
   function error(message){
     loading=false;clearTimeout(timeout);retryButton.hidden=false;status.removeAttribute('aria-busy');status.hidden=false;status.textContent=message;
@@ -51,7 +54,16 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
       if(current!==sequence||!isAdmin())return;
       lookup=null;
       if(data.failure)throw data.failure;
-      address=data.url;const url=new URL(address);url.searchParams.set('embed','dashboard');
+      address=data.url;
+      if(standalone()){
+        frame.hidden=true;frame.removeAttribute('src');frame.style.visibility='hidden';
+        fallback.href=address;fallback.target='_blank';fallback.rel='noopener noreferrer';
+        fallback.textContent='견적관리 새 탭에서 열기';fallback.hidden=false;
+        retryButton.hidden=true;status.removeAttribute('aria-busy');
+        status.textContent='모바일·태블릿에서는 아래 버튼으로 견적관리를 직접 여세요.';
+        loading=false;ready=true;return;
+      }
+      const url=new URL(address);url.searchParams.set('embed','dashboard');
       frame.style.visibility='hidden';frame.src=url.href;frame.hidden=false;
       timeout=setTimeout(()=>{if(!ready&&current===sequence){frame.hidden=true;error('견적관리 연결이 지연됩니다. Google 로그인과 브라우저 쿠키 설정을 확인하세요.');}},20000);
     }catch(e){if(current===sequence)error(e.message||'견적관리 연결 실패');}
@@ -61,7 +73,7 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
   // Start once when administrator access is confirmed. Keep the frame across view changes.
   return (admin,checking)=>{
     // Private content still requires both checks.
-    menu.hidden=!(admin||checking);
+    menu.hidden=!(admin||checking||standalone());
     if(checking){lookup ||= resolveAddress();return;}
     if(admin){connect();return;}
     if(attempted||lookup)reset();
