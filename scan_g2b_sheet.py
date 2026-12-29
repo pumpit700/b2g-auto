@@ -14,6 +14,7 @@ from google.oauth2.service_account import Credentials
 from pathlib import Path
 from share_preview import build_share_page
 from g2b_api_guard import ApiGuard, collect_pages, collect_award_windows, preserve_partial_rows
+from g2b_refresh_state import run_metadata
 from long_watch import watch_key, collect_long_watch, current_stages, recent_events as recent_watch_events
 from koica_stage import STAGES as KOICA_STAGES, plan_id as koica_plan_id, merge_matches as merge_koica_matches, raw_candidates as koica_raw_candidates, sheet_candidates as koica_sheet_candidates
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -41,7 +42,7 @@ today_date = today.date()
 
 # Scheduled runs are gated by the latest due slot; manual and UI runs are unaffected.
 is_ui_only = any(os.environ.get(k) == "1" for k in ("UI_ONLY", "SKIP_API", "G2B_SKIP_API"))
-if __name__ == "__main__" and os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not is_ui_only:
+if __name__ == "__main__" and os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not is_ui_only and os.environ.get("G2B_GATE_CHECKED") != "1":
     from dashboard_support import scheduled_scan_due
     if not scheduled_scan_due(today, read_json(STATE)):
         print("예약 수집 대상 없음: 운영시간 외 또는 해당 회차 수집 완료.")
@@ -2671,7 +2672,7 @@ function toggleLayout(){{
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 {g2b_label}</span><span>KOICA {koica_label}</span></span></summary><div class="refresh-pop"><strong>운영시간 및 갱신주기 (KST)</strong><div class="refresh-schedule"><b>나라장터 평일 (공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말</b><span>09:05 / 17:05 · 하루 2회</span><b>월~금요일이 공휴일인 경우</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA</b><span>매일 09:07 · 실패 시 09:37</span></div><div hidden><span id="g2bRefreshStatus">—</span><span id="koicaRefreshStatus">—</span><span id="nextRefresh">—</span><span id="nextKoicaRefresh">—</span></div></div></details>
+        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 {g2b_label}</span><span>KOICA {koica_label}</span></span></summary><div class="refresh-pop"><strong>최근 갱신 결과 (KST)</strong><div class="refresh-schedule"><b>나라장터</b><span id="g2bRefreshStatus">—</span><span id="g2bAttemptDetails" hidden></span><span id="g2bStageDetails" hidden></span><span id="g2bApiReason" hidden></span><a id="g2bRunLink" target="_blank" rel="noopener noreferrer" hidden></a><span id="g2bRetryAfter" hidden></span><b>다음 나라장터 수집 예정</b><span id="nextRefresh">—</span><b>KOICA</b><span id="koicaRefreshStatus">—</span><span id="nextKoicaRefresh">—</span></div><strong>운영시간 및 갱신주기 (KST)</strong><div class="refresh-schedule"><b>나라장터 평일 (공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말</b><span>09:05 / 17:05 · 하루 2회</span><b>월~금요일이 공휴일인 경우</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA</b><span>매일 09:07 · 실패 시 09:37</span></div></div></details>
         <div class="admin-refresh" data-admin-only {"hidden" if live else ""}></div>
     </div>
   </header>
@@ -3936,7 +3937,9 @@ def run_scan():
         update_notice_changes(next_state, notice_rows, notice_relevant, dashboard_tabs[FINAL_SHEET_ORDER[4]].to_dict("records"), finished)
         next_state["notice_last_complete"] = finished.isoformat(timespec="seconds")
     next_state["api_health"] = dict(API_GUARD.summary(), primary_complete=primary_complete,
+                                    empty_preserved=[k for k, rows in (("plan", plan_results), ("pre", prespec_results), ("bid", bid_results)) if primary_complete[k] and not rows],
                                     attempted_at=finished.isoformat(timespec="seconds"))
+    next_state.update(run_metadata(os.environ))
     print("   -> API 진단:", json.dumps(next_state["api_health"], ensure_ascii=False))
     next_state["last_attempt"] = finished.isoformat(timespec="seconds")
     if scan_complete:

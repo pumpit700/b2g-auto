@@ -6,6 +6,7 @@ import math
 import re
 from pathlib import Path
 from functools import lru_cache
+from g2b_refresh_state import public_refresh_details
 
 KST = dt.timezone(dt.timedelta(hours=9))
 STATE = Path('dashboard_state.json')
@@ -239,7 +240,7 @@ def status_payload(state, now, koica=None):
     for i in range(-2,9):
         times.extend(primary_scan_slots(now.date()+dt.timedelta(days=i)))
     future=[x for x in times if x>now]
-    return {'last':state.get('last_complete',''), 'attempt':state.get('last_attempt',''), 'complete':state.get('complete'), 'koica':(koica or {}).get('last_complete',''), 'koica_schedule': [(now.date()+dt.timedelta(days=i)).isoformat()+'T09:07:00+09:00' for i in range(-2,9)], 'next':min(future).isoformat() if future else '', 'schedule': [x.isoformat() for x in times]}
+    return {'last':state.get('last_complete',''), 'attempt':state.get('last_attempt',''), 'complete':state.get('complete'), 'koica':(koica or {}).get('last_complete',''), 'koica_schedule': [(now.date()+dt.timedelta(days=i)).isoformat()+'T09:07:00+09:00' for i in range(-2,9)], 'next':min(future).isoformat() if future else '', 'schedule': [x.isoformat() for x in times], **public_refresh_details(state)}
 
 THEME_CSS = '''
 :root { --bg:#f7f9fb; --card:#fff; --text:#20252b; --text-sub:#3e4955; --muted:#66717e; --border:#dce3ea; --border-light:#e8edf1; --primary:#477cae; --primary-hover:#37678f; --indigo:#7488b2; --seg-bg:#edf2f6; --row-alt:#f0f5f9; --row-hover:#e6f0f7; --header-bg:#fff; --shadow:none; }
@@ -453,8 +454,19 @@ function refreshStatus(){
  const gFailed=s.complete===false;
  const gLate=!!(scheduled&&(!Number.isFinite(last)||last<scheduled));
  const gWarn=gFailed||gLate;
+ const stages=s.stages||{};
+ const fullFailure=['plan','pre','bid'].every(k=>stages[k]==='failed');
  const gLabel=document.getElementById('g2bRefreshStatus');
- if(gLabel)gLabel.textContent=gFailed?'최근 수집 실패 또는 불완전 · 기존 데이터 유지':gLate?'예약 대비 수집 지연 · 실행 기록 확인':!Number.isFinite(last)?'수집 기록 없음':'최근 수집 완료';
+ if(gLabel)gLabel.textContent=gFailed?(fullFailure?'전체 수집 실패':'수집 불완전')+' · 기존 자료 보호':gLate?'예약 대비 수집 지연 · 실행 기록 확인':!Number.isFinite(last)?'수집 기록 없음':'최근 수집 완료';
+ const detail=(id,value)=>{const el=document.getElementById(id);if(el){el.textContent=value||'';el.hidden=!value;}};
+ const attempt=Date.parse(s.attempt);
+ detail('g2bAttemptDetails',Number.isFinite(attempt)?'최근 시도 '+fmt(attempt)+' · '+(s.source||'출처 미확인'):'최근 시도 기록 없음');
+ const stageNames={plan:'발주계획',pre:'사전규격',bid:'본규격'}, stageLabels={complete:'완료',failed:'실패',preserved:'기존 유지',unknown:'미확인'};
+ detail('g2bStageDetails',Object.keys(stageNames).map(k=>stageNames[k]+' '+(stageLabels[stages[k]]||'미확인')).join(' · '));
+ detail('g2bApiReason',gFailed?s.reason||'수집 불완전 · 상세 실행 기록 확인':'');
+ detail('g2bRetryAfter',Date.parse(s.retry_after)>now?'중복 호출 제한 해제 예정 '+fmt(s.retry_after):'');
+ const runLink=document.getElementById('g2bRunLink');
+ if(runLink){const valid=/^[0-9]{1,20}$/.test(s.run_id||'');runLink.hidden=!valid;if(valid){runLink.href='https://github.com/pumpit700/b2g-auto/actions/runs/'+s.run_id;runLink.textContent=(s.run_number?'#'+s.run_number+' ':'')+'실행 기록';}else{runLink.removeAttribute('href');runLink.textContent='';}}
  const kt=(s.koica_schedule||[]).map(Date.parse);
  const kDue=kt.filter(x=>x<=now-75*60000).pop(); // 10:22 KST, includes backup and grace.
  const kWarn=!!(kDue&&(!Number.isFinite(klast)||klast<kDue-7*60000-9*3600000));
@@ -463,7 +475,7 @@ function refreshStatus(){
  const kWaiting=!!(kToday&&!kDone&&now>=kToday&&now<kToday+75*60000);
  const unknown=!Number.isFinite(last)||!Number.isFinite(klast);
  dot.className='refresh-dot'+(gWarn||kWarn?' warn':unknown?'':' ok');
- label.textContent=gWarn||kWarn?'갱신 확인 필요':kWaiting?'KOICA 수집 대기':unknown?'갱신 기록 확인':'최근 수집 완료';
+ label.textContent=gFailed?(fullFailure?'나라장터 수집 실패':'나라장터 수집 불완전'):gLate?'나라장터 수집 지연':kWarn?'KOICA 수집 지연':kWaiting?'KOICA 수집 대기':unknown?'갱신 기록 확인':'최근 수집 완료';
  const kLabel=document.getElementById('koicaRefreshStatus');
  if(kLabel)kLabel.textContent=kWarn?'갱신 지연 · 실행 기록 확인':kWaiting?'오늘 수집 대기':!Number.isFinite(klast)?'수집 기록 없음':'최근 수집 완료';
  function fmt(t){return new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});}

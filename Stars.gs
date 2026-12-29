@@ -280,7 +280,7 @@ function requestG2b_(op, config, properties) {
   const response = UrlFetchApp.fetch('https://api.github.com/repos/pumpit700/b2g-auto/actions/workflows/run_scan.yml/dispatches', {
     method:'post', followRedirects:false, muteHttpExceptions:true, contentType:'application/json',
     headers:{Authorization:'Bearer '+token, Accept:'application/vnd.github+json', 'X-GitHub-Api-Version':'2026-03-10'},
-    payload:JSON.stringify({ref:'main',inputs:{recovery:false,history_batch:'0'}})
+    payload:JSON.stringify({ref:'main',inputs:{recovery:false,history_batch:'0',source:'dashboard'}})
   });
   const status = response.getResponseCode();
   if (status !== 200 && status !== 204) return json_({error:'dispatch',status:status});

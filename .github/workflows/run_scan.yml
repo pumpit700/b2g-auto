@@ -1,4 +1,6 @@
 name: G2B Auto Scan (Every 30m)
+run-name: >-
+  G2B · ${{ github.event_name == 'schedule' && '자동 예약' || github.event_name == 'push' && '자동 복구' || inputs.recovery == true && '복구 요청' || inputs.source == 'dashboard' && '홈페이지 수동' || inputs.source == 'manual' && '직접 수동' || inputs.source == 'external_schedule' && '외부 자동' || '직접/API 요청 (출처 미확인)' }}
 
 on:
   push:
@@ -25,6 +27,11 @@ on:
         type: choice
         options: ['0', '1', '3']
         default: '0'
+      source:
+        description: '실행 구분 (GitHub에서 직접 실행할 때 manual 선택)'
+        type: choice
+        options: ['unclassified', 'manual', 'dashboard', 'external_schedule']
+        default: 'unclassified'
 
 concurrency:
   group: g2b-auto-scan
@@ -39,6 +46,8 @@ jobs:
   scan:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      G2B_TRIGGER: ${{ github.event_name == 'schedule' && 'scheduled' || github.event_name == 'push' && 'recovery' || inputs.recovery == true && 'recovery' || inputs.source || 'unclassified' }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -58,19 +67,29 @@ jobs:
           pip install --upgrade pip
           pip install requests pandas gspread google-auth google-generativeai openpyxl holidays
 
-      # Recheck main after the concurrency queue, even if an external check was stale.
-      - name: Check recovery eligibility
+      # Recheck current state after the concurrency queue. An outage is not a successful scan.
+      - name: Check collection eligibility
         id: gate
-        if: github.event_name == 'push' || inputs.recovery == true
         run: |
           python - <<'PY'
           import datetime as dt
           import os
           from dashboard_support import KST, STATE, read_json, scheduled_scan_due
-          due = scheduled_scan_due(dt.datetime.now(KST), read_json(STATE))
-          print("Recovery collection due:", due)
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              print("skip=" + str(not due).lower(), file=out)
+          from g2b_refresh_state import SOURCES, scan_skip_reason
+          now = dt.datetime.now(KST)
+          state = read_json(STATE)
+          source = os.environ.get('G2B_TRIGGER', 'unclassified')
+          due = scheduled_scan_due(now, state) if source in ('scheduled', 'recovery', 'external_schedule') else True
+          reason = scan_skip_reason(now, state, source, due)
+          print('Collection source:', SOURCES.get(source, SOURCES['unclassified']))
+          print('Collection decision:', reason or '수집 실행')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              print('skip=' + str(bool(reason)).lower(), file=out)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+              print('### 나라장터 수집 요청', file=out)
+              print(SOURCES.get(source, SOURCES['unclassified']) + ' · ' + (reason or '수집 실행'), file=out)
+              if reason:
+                  print('공고 수집 및 홈페이지 재배포를 생략했습니다. 마지막 정상 수집 시각은 변경되지 않습니다.', file=out)
           PY
 
       - name: Run G2B scanner
@@ -81,6 +100,7 @@ jobs:
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
           G2B_HISTORY_BATCH: ${{ inputs.history_batch || '0' }}
           G2B_SCHEDULE: ${{ github.event.schedule }}
+          G2B_GATE_CHECKED: '1'
         run: python scan_g2b_sheet.py
 
       - name: Check for dashboard changes
@@ -133,3 +153,22 @@ jobs:
         if: steps.changes.outputs.publish == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # Publish preserved data and failure details before marking an incomplete collection red.
+      - name: Verify actual collection result
+        if: steps.gate.outputs.skip != 'true'
+        run: |
+          python - <<'PY'
+          import os
+          from dashboard_support import STATE, read_json, iso_label
+          from g2b_refresh_state import run_failure
+          state = read_json(STATE)
+          error = run_failure(state, os.environ['GITHUB_RUN_ID'])
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as out:
+              print('### 실제 공고 수집 결과', file=out)
+              print('수집 실패/불완전: ' + error if error else '발주계획·사전규격·본규격 수집 완료', file=out)
+              print('마지막 정상 수집: ' + iso_label(state.get('last_complete')) + ' (KST)', file=out)
+          if error:
+              print('::error::' + error)
+              raise SystemExit(1)
+          PY

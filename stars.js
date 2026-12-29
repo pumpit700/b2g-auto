@@ -418,45 +418,56 @@
     refreshControl.replaceChildren(button);
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     async function followRun(runId, started) {
-      // Only public run metadata is read here. Credentials stay in Apps Script.
-      let complete = false;
-      for (let i = 0; i < 42; i++) {
-        await wait(complete ? 8000 : i < 8 ? 15000 : 45000);
+      // Public run metadata only; the signed dispatch stays in Apps Script.
+      const known=Number.isSafeInteger(runId)&&runId>0;
+      let complete=false, conclusion='', checks=0;
+      for (let i=0;i<42;i++) {
+        await wait(complete?8000:i<8?15000:45000);
         try {
-          if (!complete && Number.isSafeInteger(runId)) {
-            const r = await fetch('https://api.github.com/repos/pumpit700/b2g-auto/actions/runs/'+runId,
-              {cache:'no-store', credentials:'omit', signal:AbortSignal.timeout(12000)});
-            if (r.ok) {
-              const run = await r.json();
-              if (run.status !== 'completed') {
-                notify(run.status === 'in_progress' ? '나라장터 수집·게시 중…' : '나라장터 수집 대기 중…');
+          if (!complete&&known) {
+            const r=await fetch('https://api.github.com/repos/pumpit700/b2g-auto/actions/runs/'+runId,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(12000)});
+            if(r.ok){
+              const run=await r.json();
+              if(run.status!=='completed'){
+                notify(run.status==='in_progress'?'나라장터 수집·게시 중…':'나라장터 수집 대기 중…');
                 continue;
               }
-              if (run.conclusion !== 'success') return '나라장터 수집 또는 게시 실패 · 실행 번호 '+runId;
-              started = Date.parse(run.created_at) || started;
-              complete = true;
+              conclusion=run.conclusion;started=Date.parse(run.created_at)||started;complete=true;
             }
           }
-          if (!complete && i % 3 !== 2) continue;
-          const page = new URL(location.href);
-          page.searchParams.set('_g2b', String(Date.now()));
-          const res = await fetch(page, {cache:'no-store', signal:AbortSignal.timeout(30000)});
-          if (!res.ok) continue;
-          const match = (await res.text()).match(/const REFRESH_DATA\s*=\s*(\{[^\n]+\});/);
-          if (!match) continue;
-          const next = JSON.parse(match[1]);
-          if (!(Date.parse(next.attempt) >= started)) continue;
-          if (!next.complete || !(Date.parse(next.last) >= started))
-            return '일부 나라장터 자료를 수집하지 못해 이전 완료 시각을 유지합니다.';
-          notify('나라장터 갱신 완료 · 새 화면을 불러옵니다.');
-          location.replace(page.href);
-          return '';
-        } catch (_) { /* A status check can be retried without dispatching again. */ }
+          if(!complete&&i%3!==2)continue;
+          const page=new URL(location.href);page.searchParams.set('_g2b',String(Date.now()));
+          const res=await fetch(page,{cache:'no-store',signal:AbortSignal.timeout(30000)});
+          if(res.ok){
+            const match=(await res.text()).match(/const REFRESH_DATA\s*=\s*(\{[^\n]+\});/);
+            if(match){
+              const next=JSON.parse(match[1]);
+              if(Date.parse(next.attempt)>=started){
+                const exact=known&&String(next.run_id)===String(runId);
+                if(exact||!known||complete){
+                  notify(exact?(next.complete?'나라장터 갱신 완료 · 새 화면을 불러옵니다.':'수집 불완전 · 최신 상태를 표시합니다.'):'최신 수집 상태를 불러옵니다.');
+                  location.replace(page.href);return '';
+                }
+              }
+            }
+          }
+          if(complete&&++checks>=3){
+            if(conclusion==='success'){
+              try{
+                const r=await fetch('https://api.github.com/repos/pumpit700/b2g-auto/actions/runs/'+runId+'/jobs',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(12000)});
+                if(r.ok){const j=await r.json();if(j.jobs?.some(job=>job.steps?.some(step=>step.name==='Run G2B scanner'&&step.conclusion==='skipped')))return '중복 또는 완료 회차 수집 생략 · 기존 상태 유지';}
+              }catch(_){}
+              return '수집 생략 또는 게시 확인 지연 · 실행 기록 확인';
+            }
+            return '나라장터 수집 또는 게시 실패 · 실행 번호 '+runId;
+          }
+        } catch (_) { if(complete&&++checks>=3)return '갱신 결과 확인 실패 · 실행 기록 확인'; }
       }
       return '나라장터 게시 확인이 지연되고 있습니다. 잠시 뒤 수집 시각을 확인하세요.';
     }
     button.onclick = async () => {
       if (!isAdmin() || button.disabled) return;
+      if (typeof REFRESH_DATA!=='undefined' && Date.parse(REFRESH_DATA.retry_after)>Date.now()) {notify('핵심 API 전체 실패 후 중복 수집 제한 중 · 갱신 정보에서 해제 시각을 확인하세요.',8000);return;}
       button.disabled = true;
       button.setAttribute('aria-busy','true');
       const spin = button.querySelector('svg').animate([{transform:'rotate(0deg)'},{transform:'rotate(360deg)'}],{duration:1000,iterations:Infinity});
