@@ -1,10 +1,10 @@
-// UI for the three approved menus. Never alter mobile/tablet display or interaction.
+// Hide/restore data is shared by every device; management controls and PMC editing stay PC-only.
 function createWebNotes({endpoint,signed,notify}) {
   const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');
   const pc=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';
   const scopes={'#view-g2b':'g2b','#view-changes':'changes','#view-koica':'koica'};
   const selected=new Set(),modes=new Map(),controls=new Map();
-  let anchor=null,scope='',admin=false,starState=null,ready=false,busy=false,revision='',entries=new Map(),lastRead=0,reading=false,editing=null;
+  let anchor=null,scope='',admin=false,starState=null,ready=false,busy=false,revision='',entries=new Map(),lastRead=0,reading=false,editing=null,writeEpoch=0;
   const entryKey=(kind,id)=>kind+'|'+id;
   const value=(kind,id)=>entries.get(entryKey(kind,id))?.value||'';
   const activeScope=()=>{if(!pc())return '';const v=document.querySelector('section.view.active');if(v?.id==='view-g2b')return /^panel-[012]$/.test(v.querySelector('.panel.active')?.id||'')?'#'+v.querySelector('.panel.active').id:'';return ['view-changes','view-koica'].includes(v?.id)?'#'+v.id:'';};
@@ -18,7 +18,7 @@ function createWebNotes({endpoint,signed,notify}) {
   const hiddenRow=r=>ready&&!!value('hide',idOf(r));
   const visible=r=>!r.hidden&&getComputedStyle(r).display!=='none'&&!!r.getClientRects().length;
   const scopeOf=r=>r.closest('#panel-0,#panel-1,#panel-2,#view-changes,#view-koica')?.id;
-  function allows(r){if(!pc()||!ready||!valid(idOf(r)))return true;const s='#'+scopeOf(r);return hiddenMode(s)?hiddenRow(r):!hiddenRow(r)||protectedRow(r);}
+  function allows(r){if(!ready||!valid(idOf(r)))return true;const s='#'+scopeOf(r);return hiddenMode(s)?hiddenRow(r):!hiddenRow(r)||protectedRow(r);}
   window.webNotesAllows=allows;
   window.webNotesHiddenMode=r=>hiddenMode('#'+scopeOf(r));
   window.webNotesRefresh=()=>paint();
@@ -26,8 +26,8 @@ function createWebNotes({endpoint,signed,notify}) {
   function refreshFilters(){if(document.querySelector('#view-g2b.active'))applyFilter(false);if(document.querySelector('#view-changes.active'))filterNoticeChanges();const v=document.querySelector('#view-koica');if(v)filterExtraPeriod(v);}
   function updatePmc(){for(const btn of document.querySelectorAll('#view-koica .pmc-edit')){if(editing?.button===btn)continue;const id=btn.dataset.pmc,txt=pc()?value('pmc',id):'';btn.textContent=txt||'−';btn.dataset.pmcValue=txt;btn.classList.toggle('empty',!txt);btn.disabled=!pc()||!ready||!admin||busy;btn.title=!ready?'구글 시트 저장 연결 필요':admin?(txt||'업체명 입력'):txt;}}
   function ingest(data){if(data?.webNotes!==1||typeof data.revision!=='string'||!Array.isArray(data.entries))throw Error('not-ready');revision=data.revision;entries=new Map(data.entries.filter(v=>v&&['hide','pmc'].includes(v.kind)&&valid(v.id)).map(v=>[entryKey(v.kind,v.id),v]));ready=true;}
-  async function read(force=false){if(!pc()||!starState||reading||busy||(!force&&Date.now()-lastRead<30000))return;reading=true;lastRead=Date.now();const was=revision,wasReady=ready;try{const r=await fetch(endpoint+'?action=webNotes&t='+Date.now(),{cache:'no-store',credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error();ingest(await r.json());}catch(_){if(!wasReady)ready=false;}finally{reading=false;updatePmc();if(was!==revision||wasReady!==ready)refreshFilters();paint();}}
-  async function save(edits){if(!pc()||!admin||!ready||busy||!edits.length)return false;busy=true;paint();updatePmc();try{const options=await signed({id:'1:web-notes',active:true,notesRevision:revision,edits});const r=await fetch(endpoint+'?action=webNotes',{...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error();const data=await r.json();if(data.error===409||data.error===422||data.error===403){notify(data.error===422?'관심사업은 숨길 수 없습니다.':data.error===409?'다른 기기에서 변경했습니다. 최신 목록을 확인하고 다시 시도하세요.':'관리자 등록 상태를 확인하세요.',5000);return false;}ingest(data);clear();updatePmc();refreshFilters();notify('저장했습니다.',1800);return true;}catch(_){notify('저장 결과를 확인하지 못했습니다. 다시 조회하세요.',5000);return false;}finally{busy=false;updatePmc();paint();read(true);}}
+  async function read(force=false){if(reading||busy||(!force&&(document.hidden||Date.now()-lastRead<30000)))return;reading=true;lastRead=Date.now();const was=revision,wasReady=ready,epoch=writeEpoch;try{const r=await fetch(endpoint+'?action=webNotes&t='+Date.now(),{cache:'no-store',credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error();const data=await r.json();if(epoch===writeEpoch&&!busy)ingest(data);}catch(_){if(epoch===writeEpoch&&!busy&&!wasReady)ready=false;}finally{reading=false;updatePmc();if(was!==revision||wasReady!==ready)refreshFilters();paint();if(epoch!==writeEpoch&&!busy)read(true);}}
+  async function save(edits){if(!pc()||!admin||!ready||busy||!edits.length)return false;busy=true;writeEpoch++;paint();updatePmc();try{const options=await signed({id:'1:web-notes',active:true,notesRevision:revision,edits});const r=await fetch(endpoint+'?action=webNotes',{...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error();const data=await r.json();if(data.error===409||data.error===422||data.error===403){notify(data.error===422?'관심사업은 숨길 수 없습니다.':data.error===409?'다른 기기에서 변경했습니다. 최신 목록을 확인하고 다시 시도하세요.':'관리자 등록 상태를 확인하세요.',5000);return false;}ingest(data);clear();updatePmc();refreshFilters();notify('저장했습니다.',1800);return true;}catch(_){notify('저장 결과를 확인하지 못했습니다. 다시 조회하세요.',5000);return false;}finally{busy=false;updatePmc();paint();read(true);}}
   const controlsFor=s=>s.startsWith('#panel-')?controls.get('#view-g2b'):controls.get(s);
   function paint(){const next=activeScope();if(next!==scope){clear();scope=next;}for(const [view,c] of controls){const show=pc()&&admin&&ready&&!!scope&&(view==='#view-g2b'?scope.startsWith('#panel-'):scope===view);if(c.root.hidden===show)c.root.hidden=!show;if(!show)continue;const list=rows(scope),mode=hiddenMode(scope);const picked=list.filter(r=>selected.has(idOf(r))&&visible(r));const allowed=picked.filter(r=>mode?hiddenRow(r):!protectedRow(r)&&!hiddenRow(r));const count=[...entries.values()].filter(v=>v.kind==='hide'&&belongs(v.id,scope)).length;c.action.textContent=(mode?'선택 공고 복원':'선택 공고 숨기기')+(allowed.length?' ('+allowed.length+')':'');c.action.disabled=busy||!allowed.length;c.toggle.textContent=mode?'일반 목록':'숨긴 사업 '+count+'건';c.toggle.disabled=busy;c.toggle.setAttribute('aria-pressed',String(mode));c.action.title=picked.length>allowed.length?'관심사업 제외 · '+allowed.length+'건 처리':'Ctrl+클릭: 개별 복수 선택 / Shift+클릭: 범위 선택';const present=new Set(list.map(idOf));const noArchive=!mode||![...entries.values()].some(v=>v.kind==='hide'&&belongs(v.id,scope)&&!present.has(v.id));if(c.archive.hidden!==noArchive)c.archive.hidden=noArchive;for(const r of list)r.toggleAttribute('data-web-note-selected',selected.has(idOf(r))&&visible(r));}}
   function choose(row,event){const list=rows(scope).filter(visible),id=idOf(row);if(!list.includes(row))return;const add=event.ctrlKey||event.metaKey;if(event.shiftKey&&list.some(r=>idOf(r)===anchor)){const a=list.findIndex(r=>idOf(r)===anchor),b=list.indexOf(row);if(!add)selected.clear();for(const r of list.slice(Math.min(a,b),Math.max(a,b)+1))selected.add(idOf(r));}else if(add){if(selected.has(id))selected.delete(id);else selected.add(id);anchor=id;}else{selected.clear();selected.add(id);anchor=id;}paint();}
@@ -40,6 +40,13 @@ function createWebNotes({endpoint,signed,notify}) {
   let queued=false;function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;paint();});}
   new MutationObserver(schedule).observe(document.body,{subtree:true,attributes:true,attributeFilter:['class','hidden','data-layout']});
   mq.addEventListener('change',()=>{clear();modes.clear();refreshFilters();updatePmc();paint();read(true);});
+  // Read independently of the star connection or page generation. Resume immediately
+  // when a backgrounded phone/tablet returns; poll only while the page is visible.
   window.addEventListener('focus',()=>read(true));
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)read(true);});
+  window.addEventListener('pageshow',e=>{if(e.persisted)read(true);});
+  window.addEventListener('online',()=>read(true));
+  setInterval(()=>read(),30000);
+  read(true);
   return {access(a,s){const changed=admin!==a,ids=JSON.stringify([s?.ids,s?.koicaIds]),before=JSON.stringify([starState?.ids,starState?.koicaIds]);admin=a;starState=s;if(changed){clear();if(!admin)modes.clear();}updatePmc();if(changed||ids!==before)refreshFilters();paint();read();}};
 }

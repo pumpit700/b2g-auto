@@ -87,8 +87,9 @@ class WebNotesUI(unittest.TestCase):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
             errors=[]
-            def open_page(width,path,touch=False):
+            def open_page(width,path,touch=False,clock=False):
                 page=browser.new_page(viewport={"width":width,"height":900},has_touch=touch,is_mobile=touch)
+                if clock: page.clock.install()
                 page.on("pageerror",lambda e:errors.append(str(e)))
                 page.route(site+"**",lambda r:r.fulfill(content_type="text/html",body=html))
                 page.route(endpoint+"/**",service)
@@ -107,6 +108,17 @@ class WebNotesUI(unittest.TestCase):
             expect(actions).to_be_disabled()
             rows=admin.locator("#panel-2 tr[data-key]")
             expect(rows).to_have_count(4)
+            # Independent touch browsers stay open while the PC changes the shared
+            # record. Advance their clocks instead of reloading or regenerating HTML.
+            phone=open_page(390,"g2b-2",True,True)
+            tablet=open_page(1194,"g2b-2",True,True)
+            devices=(phone,tablet)
+            def verify_devices(selector,count,view):
+                for device in devices:
+                    device.clock.fast_forward(31000)
+                    expect(device.locator(selector+":visible")).to_have_count(count)
+                    expect(device.locator(view+" .web-hide-controls")).to_be_hidden()
+            verify_devices("#panel-2 tr[data-key]",4,"#view-g2b")
             rows.nth(0).locator("td").nth(1).click()
             rows.nth(2).locator("td").nth(1).click(modifiers=["Control"])
             expect(actions).to_have_text("선택 공고 숨기기 (2)")
@@ -115,6 +127,7 @@ class WebNotesUI(unittest.TestCase):
             actions.click()
             expect(toggle).to_have_text("숨긴 사업 2건")
             expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(2)
+            verify_devices("#panel-2 tr[data-key]",2,"#view-g2b")
             toggle.click()
             expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(2)
             hidden=admin.locator("#panel-2 tr[data-key]:visible")
@@ -124,19 +137,59 @@ class WebNotesUI(unittest.TestCase):
             actions.click()
             toggle.click()
             expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(4)
-            for index in (0,1):
+            verify_devices("#panel-2 tr[data-key]",4,"#view-g2b")
+            for index,count in ((0,2),(1,1)):
+                panel="#panel-%d tr[data-key]"%index
+                for device in devices:
+                    device.evaluate("openViewByName('g2b',%d)"%index)
                 admin.evaluate("openViewByName('g2b',%d)"%index)
                 expect(actions).to_be_visible()
+                verify_devices(panel,count,"#view-g2b")
+                admin.locator(panel).first.locator("td").nth(1).click()
+                actions.click()
+                expect(admin.locator(panel+":visible")).to_have_count(count-1)
+                verify_devices(panel,count-1,"#view-g2b")
+                toggle.click()
+                admin.locator(panel+":visible").first.locator("td").nth(1).click()
+                actions.click()
+                toggle.click()
+                expect(admin.locator(panel+":visible")).to_have_count(count)
+                verify_devices(panel,count,"#view-g2b")
             admin.evaluate("openViewByName('g2b',4)")
             expect(actions).to_be_hidden()
+            for device in devices:
+                device.evaluate("openViewByName('changes')")
             admin.evaluate("openViewByName('changes')")
+            verify_devices("#view-changes tr.notice-event",1,"#view-changes")
             change=admin.locator("#view-changes tr.notice-event")
             expect(change).to_have_count(1)
             change.locator("td").nth(1).click()
             expect(admin.locator("#view-changes .web-hide-action")).to_have_text("선택 공고 숨기기 (1)")
             admin.locator("#view-changes .web-hide-action").click()
             expect(change).to_be_hidden()
+            verify_devices("#view-changes tr.notice-event",0,"#view-changes")
+            admin.locator("#view-changes .web-hide-toggle").click()
+            change.locator("td").nth(1).click()
+            admin.locator("#view-changes .web-hide-action").click()
+            admin.locator("#view-changes .web-hide-toggle").click()
+            verify_devices("#view-changes tr.notice-event",1,"#view-changes")
+            for device in devices:
+                device.evaluate("openViewByName('koica')")
             admin.evaluate("openViewByName('koica')")
+            verify_devices("#view-koica tr[data-koica-row]",3,"#view-koica")
+            koica_rows=admin.locator("#view-koica tr[data-koica-row]")
+            koica_rows.last.locator("td").nth(1).click()
+            admin.locator("#view-koica .web-hide-action").click()
+            expect(admin.locator("#view-koica tr[data-koica-row]:visible")).to_have_count(2)
+            verify_devices("#view-koica tr[data-koica-row]",2,"#view-koica")
+            admin.locator("#view-koica .web-hide-toggle").click()
+            admin.locator("#view-koica tr[data-koica-row]:visible").first.locator("td").nth(1).click()
+            admin.locator("#view-koica .web-hide-action").click()
+            admin.locator("#view-koica .web-hide-toggle").click()
+            verify_devices("#view-koica tr[data-koica-row]",3,"#view-koica")
+            for device in devices:
+                expect(device.locator("#view-koica [data-pmc-column]").first).to_be_hidden()
+                expect(device.locator("#view-koica .koica-mobile-title").first).to_be_visible()
             pmc=admin.locator("#view-koica .pmc-edit").first
             expect(pmc).to_be_enabled()
             self.assertEqual(pmc.evaluate("el=>getComputedStyle(el).textAlign"),"center")
