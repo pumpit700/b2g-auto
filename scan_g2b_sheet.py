@@ -1465,8 +1465,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     successors = stage_successors(stage_rows, extract_key_from_row)
 
     def stage_marker(name, row):
-        if name == "5. 발굴대상 사업" and watch_key(row):
-            return long_watch_marker(row,dashboard_state)
+        # Favorites use the same successor and jump button as the source sheet.
         original = row.get("원본시트", "") if name == "5. 발굴대상 사업" else ({"발주계획":source_names[0],"사전규격":source_names[1],"본규격":source_names[2]}.get(row.get("현재단계", ""), "") if name == "4. 키워드 매칭 공고" else name)
         target = successors.get((original, extract_key_from_row(row)))
         if not target:
@@ -1647,7 +1646,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         next_stage = stage_marker(name, row)
         if name == fav_name:
             meta = status
-            title_cell = f'<div class="home-fav-title">{t}{next_stage if watch_key(row) else ""}</div>'
+            title_cell = f'<div class="home-fav-title">{t}{next_stage}</div>'
         else:
             meta = stage_badge + next_stage
             title_cell = f'<div>{t}</div>'
