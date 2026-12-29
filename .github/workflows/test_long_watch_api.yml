@@ -1,0 +1,16 @@
+name: Long watch API read-only verification
+on:
+  push:
+    branches: [test/long-watch-api-1229]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read public procurement linkage (no sheet writes)
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: python tests/probe_long_watch_api.py
