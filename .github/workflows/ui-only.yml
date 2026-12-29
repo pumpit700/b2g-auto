@@ -1,6 +1,11 @@
 name: G2B UI Refresh Only
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - quote_embed.js
+      - .github/workflows/ui-only.yml
   workflow_dispatch:
     inputs:
       reason:
