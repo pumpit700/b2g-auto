@@ -122,7 +122,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       }
       ui.range.value=String(next);ui.out.value=next+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
       ui.narrow.disabled=next<=Number(ui.range.min);ui.wide.disabled=next>=120;
-      ui.note.textContent='기본 '+base.total.toLocaleString('en-US')+'px · 글자 크기 유지 · 열 최소 너비 보호'+(persist()?' · 이 PC에 저장':'');
+      ui.note.textContent='';persist();
       height(st);
     } finally {st.preBusy=false;}
   }

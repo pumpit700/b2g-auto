@@ -1,0 +1,26 @@
+/* Same control style on the other sheets, desktop only. */
+.all-width-caption{display:contents}.all-width-control,.all-width-note{display:none}
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) #view-g2b:has(.panel.active .all-width-caption) .toolbar{position:relative!important;top:auto!important;}
+ html:not([data-layout="mobile"]) .all-width-caption{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0 2px 10px;}
+ html:not([data-layout="mobile"]) .all-width-caption>.current-tab-cap{margin:0;}
+ html:not([data-layout="mobile"]) .all-width-control{display:flex;align-items:center;justify-content:flex-end;gap:7px;color:var(--text-sub);font-size:12px;flex-wrap:wrap;margin-left:auto;}
+ .all-width-control label{white-space:nowrap;font-weight:500;margin-right:3px;}
+ .all-width-control button{border:1px solid var(--border);color:var(--text-sub);background:var(--card);border-radius:5px;min-height:26px;min-width:25px;padding:2px 7px;cursor:pointer;font:inherit;line-height:1.4;}
+ .all-width-control button:hover:not(:disabled){border-color:var(--primary);color:var(--primary);}.all-width-control button:disabled{opacity:.45;cursor:default;}
+ .all-width-control input[type=range]{width:112px;min-width:0;height:20px;margin:0;accent-color:var(--primary);cursor:pointer;}
+ .all-width-control output{color:var(--primary);min-width:38px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;}
+ .all-width-control .sheet-width-px{color:var(--muted);min-width:53px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+ .all-width-control .sheet-width-action{padding-inline:8px;}
+ html:not([data-layout="mobile"]) .all-width-note:not(:empty){display:block;text-align:right;font-size:11px;color:var(--muted);padding-bottom:4px;}
+ html:not([data-layout="mobile"]) .table-wrap[data-sheet-width-adjusted]{max-height:var(--sheet-width-height,calc(100vh - 190px))!important;overflow-x:auto!important;overflow-y:auto!important;min-width:0;max-width:100%;scrollbar-width:auto;}
+}
+@layer sheet-readability{
+ @media(min-width:1025px) and (hover:hover) and (pointer:fine){
+  html:not([data-layout="mobile"]) body section.view:not(#view-home) table.card-table[data-width-adjusted]:not(#panel-1 table) :is(th,td){box-sizing:border-box!important;min-width:0!important;max-width:none!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:clip!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) td.card-title>:is(.read-target,.bid-link){max-width:calc(100% - var(--sheet-title-reserve,48px))!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) :is(.org-val,.company-val,.koica-title-wrap,.koica-title-text,.koica-scope,.notice-change-preview){max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) td:has(>.org-btn)>.org-val{max-width:calc(100% - 46px)!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) .spec-links{overflow:visible!important;white-space:nowrap!important;flex-wrap:nowrap!important;}
+ }
+}
