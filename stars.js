@@ -44,28 +44,7 @@
   }
 
   const isAdmin = () => Boolean(device?.key && state?.device && device.fingerprint === state.device);
-  function installQuoteMenu(isAdmin,notify){
-    const menu=document.getElementById('quoteMenu');
-    if(!menu)return;
-    let opening=false;
-    menu.addEventListener('click',async()=>{
-      if(!isAdmin()||opening)return;
-      opening=true;
-      let tab=null;
-      try{tab=window.open('about:blank','_blank');if(tab){tab.opener=null;tab.document.title='견적관리';tab.document.body.textContent='견적관리 연결 확인 중…';}}catch(_){}
-      try{
-        const options=await signed({id:'quote-link'});
-        const response=await fetch(endpoint+'?action=quoteLink',{...options,credentials:'omit',cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(30000)});
-        const data=await response.json();
-        if(data.error===403)throw Error('관리자 인증 또는 연결 서버 설정을 확인하세요.');
-        if(!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
-        if(!isAdmin())throw Error('관리자 인증을 다시 확인하세요.');
-        if(tab&&!tab.closed)tab.location.replace(data.url);else if(!tab)location.assign(data.url);
-      }catch(e){if(tab&&!tab.closed)tab.close();notify(e.message||'견적관리 연결 실패',5000);}
-      finally{opening=false;}
-    });
-  }
-  installQuoteMenu(isAdmin,notify);
+  const quoteAccess=installQuoteEmbed({isAdmin,signed,endpoint,notify});
   const progressOptions = ["확인중","견적중","영업보호걸림","입찰예정","보류","포기","입찰완료","결과대기중"];
   const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
   const normalizeProgress = s => s === '영업보호 걸림' ? '영업보호걸림' : s === '투찰예정' ? '입찰예정' : String(s || '');
@@ -77,6 +56,7 @@
   function showAccess() {
     const admin = isAdmin();
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
+    quoteAccess(admin);
     webNotes?.access(admin,state);
     const code = byId('starCode');
     setup.hidden = admin || !state || storage !== 'ready';
