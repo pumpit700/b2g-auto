@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - quote_embed.js
+      - scan_g2b_sheet.py
       - .github/workflows/ui-only.yml
   workflow_dispatch:
     inputs:

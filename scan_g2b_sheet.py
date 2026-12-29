@@ -3129,7 +3129,16 @@ function toggleLayout(){{
     if(recentOption)recentOption.textContent=idx===1?'최근 5일 + 의견접수중':'최근 5일';
     applyFilter();
   }}
-  function openTab(idx) {{ if(homeListMode==='new'&&idx===2)homeListMode='';pushViewState('g2b',idx);renderTab(idx); }}
+  // NEW from the home summary is a drill-down, not the default five-day list.
+  // Re-selecting a tab resets the drill-down; switching NEW between plan/pre-spec preserves it.
+  function openTab(idx) {{
+    if(homeListMode && (idx===currentTabIdx || (homeListMode==='new' && ![0,1].includes(idx)) || (homeListMode==='due' && idx!==4))){{
+      homeListMode='';
+      resetListInputs();
+    }}
+    pushViewState('g2b',idx);
+    renderTab(idx);
+  }}
   function parseHash(hashStr) {{
     const h = (hashStr || '').replace(/^#/, '');
     if (!h) return {{ view: 'home', tab: null }};
@@ -3139,8 +3148,10 @@ function toggleLayout(){{
   window.addEventListener('popstate', e => {{ const st=parseHash(location.hash);homeListMode=st.mode||'';resetListInputs();renderView(st.view||'home',st.tab); }});
   window.addEventListener('DOMContentLoaded', () => {{
     const initial = parseHash(location.hash);
-    homeListMode=initial.mode||'';
-    history.replaceState(initial, '', location.hash || '#home');
+    // A refresh returns to the normal five-day list, even after a NEW/due drill-down.
+    homeListMode='';
+    const initialHash=initial.view==='g2b'&&initial.mode?'#g2b-'+(initial.tab??0):(location.hash||'#home');
+    history.replaceState({{view:initial.view,tab:initial.tab,mode:''}}, '', initialHash);
     renderView(initial.view, initial.tab);
     applyReadMarks();
     renderCalendar();
