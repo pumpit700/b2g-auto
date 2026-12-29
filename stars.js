@@ -44,6 +44,27 @@
   }
 
   const isAdmin = () => Boolean(device?.key && state?.device && device.fingerprint === state.device);
+  function installQuoteMenu(isAdmin,notify){
+    const menu=document.getElementById('quoteMenu');
+    if(!menu)return;
+    const key='g2b-quote-webapp-v1';
+    function valid(raw){
+      try{const u=new URL(String(raw||'').trim());return u.origin==='https://script.google.com'&&!u.username&&!u.password&&!u.search&&!u.hash&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)?u.href:'';}catch(_){return '';}
+    }
+    menu.addEventListener('click',e=>{
+      if(!isAdmin())return;
+      let address='';try{address=valid(localStorage.getItem(key));}catch(_){}
+      if(!address||e.shiftKey){
+        const entered=window.prompt('견적관리 홈페이지 주소를 입력하세요. (최초 1회 설정)',address);
+        if(entered===null)return;
+        address=valid(entered);
+        if(!address){notify('올바른 Google Apps Script 웹앱 주소를 입력하세요.',3500);return;}
+        try{localStorage.setItem(key,address);}catch(_){notify('이 브라우저에서는 주소를 저장할 수 없습니다.',3500);}
+      }
+      window.open(address,'_blank','noopener,noreferrer');
+    });
+  }
+  installQuoteMenu(isAdmin,notify);
   const progressOptions = ["확인중","견적중","영업보호걸림","입찰예정","보류","포기","입찰완료","결과대기중"];
   const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
   const normalizeProgress = s => s === '영업보호 걸림' ? '영업보호걸림' : s === '투찰예정' ? '입찰예정' : String(s || '');
