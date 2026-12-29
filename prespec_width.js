@@ -1,4 +1,28 @@
 // PC pre-spec overall width; share the existing column-resize state and restore path.
+// Store the actual last user-selected geometry, not a percentage of a newly measured table.
+function sheetWidthFixed(pref,n,other=false){
+  const f=pref?.fixed,b=f?.base;
+  const widths=a=>Array.isArray(a)&&a.length===n&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=30000);
+  const total=x=>Number.isFinite(x)&&x>0&&x<=300000;
+  if(!f||f.pct!==pref.pct||!widths(f.widths)||!total(f.total)||!b||!widths(b.widths)||!total(b.total)||typeof f.adjusted!=='boolean')return null;
+  if(Math.abs(f.widths.reduce((a,b)=>a+b,0)-f.total)>n+2)return null;
+  if(other&&(!widths(b.mins)||!Array.isArray(b.flex)||!b.flex.every(i=>Number.isInteger(i)&&i>=0&&i<n)))return null;
+  return f;
+}
+function sheetWidthCapture(st,pref,base){
+  if(!base)return null;
+  const px=el=>Math.round(el.getBoundingClientRect().width*100)/100;
+  const fixed={pct:pref.pct,widths:st.hs.map(px),total:px(st.table),base,adjusted:st.table.hasAttribute('data-width-adjusted')};
+  return sheetWidthFixed({...pref,fixed},st.hs.length,Array.isArray(base.mins));
+}
+function sheetWidthMatches(st,f){return !!f&&st.hs.every((h,i)=>(getComputedStyle(h).display!=='none')===(f.widths[i]>0));}
+function sheetWidthApplyFixed(st,f,set,restore){
+  restore(st);set(st,st.table,'table-layout','fixed');set(st,st.table,'width',f.total+'px');set(st,st.table,'min-width',f.total+'px');set(st,st.table,'max-width','none');
+  st.hs.forEach((h,i)=>{if(f.widths[i]>0)set(st,h,'width',f.widths[i]+'px');});
+  st.table.setAttribute('data-column-resized','');
+  if(f.adjusted)st.table.setAttribute('data-width-adjusted','');else st.table.removeAttribute('data-width-adjusted');
+  st.applied=true;
+}
 function createPrespecWidthController({active, restore, set, apply, schedule}) {
   const key = 'prespec-sheet-width-v1';
   const fields = ['발굴 등록','사업분야','세부분류','업무구분','사전규격등록번호','품명/사업명','발주기관','배정예산액','규격공개일시','의견등록마감일','규격서첨부'];
@@ -12,6 +36,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       pref.pct = Math.max(60,Math.min(120,Math.round(saved.pct)));
       const c = saved.custom;
       if(c && c.pct===pref.pct && Array.isArray(c.ratios) && c.ratios.length===fields.length && c.ratios.every(x=>Number.isFinite(x)&&x>=0) && Math.abs(sum(c.ratios)-100)<0.1) pref.custom=c;
+      pref.fixed=sheetWidthFixed(saved,fields.length);
     }
   } catch (_) {}
   const persist = () => {try {localStorage.setItem(key,JSON.stringify(pref));return true;}catch(_){return false;}};
@@ -84,8 +109,8 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     st.preUI={range:find('sheetWidthRange'),out:find('sheetWidthValue'),pixels:find('sheetWidthPx'),narrow:find('sheetNarrow'),wide:find('sheetWide'),note};
     const change=v=>update(st,v,false,true);
     st.preUI.range.oninput=()=>change(st.preUI.range.value);
-    st.preUI.narrow.onclick=()=>change(pref.pct-5);st.preUI.wide.onclick=()=>change(pref.pct+5);
-    find('sheetReset').onclick=()=>{pref.custom=null;update(st,100,true,true);};
+    st.preUI.narrow.onclick=()=>change(+st.preUI.range.value-5);st.preUI.wide.onclick=()=>change(+st.preUI.range.value+5);
+    find('sheetReset').onclick=()=>{pref={pct:100,custom:null};update(st,100,true,true,true);};
     find('sheetFit').onclick=()=>{
       if(!st.preBase)return;
       change(Math.floor(wrap.clientWidth/st.preBase.total*100));
@@ -95,20 +120,21 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       st.preObserver=new ResizeObserver(schedule);for(const el of [wrap,caption,panel.closest('.view').querySelector('.toolbar'),document.querySelector('.main > header')])if(el)st.preObserver.observe(el);
     }
   }
-  function update(st,value,force=false,user=false) {
+  function update(st,value,force=false,user=false,resetting=false) {
     if(!visible(st)||!st.preUI||st.preBusy)return;
     st.preBusy=true;
     try {
       height(st);
-      if(!st.preBase||force)st.preBase=measure(st);
+      const fixed=sheetWidthMatches(st,pref.fixed)?pref.fixed:null;
+      if(fixed)st.preBase=fixed.base;else if(!st.preBase||force)st.preBase=measure(st);
       if(!st.preBase)return;
       const base=st.preBase,ui=st.preUI;
       const minPct=Math.min(100,Math.ceil(sum(minima(base))/base.total*100));
-      ui.range.min=String(Math.max(60,minPct));
-      const next=Math.max(Number(ui.range.min),Math.min(120,Math.round(Number(value))||100));
-      if(next!==pref.pct)pref.custom=null;
-      pref.pct=next;
-      if(next===100) {
+      ui.range.min=String(Math.max(60,fixed&&!user?Math.min(minPct,pref.pct):minPct));
+      const next=fixed&&!user?pref.pct:Math.max(Number(ui.range.min),Math.min(120,Math.round(Number(value))||100));
+      if(user){if(next!==pref.pct)pref.custom=null;pref.pct=next;}
+      if(fixed&&!user){sheetWidthApplyFixed(st,fixed,set,restore);st.preMins=minima(base);titleReserve(st);}
+      else if(next===100) {
         // Return to the normal per-column configuration, not a forced width.
         st.table.removeAttribute('data-width-adjusted');restore(st);st.preMins=null;
         if(st.saved)apply(st,st.saved);
@@ -122,7 +148,8 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       }
       ui.range.value=String(next);ui.out.value=next+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
       ui.narrow.disabled=next<=Number(ui.range.min);ui.wide.disabled=next>=120;
-      ui.note.textContent='';persist();
+      ui.note.textContent='';
+      if(user){pref.fixed=resetting?null:sheetWidthCapture(st,pref,base);if(!persist())ui.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';}
       height(st);
     } finally {st.preBusy=false;}
   }
@@ -136,8 +163,11 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
   }
   function save(st,ratios) {
     if(!isPre(st))return false;
-    if(!st.table.hasAttribute('data-width-adjusted')){st.preBase=null;schedule();return false;}
-    pref.custom={pct:pref.pct,ratios:ratios.slice()};persist();
+    if(!st.preBase||!st.preUI||!visible(st))return false;
+    pref.pct=Number(st.preUI.range.value);
+    pref.custom={pct:pref.pct,ratios:ratios.slice()};pref.fixed=sheetWidthCapture(st,pref,st.preBase);
+    if(!pref.fixed)return false;
+    if(!persist())st.preUI.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';
     if(st.preUI)st.preUI.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
     titleReserve(st);return true;
   }
