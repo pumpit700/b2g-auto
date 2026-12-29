@@ -32,6 +32,7 @@ const context=vm.createContext({
   ContentService:{createTextOutput:v=>({setMimeType:()=>JSON.parse(v)}),MimeType:{JSON:'json'}}
 });
 vm.runInContext(fs.readFileSync('Stars.gs','utf8'),context);
+if (fs.existsSync('WebNotes.gs')) vm.runInContext(fs.readFileSync('WebNotes.gs','utf8'),context);
 require('node:readline').createInterface({input:process.stdin}).on('line',s=>{
   const op=JSON.parse(s);
   if(op.tabs){tabs=op.tabs;file=op.file;console.log(JSON.stringify(props.key));return}
