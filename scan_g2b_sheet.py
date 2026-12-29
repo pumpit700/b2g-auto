@@ -218,6 +218,12 @@ def parse_datetime_safe(val):
     return parse_kst_datetime(val)
 
 
+def prespec_open_until(row, now):
+    published = parse_datetime_safe(row.get("규격공개일시", ""))
+    deadline = parse_datetime_safe(row.get("의견등록마감일", ""))
+    return deadline if published is not None and published <= now and deadline is not None and deadline >= now else None
+
+
 def sorted_notice_frame(df, field):
     if field not in df.columns or df.empty:
         return df
@@ -879,6 +885,34 @@ keywords = (
 )
 
 
+def additional_computing_kind(title):
+    text = str(title or "").upper()
+    compact = re.sub(r"[\s-]+", "", text)
+    if any(k in compact for k in ("맥북", "맥미니", "맥스튜디오", "아이맥", "아이패드", "랩탑", "랩톱", "MACBOOK", "MACMINI", "MACSTUDIO", "IMAC", "IPAD")):
+        return "컴퓨터·전산기기"
+    return None
+
+
+def additional_ict_classify(title):
+    t = str(title or "").upper()
+    compact = re.sub(r"[\s-]+", "", t)
+    if any(k in compact for k in ("보조공학기기", "보조공학장비", "디지털보조기기")):
+        return {"사업분야": "교육·연구장비", "세부분류": "실험·교육장비", "핵심키워드": "#보조공학 #교육장비"}
+    if any(k in compact for k in ("스마트글래스", "스마트글라스", "스마트안경", "SMARTGLASSES", "SMARTGLASS", "웨어러블", "WEARABLE", "증강현실", "가상현실", "혼합현실", "확장현실")) or re.search(r"(?<![A-Z0-9])(?:AR|VR|XR|MR)(?![A-Z0-9])", t):
+        return {"사업분야": "ICT·인프라", "세부분류": "통합시스템", "핵심키워드": "#스마트기기 #XR #ICT"}
+    if any(k in compact for k in ("인공지능", "AI서버", "AI플랫폼", "AI스마트")) or re.search(r"(?<![A-Z0-9])AI(?![A-Z0-9])", t):
+        return {"사업분야": "ICT·인프라", "세부분류": "서버" if "서버" in t else "통합시스템", "핵심키워드": "#AI #인공지능 #ICT"}
+    for phrase, sub in (("노후전산자원교체", "서버"), ("연구환경성능개선", "서버"), ("전산실저장용량증설", "서버"), ("학내통신환경개선", "네트워크"), ("재해복구환경고도화", "통합시스템"), ("업무환경개선사업", "통합시스템")):
+        if phrase in compact:
+            return {"사업분야": "ICT·인프라", "세부분류": sub, "핵심키워드": "#ICT #인프라"}
+    return None
+
+
+def is_maintenance_title(title):
+    text = re.sub(r"\s+", "", str(title or "")).upper()
+    return any(k in text for k in ("유지보수", "유지관리", "통합유지")) or bool(re.search(r"(?<![A-Z])MAINTENANCE(?![A-Z])", text))
+
+
 def computing_kind(title):
     text = str(title or "").upper()
     compact = re.sub(r"\s+", "", text)
@@ -886,7 +920,7 @@ def computing_kind(title):
         return "서버"
     if any(k in compact for k in ("정보화기기", "전산기기", "데스크톱", "데스크탑", "컴퓨터", "노트북", "태블릿", "테블릿", "워크스테이션")) or re.search(r"(?<![A-Z0-9])(?:PC|COMPUTER|DESKTOP|LAPTOP|WORKSTATION|TABLET)(?![A-Z0-9])", text):
         return "컴퓨터·전산기기"
-    return None
+    return additional_computing_kind(title)
 
 
 def plan_search_text(row):
@@ -920,17 +954,17 @@ def ict_construction_classify(title):
 def match_keywords(title, org="", exclude_list=None, category=""):
     combined = f"{title} {org}".upper()
     ex_words = exclude_list if exclude_list is not None else ("유지보수", "감리")
-    if any(str(ex).upper() in str(title).upper() for ex in ex_words if str(ex).strip()):
+    if is_maintenance_title(title) or any(str(ex).upper() in str(title).upper() for ex in ex_words if str(ex).strip()):
         return False
     if category == "공사":
         return bool(ict_construction_classify(title)) or any(k in str(title).upper() for k in ("서버", "스튜디오", "영상", "인프라", "시스템"))
-    return any(k.upper() in combined for k in keywords) or bool(computing_kind(title))
+    return any(k.upper() in combined for k in keywords) or bool(computing_kind(title)) or bool(additional_ict_classify(title))
 
 
 def fallback_classify(title, org="", exclude_list=None):
     t = f"{title} {org}".upper()
     ex_words = exclude_list if exclude_list is not None else ("유지보수", "감리")
-    if any(str(k).upper() in t for k in ex_words if str(k).strip()):
+    if is_maintenance_title(title) or any(str(k).upper() in t for k in ex_words if str(k).strip()):
         return {"사업분야": "제외", "세부분류": "", "핵심키워드": ""}
     if any(k in t for k in ("ODA", "코이카", "KOICA", "수출입은행", "EDCF", "무상원조", "대외경제협력기금", "개도국", "해외조달", "한국국제협력단")):
         return {"사업분야": "ODA사업", "세부분류": "ODA조달", "핵심키워드": "#ODA #해외조달"}
@@ -939,6 +973,9 @@ def fallback_classify(title, org="", exclude_list=None):
     kind = computing_kind(title)
     if kind:
         return {"사업분야": "ICT·인프라", "세부분류": kind, "핵심키워드": "#전산기기 #ICT"}
+    related = additional_ict_classify(title)
+    if related:
+        return related
     if any(k in t for k in ("네트워크", "스위치", "방화벽", "통신", "ICT")):
         return {"사업분야": "ICT·인프라", "세부분류": "네트워크", "핵심키워드": "#네트워크 #ICT"}
     if any(k in t for k in ("방송", "음향", "영상", "스튜디오", "전광판", "LED")):
@@ -953,7 +990,7 @@ def fallback_classify(title, org="", exclude_list=None):
 
 
 def computing_classify(title, org="", exclude_list=None, category=""):
-    if category != "공사" and computing_kind(title):
+    if category != "공사" and (computing_kind(title) or additional_ict_classify(title)):
         return fallback_classify(title, org, exclude_list)
     return None
 
@@ -1346,9 +1383,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if name == "5. 발굴대상 사업" or field not in df.columns:
             return df
         return df[df[field].map(lambda value: (lambda stamp: stamp is not None and cutoff <= stamp.date() <= today_date)(parse_datetime_safe(value)))].copy()
+    # Home/trend remain strictly five calendar days. The pre-spec table also
+    # retains older, already collected notices whose comment deadline is open.
+    full_pre_display = tabs_dict.get("2. 사전규격", pd.DataFrame())
     tabs_dict = {name: sorted_notice_frame(recent_display(name, df), NOTICE_DATE_FIELDS.get(name, "")) for name, df in tabs_dict.items()}
+    list_tabs = dict(tabs_dict)
+    if not full_pre_display.empty and "규격공개일시" in full_pre_display.columns:
+        pre_keep = full_pre_display.apply(lambda row: (
+            (lambda stamp: stamp is not None and cutoff <= stamp.date() <= today_date)(parse_datetime_safe(row.get("규격공개일시", "")))
+            or prespec_open_until(row, today) is not None), axis=1)
+        list_tabs["2. 사전규격"] = sorted_notice_frame(full_pre_display[pre_keep], "규격공개일시")
     source_names = ("1. 발주계획", "2. 사전규격", "3. 본규격")
-    stage_rows = [(name, {k: clean_val(v) for k,v in r.to_dict().items()}) for name in source_names for _,r in tabs_dict.get(name,pd.DataFrame()).iterrows()]
+    stage_rows = [(name, {k: clean_val(v) for k,v in r.to_dict().items()}) for name in source_names for _,r in list_tabs.get(name,pd.DataFrame()).iterrows()]
     successors = stage_successors(stage_rows, extract_key_from_row)
 
     def stage_marker(name, row):
@@ -1474,7 +1520,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 
     source_names = ("1. 발주계획", "2. 사전규격", "3. 본규격")
     stage_names = {name: name.split(". ", 1)[1] for name in source_names}
-    source_index = {(name, extract_key_from_row(r)): r.to_dict() for name in source_names for _, r in tabs_dict.get(name, pd.DataFrame()).iterrows()}
+    source_index = {(name, extract_key_from_row(r)): r.to_dict() for name in source_names for _, r in list_tabs.get(name, pd.DataFrame()).iterrows()}
     match_name = "4. 키워드 매칭 공고"
     fav_name = "5. 발굴대상 사업"
     home_sections = {}
@@ -1754,7 +1800,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     SHARE_TABS = {"3. 본규격"}
     SHARE_NOTICE_MAP = {"3. 본규격": ("ok", "공유 가능", "본공고 상세 URL이 포함되어 외부 공유가 가능합니다.")}
 
-    for idx, (tab_name, df) in enumerate(tabs_dict.items()):
+    for idx, (tab_name, df) in enumerate(list_tabs.items()):
         active = "active" if idx == 0 else ""
         if idx < 3:
             tab_buttons.append(f'<button class="tab-btn {active}" onclick="openTab({idx})">{html.escape(tab_name.split(". ", 1)[-1])} <span class="cnt">{len(df)}</span></button>')
@@ -1802,7 +1848,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 progress_attr = f' data-progress-status="{html.escape(progress, quote=True)}" data-progress-deadline="{progress_deadline.isoformat() if progress_deadline else ""}"'
             period_stamp = parse_datetime_safe(row.get(NOTICE_DATE_FIELDS.get(tab_name, ""), ""))
             period_date = period_stamp.date().isoformat() if period_stamp else ""
-            rows_html.append(f'<tr data-period-date="{period_date}" data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}{progress_attr}>{"".join(tds)}</tr>')
+            pre_deadline = prespec_open_until(row, today) if tab_name == "2. 사전규격" else None
+            pre_open_attr = f' data-prespec-open-until="{int(pre_deadline.timestamp()*1000)}"' if pre_deadline else ""
+            rows_html.append(f'<tr data-period-date="{period_date}" data-key="{html.escape(row_key,quote=True)}" data-cat="{cat}" data-amt="{amt_attr}"{expiry_attr}{due_attr}{progress_attr}{pre_open_attr}>{"".join(tds)}</tr>')
         body_html = "".join(rows_html) if rows_html else f'<tr><td colspan="{max(len(headers),1)}" class="empty">표시할 데이터가 없습니다.</td></tr>'
         banner = kw_banner_html if tab_name == "4. 키워드 매칭 공고" else ""
         notice_info = SHARE_NOTICE_MAP.get(tab_name)
@@ -2889,6 +2937,10 @@ function toggleLayout(){{
     if(homeListMode)resetListInputs();
     homeListMode='';pushViewState(name,t);renderView(name,t);
   }}
+  function listPeriodMatch(tr) {{
+    if(periodMatch('listPeriod',tr.dataset.periodDate))return true;
+    return document.getElementById('listPeriod').value==='5' && Number(tr.dataset.prespecOpenUntil||0)>=Date.now();
+  }}
   function isHomeListMatch(tr) {{
     if(homeListMode==='new')return Number(tr.dataset.homeNewUntil)>Date.now();
     if(homeListMode==='due'){{
@@ -2948,6 +3000,8 @@ function toggleLayout(){{
     const listPeriod = document.getElementById('listPeriod');
     if(idx===5) listPeriod.value='5';
     listPeriod.disabled=idx===5;
+    const recentOption=listPeriod.querySelector('option[value="5"]');
+    if(recentOption)recentOption.textContent=idx===1?'최근 5일 + 의견접수중':'최근 5일';
     applyFilter();
   }}
   function openTab(idx) {{ if(homeListMode==='new'&&idx===2)homeListMode='';pushViewState('g2b',idx);renderTab(idx); }}
@@ -3071,7 +3125,7 @@ function toggleLayout(){{
       const txt = (isFav ? Array.from(tr.cells).map(td=>td.dataset.label==='발굴 진행상태'?(tr.dataset.progressStatus||''):td.textContent).join(' ') : tr.textContent).toLowerCase();
       const rowCat = tr.getAttribute('data-cat') || '';
       const rowAmt = parseFloat(tr.getAttribute('data-amt') || '0');
-      const ok = (isFav || periodMatch('listPeriod',tr.dataset.periodDate)) && isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
+      const ok = (isFav || listPeriodMatch(tr)) && isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
       if (ok) {{
         matchedRows.push(tr);
       }} else {{
@@ -3079,7 +3133,7 @@ function toggleLayout(){{
       }}
     }});
 
-    document.querySelectorAll(".tab-btn .cnt").forEach((el,i)=>{{const p=document.getElementById("panel-"+i);if(p)el.textContent=[...p.querySelectorAll("tbody tr[data-period-date]")].filter(tr=>periodMatch("listPeriod",tr.dataset.periodDate)).length;}});
+    document.querySelectorAll(".tab-btn .cnt").forEach((el,i)=>{{const p=document.getElementById("panel-"+i);if(p)el.textContent=[...p.querySelectorAll("tbody tr[data-period-date]")].filter(listPeriodMatch).length;}});
     const cap=panel.querySelector(".current-tab-cap");if(cap){{const title=cap.querySelector("strong")?.textContent||"";cap.replaceChildren(document.createTextNode("현재 보기: "),Object.assign(document.createElement("strong"),{{textContent:title}}),document.createTextNode(" (총 "+matchedRows.length+"건)"));}}
     refreshHomeListLabel();
     matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
@@ -3412,6 +3466,29 @@ def run_scan():
                 "규격서링크2": str(p.get("specDocFileUrl2", "")).strip(),
                 "규격서링크3": str(p.get("specDocFileUrl3", "")).strip(),
             })
+    # Carry forward already collected open pre-specs only after they age out
+    # of the API query window. Never resurrect a record returned by today's API
+    # but intentionally excluded, or a record with a closed/unknown deadline.
+    if prespec_results:
+        pre_query_start = datetime.datetime.strptime(start_dt, "%Y%m%d%H%M").replace(tzinfo=KST)
+        observed_pre_ids = {str(p.get("bfSpecRgstNo") or "").strip() for p in raw_prespec}
+        old_pre = load_existing_sheet_df(sh, "2. 사전규격")
+        carried = 0
+        for old_row in old_pre.to_dict("records"):
+            old_id = str(old_row.get("사전규격등록번호") or "").strip()
+            old_stamp = parse_datetime_safe(old_row.get("규격공개일시", ""))
+            old_title = str(old_row.get("품명/사업명") or "")
+            if not old_id or old_id in observed_pre_ids or old_stamp is None or old_stamp >= pre_query_start:
+                continue
+            if not prespec_open_until(old_row, today) or not match_keywords(old_title, old_row.get("발주기관", ""), exclude_keywords, old_row.get("업무구분", "")):
+                continue
+            row_key = extract_key_from_row(old_row)
+            old_row["발굴 등록"] = is_favorited(row_key, old_title, fav_keys, fav_title_keys)
+            prespec_results.append({k: old_row.get(k, "") for k in prespec_results[0]})
+            observed_pre_ids.add(old_id)
+            carried += 1
+        if carried:
+            print(f"   -> 의견접수중인 기존 사전규격 {carried}건 유지")
     prespec_results.sort(key=lambda x: date_sort_key(x.get("규격공개일시", "")), reverse=True)
 
     bid_results = []
