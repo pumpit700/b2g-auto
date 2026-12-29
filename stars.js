@@ -222,6 +222,8 @@
       const title = r['사업명'], org = r['발주/수요기관'], status = normalizeProgress(r['발굴 진행상태']);
       const stage = r['원본시트'].slice(3), no = r['공고/등록번호'].trim();
       const id = no && /^[123]\. /.test(r['원본시트']) ? r['원본시트'][0]+':'+no : '';
+      const tracked = (/^1:R[0-9]{2}DD[0-9]{8}$|^2:R[0-9]{2}BD[0-9]{8}$/.test(id)) && ['물품','용역','공사','외자'].includes(r['업무구분']);
+      const watch = tracked ? (LONG_WATCH_MARKERS[id] || '<button type="button" class="stage-next long-watch stage-0" data-detail="'+escaped(JSON.stringify({stage,title,fields:[['원본 공고/등록번호',no],['최근 조회 상태','다음 정기 수집 시 조회']],files:[]}))+'" onclick="showHomeDetail(this)">추적 대기</button>') : '';
       const star = '<button disabled type="button" class="home-star registered" data-star="'+escaped(id)+'">★</button>';
       const amount = Number(r['예산/추정가격'].replace(/[^0-9]/g,'')) || 0;
       const money = amount ? amount.toLocaleString('ko-KR')+'원' : '금액 미확인';
@@ -245,7 +247,7 @@
       const due = !Number.isFinite(days) ? '' : `<span class="dday ${days<0?'d-end':days<=3?'d-urgent':'d-normal'}">${days<0?'마감':days===0?'D-Day':'D-'+days}</span>`;
       const card = `<div class="home-item home-action-item">${star}<div class="home-item-body">
         <div class="home-item-meta">${statusHtml}</div>
-        <div class="home-fav-title">${homeTitle}</div><div class="home-item-sub">${escaped(org)}</div>
+        <div class="home-fav-title">${homeTitle}${watch}</div><div class="home-item-sub">${escaped(org)}</div>
         <div class="home-item-foot"><strong>${money}</strong><span>${escaped(r['등록일시'].slice(0,16))}</span></div></div></div>`;
       const cells = headers.map(({field:k,label}) => {
         let content = escaped(r[k] || ''), cls = 'ctr';
@@ -263,6 +265,7 @@
             content = `<span class="read-target" ${attr}>${escaped(title)}</span>`;
             if (stage !== '본규격') content += `<button class="copy-btn" data-copy="${escaped(title)}" onclick="copyText(this)">복사</button>`;
           }
+          content += watch;
         }
         if (k==='규격서첨부') content = files.length ?
           '<div class="spec-links">'+files.map((u,i)=>link(u,'규격서'+(i+1),'dl-btn')).join(' ')+'</div>' : '-';
@@ -298,6 +301,8 @@
   }
   function render(data) {
     state = data;
+    for(const row of document.querySelectorAll('.notice-event[data-watch-id]')) row.dataset.fav=data.ids.includes(row.dataset.watchId)?'1':'0';
+    if(document.getElementById('view-changes')?.classList.contains('active')) filterNoticeChanges();
     widget('home-fav', data.home);
     document.querySelector('#panel-4 tbody').innerHTML = data.rows;
     setSpecTargets(byId('panel-4'));
@@ -315,7 +320,7 @@
     for (const row of document.querySelectorAll('#panel-4 tr[data-key]')) {
       const id = row.querySelector('[data-star]')?.dataset.star;
       const next = sources.get(id);
-      if (next) row.querySelector('.card-title')?.append(next.cloneNode(true));
+      if (next && !row.querySelector('.long-watch')) row.querySelector('.card-title')?.append(next.cloneNode(true));
       for (const text of row.querySelectorAll('.read-target, .org-val')) text.title = text.textContent.trim();
       const org = row.querySelector('.org-val');
       if (org && Object.hasOwn(ORG_HISTORY, org.textContent)) {
