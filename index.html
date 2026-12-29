@@ -1640,6 +1640,33 @@ html body #view-g2b :is(#panel-0,#panel-1,#panel-2,#panel-3,#panel-4) table.card
  }
 }
 
+/* Same control style on the other sheets, desktop only. */
+.all-width-caption{display:contents}.all-width-control,.all-width-note{display:none}
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) #view-g2b:has(.panel.active .all-width-caption) .toolbar{position:relative!important;top:auto!important;}
+ html:not([data-layout="mobile"]) .all-width-caption{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:0 2px 10px;}
+ html:not([data-layout="mobile"]) .all-width-caption>.current-tab-cap{margin:0;}
+ html:not([data-layout="mobile"]) .all-width-control{display:flex;align-items:center;justify-content:flex-end;gap:7px;color:var(--text-sub);font-size:12px;flex-wrap:wrap;margin-left:auto;}
+ .all-width-control label{white-space:nowrap;font-weight:500;margin-right:3px;}
+ .all-width-control button{border:1px solid var(--border);color:var(--text-sub);background:var(--card);border-radius:5px;min-height:26px;min-width:25px;padding:2px 7px;cursor:pointer;font:inherit;line-height:1.4;}
+ .all-width-control button:hover:not(:disabled){border-color:var(--primary);color:var(--primary);}.all-width-control button:disabled{opacity:.45;cursor:default;}
+ .all-width-control input[type=range]{width:112px;min-width:0;height:20px;margin:0;accent-color:var(--primary);cursor:pointer;}
+ .all-width-control output{color:var(--primary);min-width:38px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;}
+ .all-width-control .sheet-width-px{color:var(--muted);min-width:53px;text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+ .all-width-control .sheet-width-action{padding-inline:8px;}
+ html:not([data-layout="mobile"]) .all-width-note:not(:empty){display:block;text-align:right;font-size:11px;color:var(--muted);padding-bottom:4px;}
+ html:not([data-layout="mobile"]) .table-wrap[data-sheet-width-adjusted]{max-height:var(--sheet-width-height,calc(100vh - 190px))!important;overflow-x:auto!important;overflow-y:auto!important;min-width:0;max-width:100%;scrollbar-width:auto;}
+}
+@layer sheet-readability{
+ @media(min-width:1025px) and (hover:hover) and (pointer:fine){
+  html:not([data-layout="mobile"]) body section.view:not(#view-home) table.card-table[data-width-adjusted]:not(#panel-1 table) :is(th,td){box-sizing:border-box!important;min-width:0!important;max-width:none!important;overflow:hidden!important;white-space:nowrap!important;text-overflow:clip!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) td.card-title>:is(.read-target,.bid-link){max-width:calc(100% - var(--sheet-title-reserve,48px))!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) :is(.org-val,.company-val,.koica-title-wrap,.koica-title-text,.koica-scope,.notice-change-preview){max-width:100%!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) td:has(>.org-btn)>.org-val{max-width:calc(100% - 46px)!important;}
+  html:not([data-layout="mobile"]) body section.view table.card-table[data-width-adjusted]:not(#panel-1 table) .spec-links{overflow:visible!important;white-space:nowrap!important;flex-wrap:nowrap!important;}
+ }
+}
+
 .new-badge[hidden] { display:none!important; }
 html[data-restoring-view] body {opacity:0!important;}
 </style>
@@ -3710,7 +3737,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       }
       ui.range.value=String(next);ui.out.value=next+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
       ui.narrow.disabled=next<=Number(ui.range.min);ui.wide.disabled=next>=120;
-      ui.note.textContent='기본 '+base.total.toLocaleString('en-US')+'px · 글자 크기 유지 · 열 최소 너비 보호'+(persist()?' · 이 PC에 저장':'');
+      ui.note.textContent='';persist();
       height(st);
     } finally {st.preBusy=false;}
   }
@@ -3735,6 +3762,79 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
   }
   function minimum(st,h) {return isPre(st)&&st.preMins?st.preMins[st.hs.indexOf(h)]||0:0;}
   return {isPre,sync,hide,save,reset,minimum};
+}
+</script>
+<script>// Overall width controls for every remaining data table; keep pre-spec preferences compatible.
+function createOtherSheetWidthController({active, restore, set, apply, schedule, alignMain, pre}) {
+  const sum=a=>a.reduce((x,y)=>x+y,0), px=el=>Math.ceil(el.getBoundingClientRect().width);
+  const field=h=>h.dataset.field||h.textContent.trim();
+  const supported=st=>!pre.isPre(st)&&!!st.table.closest('.table-wrap')&&!!st.table.closest('#view-g2b,#view-changes,#view-koica,#view-ext,#view-stats');
+  const visible=st=>active()&&st.table.getBoundingClientRect().width>0&&!!st.table.getClientRects().length;
+  const flexible=f=>/사업명|공고명|발주명|품명|기관|업체명|낙찰업체|입찰범위|변경내용|매칭키워드/.test(f);
+  const floor=f=>/마감일시|의견등록마감|마감\/발주시기/.test(f)?205:/일시|등록일/.test(f)?165:/규격서첨부/.test(f)?170:/발굴 등록/.test(f)?88:/공고번호|등록번호|발주계획번호/.test(f)?150:/예산|금액|가격|입찰한도/.test(f)?132:/사업명|공고명|발주명|품명/.test(f)?235:/기관|업체명|낙찰업체/.test(f)?158:/입찰범위|변경내용/.test(f)?200:56;
+  function load(st){
+    const scope=st.table.closest('.panel[id],section[id]').id;
+    const id=st.key.split(':').slice(1).join(':');
+    const key='sheet-total-width-v1:'+id;
+    let pref={pct:100,custom:null};
+    try{const p=JSON.parse(localStorage.getItem(key));if(p&&Number.isFinite(p.pct)&&p.pct>=60&&p.pct<=120){pref.pct=p.pct;const c=p.custom;if(c&&c.pct===p.pct&&Array.isArray(c.ratios)&&c.ratios.length===st.hs.length&&c.ratios.every(x=>Number.isFinite(x)&&x>=0)&&Math.abs(sum(c.ratios)-100)<.1)pref.custom=c;}}catch(_){}
+    return {key,pref,scope,base:null,mins:null,lastWidth:0,busy:false,ui:null};
+  }
+  function persist(d){try{localStorage.setItem(d.key,JSON.stringify(d.pref));return true;}catch(_){return false;}}
+  function height(st){const wrap=st.table.closest('.table-wrap');if(!st.table.hasAttribute('data-width-adjusted')||st.table.closest('#view-stats'))return;const h=Math.max(150,Math.floor(innerHeight-wrap.getBoundingClientRect().top-14))+'px';wrap.style.setProperty('--sheet-width-height',h);wrap.dataset.sheetWidthAdjusted='1';}
+  function hide(st){if(!st.otherWidth)return;const d=st.otherWidth;if(st.table.hasAttribute('data-width-adjusted')){st.table.removeAttribute('data-width-adjusted');restore(st);}d.base=null;d.mins=null;d.lastWidth=0;const wrap=st.table.closest('.table-wrap');wrap.style.removeProperty('--sheet-width-height');delete wrap.dataset.sheetWidthAdjusted;}
+  function measure(st){
+    st.table.removeAttribute('data-width-adjusted');restore(st);alignMain(st);if(st.saved)apply(st,st.saved);
+    const widths=st.hs.map(px),total=sum(widths);if(!total)return null;
+    const flex=st.hs.map((h,i)=>widths[i]>0&&flexible(field(h))?i:-1).filter(i=>i>=0);
+    // Measure protected cells even when pagination hides rows. Never reduce
+    // a protected column below its text/button requirements or current safe width.
+    const ctx=document.createElement('canvas').getContext('2d');
+    const needs=st.hs.map(h=>floor(field(h)));
+    const measureCell=(cell,i)=>{
+      if(!widths[i]||flex.includes(i))return;
+      const cs=getComputedStyle(cell);ctx.font=cs.font||'14px sans-serif';
+      let required=ctx.measureText(cell.textContent.trim().replace(/\s+/g,' ')).width+ (parseFloat(cs.paddingLeft)||0)+(parseFloat(cs.paddingRight)||0)+18;
+      let buttons=0;for(const el of cell.querySelectorAll('button,a,.dday,.dl-btn')){if(el.hidden||getComputedStyle(el).display==='none')continue;const c=getComputedStyle(el);ctx.font=c.font||cs.font||'14px sans-serif';buttons+=Math.max(px(el),ctx.measureText(el.textContent.trim()).width+(parseFloat(c.paddingLeft)||0)+(parseFloat(c.paddingRight)||0)+8)+(parseFloat(c.marginLeft)||0)+(parseFloat(c.marginRight)||0)+4;}
+      required=Math.max(required,buttons+22);needs[i]=Math.max(needs[i],Math.ceil(required));
+    };
+    st.hs.forEach(measureCell);
+    for(const row of st.table.tBodies[0]?.rows||[]){if(row.cells.length===st.hs.length)Array.from(row.cells).forEach(measureCell);}
+    const mins=widths.map((w,i)=>!w?0:flex.includes(i)?Math.min(w,floor(field(st.hs[i]))):Math.min(w,needs[i]));
+    return {widths,total,mins,flex};
+  }
+  function allocate(base,target,custom){
+    const {widths,mins,flex}=base;target=Math.max(sum(mins),Math.round(target));
+    let w=widths.map((v,i)=>v?Math.max(mins[i],custom?target*custom.ratios[i]/100:v):0);
+    const reduce=ids=>{const excess=Math.max(0,sum(w)-target),cap=sum(ids.map(i=>Math.max(0,w[i]-mins[i])));if(cap>0&&excess>0)for(const i of ids)w[i]-=Math.min(excess,cap)*(w[i]-mins[i])/cap;};
+    reduce(flex);reduce(w.map((_,i)=>i));
+    const grow=flex.length?flex:widths.map((v,i)=>v?i:-1).filter(i=>i>=0);
+    const extra=Math.max(0,target-sum(w));for(const i of grow)w[i]+=extra/grow.length;
+    w=w.map((v,i)=>Math.max(mins[i],Math.floor(v)));w[grow[0]]+=Math.max(0,target-sum(w));return w;
+  }
+  function reserve(st){for(const td of st.table.querySelectorAll('td.card-title,td[data-label="발주명"]')){let used=18;for(const el of td.querySelectorAll('.new-badge,.amend-badge,.copy-btn,.stage-next,.notice-history-btn,.koica-title-copy')){if(el.hidden||getComputedStyle(el).display==='none')continue;const cs=getComputedStyle(el),w=px(el);if(w>0)used+=w+(parseFloat(cs.marginLeft)||0)+(parseFloat(cs.marginRight)||0)+2;}if(!td.getClientRects().length)used=Math.max(used,td.querySelector('.stage-next')?166:td.querySelector('.new-badge:not([hidden])')?94:50);set(st,td,'--sheet-title-reserve',used+'px');}}
+  function setup(st){const d=st.otherWidth;if(d.ui)return;const wrap=st.table.closest('.table-wrap'),panel=st.table.closest('.panel[id]'),cap=panel?.querySelector(':scope > .current-tab-cap');
+    const caption=document.createElement('div');caption.className='all-width-caption';if(cap){cap.before(caption);caption.append(cap);}else wrap.before(caption);
+    const control=document.createElement('div');control.className='sheet-width-control all-width-control';control.innerHTML='<label>시트 전체 너비</label><button type="button" data-width-minus aria-label="전체 너비 줄이기">−</button><input type="range" min="60" max="120" step="1" value="100" aria-label="시트 전체 너비"><button type="button" data-width-plus aria-label="전체 너비 늘리기">+</button><output>100%</output><span class="sheet-width-px"></span><button type="button" class="sheet-width-action" data-width-fit>화면 맞춤</button><button type="button" class="sheet-width-action" data-width-reset>초기화</button>';caption.append(control);
+    const note=document.createElement('div');note.className='sheet-width-note all-width-note';note.setAttribute('aria-live','polite');caption.after(note);
+    const get=q=>control.querySelector(q);d.ui={range:get('input'),out:get('output'),pixels:get('.sheet-width-px'),narrow:get('[data-width-minus]'),wide:get('[data-width-plus]'),note};
+    const change=v=>update(st,v);d.ui.range.oninput=()=>change(d.ui.range.value);d.ui.narrow.onclick=()=>change(d.pref.pct-5);d.ui.wide.onclick=()=>change(d.pref.pct+5);get('[data-width-reset]').onclick=()=>{d.pref.custom=null;update(st,100,true);};get('[data-width-fit]').onclick=()=>{if(!d.base)return;change(Math.min(100,Math.floor(wrap.clientWidth/d.base.total*100)));if(px(st.table)>wrap.clientWidth+2)note.textContent='최소 너비까지 축소했습니다. 나머지 열은 가로 스크롤로 확인하세요.';};
+  }
+  function update(st,value,force=false){const d=st.otherWidth;if(!visible(st)||!d.ui||d.busy)return;d.busy=true;try{if(!d.base||force)d.base=measure(st);if(!d.base)return;const b=d.base,ui=d.ui;ui.range.min=String(Math.max(60,Math.min(100,Math.ceil(sum(b.mins)/b.total*100))));const next=Math.max(+ui.range.min,Math.min(120,Math.round(+value)||100));if(next!==d.pref.pct)d.pref.custom=null;d.pref.pct=next;
+    if(next===100){st.table.removeAttribute('data-width-adjusted');restore(st);alignMain(st);d.mins=null;if(st.saved)apply(st,st.saved);const wrap=st.table.closest('.table-wrap');delete wrap.dataset.sheetWidthAdjusted;wrap.style.removeProperty('--sheet-width-height');}
+    else{const w=allocate(b,b.total*next/100,d.pref.custom?.pct===next?d.pref.custom:null),total=sum(w);d.mins=b.mins;st.protectedWidths=null;set(st,st.table,'table-layout','fixed');set(st,st.table,'width',total+'px');set(st,st.table,'min-width',total+'px');set(st,st.table,'max-width','none');st.hs.forEach((h,i)=>{if(w[i])set(st,h,'width',w[i]+'px');});st.table.setAttribute('data-column-resized','');st.table.setAttribute('data-width-adjusted','');st.applied=true;reserve(st);}
+    ui.range.value=String(next);ui.out.value=next+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';ui.narrow.disabled=next<=+ui.range.min;ui.wide.disabled=next>=120;ui.note.textContent='';persist(d);height(st);
+    }finally{d.busy=false;}}
+  function sync(st){if(!visible(st)){hide(st);return;}if(!st.otherWidth)st.otherWidth=load(st);const d=st.otherWidth;setup(st);const w=st.table.closest('.table-wrap').clientWidth;if(!d.base||Math.abs(w-d.lastWidth)>2){d.lastWidth=w;update(st,d.pref.pct,true);}else height(st);}
+  function save(st,ratios){const d=st.otherWidth;if(!d)return false;if(!st.table.hasAttribute('data-width-adjusted')){d.base=null;schedule();return false;}d.pref.custom={pct:d.pref.pct,ratios:ratios.slice()};persist(d);d.ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';reserve(st);return true;}
+  function reset(st){const d=st.otherWidth;if(!d)return;hide(st);d.pref={pct:100,custom:null};persist(d);}
+  function minimum(st,h){return st.otherWidth?.mins?.[st.hs.indexOf(h)]||0;}
+  return {isPre:supported,sync,hide,save,reset,minimum};
+}
+function createAllSheetWidthController(args){
+  const pre=createPrespecWidthController(args),other=createOtherSheetWidthController({...args,pre});
+  const choose=st=>pre.isPre(st)?pre:other;
+  return {isPre:st=>pre.isPre(st)||other.isPre(st),sync:st=>choose(st).sync(st),hide:st=>choose(st).hide(st),save:(st,w)=>choose(st).save(st,w),reset:st=>choose(st).reset(st),minimum:(st,h)=>choose(st).minimum(st,h)};
 }
 </script>
 <script>(()=>{
@@ -3781,7 +3881,7 @@ st.applied=true;
 }
 function widths(st){let a=st.hs.map(h=>h.getBoundingClientRect().width),sum=a.reduce((x,y)=>x+y,0);return a.map(x=>100*x/sum);}
 function save(st,w){if(preWidth.save(st,w))return;st.saved=w;try{localStorage.setItem(st.key,JSON.stringify(w));}catch(e){}}
-const preWidth=createPrespecWidthController({active,restore,set,apply,schedule});
+const preWidth=createAllSheetWidthController({active,restore,set,apply,schedule,alignMain});
 function init(){if(!active()){states.forEach(st=>{preWidth.hide(st);restore(st);});return;}document.querySelectorAll('section.view table.card-table').forEach((table,index)=>{
 if(states.has(table))return;let hs=Array.from(table.tHead?.rows[0]?.cells||[]);if(hs.length<2||hs.some(h=>h.colSpan!==1))return;
 let scope=table.closest('.panel[id],section[id]')?.id||'table';let key=(scope==='panel-2'?'column-width-v3:':'column-width-v2:')+scope+':'+index+':'+hs.map(h=>h.dataset.field||h.textContent.trim()).join('|');let st={table,hs,key,original:new Map(),saved:null,applied:false};states.set(table,st);
