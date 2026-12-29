@@ -56,7 +56,7 @@
   function showAccess() {
     const admin = isAdmin();
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
-    quoteAccess(admin);
+    quoteAccess(admin, !state && !!device?.key && !connectionError);
     webNotes?.access(admin,state);
     const code = byId('starCode');
     setup.hidden = admin || !state || storage !== 'ready';

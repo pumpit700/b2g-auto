@@ -47,10 +47,14 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
     }catch(e){if(current===sequence)error(e.message||'견적관리 연결 실패');}
   }
   retryButton.addEventListener('click',()=>connect(true));
-  menu.addEventListener('click',()=>{if(isAdmin())openView('quote');});
+  menu.addEventListener('click',()=>{if(!menu.hidden)openView('quote');});
   // Start once when administrator access is confirmed. Keep the frame across view changes.
-  return admin=>{
+  return (admin,checking)=>{
+    // Local registration only makes the menu visible. Network access still requires isAdmin().
+    menu.hidden=!(admin||checking);
+    if(checking)return;
     if(admin){connect();return;}
-    if(attempted){reset();if(active())openView('home');}
+    if(attempted)reset();
+    if(active()&&menu.hidden)openView('home');
   };
 }
