@@ -1754,7 +1754,9 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     koica_hl_html = summary_pages(koica_items, "koica_plan.xlsx 데이터가 아직 없습니다.")
 
     weekly_lines = [f"[주간 활동 현황 - {today.strftime('%Y-%m-%d')}]", "", "1. 발굴대상 사업 진행 현황"]
-    if not df_fav_tmp.empty:
+    if live:
+        weekly_lines.append("- 저장된 발굴대상 사업 확인 중")
+    elif not df_fav_tmp.empty:
         for _, r in df_fav_tmp.head(10).iterrows():
             weekly_lines.append(f"- [{display_progress(r.get('발굴 진행상태', '확인중'))}] {r.get('사업명', '')} ({r.get('발주/수요기관', '')})")
     else:
@@ -1778,7 +1780,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     "org": str(r.get("발주/수요기관", "")),
                     "status": display_progress(r.get("발굴 진행상태", "") or "확인중"),
                 })
-    cal_events_json = json.dumps(cal_events_list, ensure_ascii=False).replace("<", "\\u003c")
+    cal_events_json = json.dumps([] if live else cal_events_list, ensure_ascii=False).replace("<", "\\u003c")
 
     track_dates = [parse_date_safe(v) for v in df_track_tmp.get("등록일시", [])]
     track_dates = [v for v in track_dates if v is not None]
@@ -1937,6 +1939,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
           {banner}
           <div class="current-tab-cap">현재 보기: <strong>{html.escape(tab_name.split(". ", 1)[-1])}</strong> (총 {len(df)}건)</div>
           {share_notice_html}
+          {'<div id="favoritesSyncStatus" role="status" aria-live="polite">저장된 발굴대상 사업을 확인하고 있습니다…</div><noscript><p>최신 발굴대상 사업을 보려면 자바스크립트를 켜 주세요.</p></noscript>' if live and tab_name == fav_name else ''}
           {'<div class="progress-view-switch" role="group" aria-label="발굴대상 사업 보기 방식"><button type="button" id="progressGrouped" aria-pressed="true" onclick="setProgressView(true)">진행상태별 보기</button><button type="button" id="progressFlat" aria-pressed="false" onclick="setProgressView(false)">전체 목록</button></div>' if tab_name == fav_name else ''}
           <div class="table-wrap">
             <table class="card-table">
@@ -2058,8 +2061,24 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     design_css += '\n' + Path(__file__).with_name('sheet_width.css').read_text(encoding='utf-8')
     design_css += '\n' + Path(__file__).with_name('web_notes.css').read_text(encoding='utf-8')
     sheet_width_js = Path(__file__).with_name('sheet_width.js').read_text(encoding='utf-8')
+    favorites_boot_attr = ' data-favorites-state="loading"' if live else ''
+    if live:
+        design_css += """
+/* Saved favorites are restored by stars.js before these private-state views appear. */
+html:is([data-favorites-state="loading"],[data-favorites-state="error"]) #panel-4 :is(.current-tab-cap,.table-wrap,.progress-view-switch),
+html:is([data-favorites-state="loading"],[data-favorites-state="error"]) #favMetric :is(.metric-value,.metric-note),
+html:is([data-favorites-state="loading"],[data-favorites-state="error"]) #home-fav > :not(.widget-head),
+html:is([data-favorites-state="loading"],[data-favorites-state="error"]) #calGridBody .cal-ev,
+html:is([data-favorites-state="loading"],[data-favorites-state="error"]) #calSideList { display:none!important; }
+html:is([data-favorites-state="loading"],[data-favorites-state="error"]) [data-star],
+html:is([data-favorites-state="loading"],[data-favorites-state="error"]) #weeklySummaryBox { visibility:hidden!important; }
+html[data-favorites-state="loading"] :is(#favMetric,#home-fav)::after { content:"저장된 목록 확인 중…"; display:block; padding:12px 0; color:var(--muted); font-size:13px; }
+html[data-favorites-state="error"] :is(#favMetric,#home-fav)::after { content:"목록 연결을 다시 확인하고 있습니다."; display:block; padding:12px 0; color:var(--muted); font-size:13px; }
+#favoritesSyncStatus { margin:10px 0; padding:12px 14px; border:1px solid var(--border); background:var(--card); color:var(--text-sub); font-size:14px; line-height:1.5; }
+#favoritesSyncStatus[hidden] { display:none!important; }
+"""
     page = f'''<!DOCTYPE html>
-<html lang="ko">
+<html lang="ko"{favorites_boot_attr}>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -3954,3 +3973,4 @@ def run_scan():
 
 if __name__ == "__main__":
     run_scan()
+

@@ -12,6 +12,93 @@
   document.body.append(status);
   let state, device, etag, timer, hideTimer, busy = false, failures = 0;
   let pending = null, readController;
+  // Only display data is restored. Device approval and write revision always
+  // come from a fresh full server response, never from browser storage.
+  const snapshotKey = 'g2b-stars-confirmed-v1:' + endpoint;
+  const snapshotFields = ['발굴 진행상태','사업분야','세부분류','업무구분','공고/등록번호','사업명','핵심키워드','발주/수요기관','담당자','예산/추정가격','등록일시','마감/발주시기','규격서링크1','규격서링크2','규격서링크3','발굴 등록일','원본시트','링크'];
+  let liveReady = false, requestGeneration = 0, observedSnapshotToken = '', externalConfirmation = false;
+  function displaySnapshot(data) {
+    if (!data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.records) || data.records.length > 10000 ||
+        !Array.isArray(data.koicaIds) || data.koicaIds.length > 20000 || !Array.isArray(data.statusOptions) || data.statusOptions.length > 100) return null;
+    const records = [];
+    for (const row of data.records) {
+      if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row['사업명'] !== 'string' ||
+          typeof row['공고/등록번호'] !== 'string' || typeof row['원본시트'] !== 'string' || !(row['사업명'] || row['공고/등록번호'])) return null;
+      const clean = {};
+      for (const field of snapshotFields) {
+        const value = row[field] === undefined ? '' : row[field];
+        if (typeof value !== 'string' || value.length > 100000) return null;
+        clean[field] = value;
+      }
+      records.push(clean);
+    }
+    if (data.koicaIds.some(id => typeof id !== 'string' || !/^K:.{1,200}$/.test(id)) ||
+        data.statusOptions.some(value => typeof value !== 'string' || value.length > 200)) return null;
+    return {records, koicaIds:[...new Set(data.koicaIds)], statusOptions:[...data.statusOptions]};
+  }
+  function readConfirmedSnapshot() {
+    try {
+      const raw = localStorage.getItem(snapshotKey);
+      if (!raw || raw.length > 5000000) return null;
+      const saved = JSON.parse(raw);
+      if (!saved || saved.schema !== 1 || saved.endpoint !== endpoint || typeof saved.token !== 'string' || !saved.token || saved.token.length > 160 ||
+          !Number.isFinite(saved.confirmedAt) || saved.confirmedAt <= 0) return null;
+      const display = displaySnapshot(saved.display);
+      return display ? {display, token:saved.token, confirmedAt:saved.confirmedAt} : null;
+    } catch { return null; }
+  }
+  function saveConfirmedSnapshot(display) {
+    const old = readConfirmedSnapshot();
+    // Equal polling responses must not wake every other open tab.
+    if (old && JSON.stringify(old.display) === JSON.stringify(display)) {
+      observedSnapshotToken = old.token;
+      return;
+    }
+    const saved = {schema:1, endpoint, confirmedAt:Date.now(), token:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2), display};
+    try {
+      localStorage.setItem(snapshotKey, JSON.stringify(saved));
+      observedSnapshotToken = saved.token;
+    } catch { /* A full server response remains usable when storage is unavailable. */ }
+  }
+  function favoritesView(mode, message = '') {
+    const note = byId('favoritesSyncStatus');
+    if (note) {
+      note.textContent = message || (mode === 'cached' ? '최근 저장된 목록 · 최신 상태 확인 중' :
+        mode === 'error' ? '목록을 불러오지 못했습니다. 잠시 후 자동으로 다시 확인합니다.' : '저장된 발굴대상 사업을 확인하고 있습니다…');
+      note.hidden = mode === 'live';
+    }
+    document.documentElement.dataset.favoritesState = mode;
+  }
+  function restoreConfirmedSnapshot(saved) {
+    liveReady = false;
+    etag = undefined;
+    if (saved) {
+      observedSnapshotToken = saved.token;
+      render(project(saved.display));
+      paint();
+      favoritesView('cached');
+    } else {
+      if (state) paint();
+      favoritesView(state ? 'cached' : 'loading');
+    }
+  }
+  window.addEventListener('storage', event => {
+    if (event.key !== snapshotKey && event.key !== null) return;
+    const saved = readConfirmedSnapshot(), token = saved?.token || '';
+    if (token === observedSnapshotToken) return;
+    observedSnapshotToken = token;
+    // A write already in progress must finish its server transaction. Its
+    // response will detect this new token and request a full fresh read.
+    if (pending) { externalConfirmation = true; return; }
+    ++requestGeneration;
+    readController?.abort();
+    readController = null;
+    busy = false;
+    retry.disabled = false;
+    restoreConfirmedSnapshot(saved);
+    schedule(50);
+  });
+
   const initialWeekly = byId('weeklySummaryBox').value;
   const weeklyTail = initialWeekly.slice(initialWeekly.indexOf('\n\n2. 주요 키워드'));
   function notify(text, delay = 0) {
@@ -43,7 +130,7 @@
     });
   }
 
-  const isAdmin = () => Boolean(device?.key && state?.device && device.fingerprint === state.device);
+  const isAdmin = () => Boolean(liveReady && device?.key && state?.device && device.fingerprint === state.device);
   const quoteAccess=installQuoteEmbed({isAdmin,signed,endpoint,notify});
   const progressOptions = ["확인중","견적중","영업보호걸림","입찰예정","보류","포기","입찰완료","결과대기중"];
   const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
@@ -56,10 +143,10 @@
   function showAccess() {
     const admin = isAdmin();
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
-    quoteAccess(admin, !state && !!device?.key && !connectionError);
+    quoteAccess(admin, !liveReady && !!device?.key && !connectionError);
     webNotes?.access(admin,state);
     const code = byId('starCode');
-    setup.hidden = admin || !state || storage !== 'ready';
+    setup.hidden = admin || !liveReady || storage !== 'ready';
     if (setup.hidden) {
       code.hidden = true;
       code.value = '';
@@ -67,7 +154,7 @@
     }
     if (connectionError) {
       role.textContent = connectionError + (device?.key ? ' 이 브라우저에 등록 정보가 남아 있습니다.' : '');
-    } else if (!state || storage === 'loading') {
+    } else if (!liveReady || storage === 'loading') {
       role.textContent = '별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…';
     } else if (storage === 'failed') {
       role.textContent = '이 브라우저의 저장소를 읽지 못했습니다. 일반 창에서 등록 상태를 다시 확인하세요.';
@@ -120,7 +207,7 @@
       const bytes = new TextEncoder().encode(code.value.trim());
       code.value = '';
       const fingerprint = encode(await crypto.subtle.digest('SHA-256', bytes));
-      if (!state || fingerprint !== state.device) {
+      if (!liveReady || !state || fingerprint !== state.device) {
         notify('등록 코드를 확인하세요. 발급 직후라면 잠시 후 다시 시도하세요.', 5000);
         sync();
         return;
@@ -509,8 +596,12 @@
   }
   async function sync(change = null) {
     if (!change && (busy || document.hidden)) return;
-    // A click takes priority over a background read, even on a slow connection.
+    if (change && pending) return;
+    // A click takes priority over a background read, including a response that
+    // finishes decoding after AbortController has already been cancelled.
     if (change) readController?.abort();
+    const generation = ++requestGeneration;
+    const startedToken = readConfirmedSnapshot()?.token || '';
     const controller = new AbortController();
     if (!change) readController = controller;
     const timeout = setTimeout(() => controller.abort(), 15000);
@@ -521,52 +612,87 @@
     try {
       if (change) {
         pending = change;
+        externalConfirmation = false;
         paint();
         notify(change.status ? '진행상태 저장 중…' : '별표 저장 중…');
       }
       const options = change ? await signed(change) : {};
       const url = change ? endpoint : endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
       const response = await fetch(url, {...options, credentials:'omit', redirect:'follow', signal:controller.signal});
+      if (generation !== requestGeneration) return;
+      if (controller.signal.aborted) throw Error('aborted');
       if (!response.ok) throw new Error();
       const data = await response.json().catch(() => { throw Error('format'); });
-      if (!change && pending) return;
+      if (generation !== requestGeneration) return;
+      if (controller.signal.aborted) throw Error('aborted');
+      if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('format');
       if (change && (data.error===409 || data.error===403)) {
         refresh = true;
+        liveReady = false;
+        etag = undefined;
+        const latest = readConfirmedSnapshot();
+        if (latest && latest.token !== startedToken) restoreConfirmedSnapshot(latest);
         notify(data.error===403 ? '이 기기의 변경 권한을 확인해 주세요.' :
           '공고 또는 목록이 변경됐습니다. 최신 상태를 확인하고 다시 눌러 주세요.', 6000);
         return;
       }
       if (data.error) throw Error('service');
+      const latest = readConfirmedSnapshot();
+      if ((latest?.token || '') !== startedToken || externalConfirmation) {
+        // Another tab has confirmed a different list since this request began.
+        // An opaque revision cannot establish ordering, so never replace it
+        // with this possibly older response. Fetch the authoritative state.
+        restoreConfirmedSnapshot(latest);
+        refresh = true;
+        if (change) notify('변경을 저장했습니다. 최신 목록을 확인하고 있습니다.');
+        return;
+      }
       connectionError = '';
-      if (!data.unchanged) {
+      if (data.unchanged === true) {
+        if (!liveReady || !state || !etag || change) throw Error('format');
+      } else {
+        const display = displaySnapshot(data);
+        if (!display || ['version','device','tag'].some(key => typeof data[key] !== 'string' || !data[key] || data[key].length > 1000)) throw Error('format');
         if (!change && document.activeElement?.matches('.progress-select')) return;
         if(change?.status && typeof revealProgressGroup==='function') revealProgressGroup(change.status);
-        render(project(data));
+        const next = project({...display, version:data.version, device:data.device, tag:data.tag});
+        saveConfirmedSnapshot(display);
+        render(next);
         etag = data.tag;
+        liveReady = true;
       }
       if (change) notify(change.status ? '진행상태를 저장했습니다.' : '별표를 저장했습니다.', 1800);
       else if (failures >= 3) notify('최신 별표를 확인했습니다.', 2800);
       failures = 0;
     } catch (error) {
-      if (!change && pending) return;
+      if (generation !== requestGeneration) return;
+      const latest = readConfirmedSnapshot();
+      if (latest && (latest.token !== startedToken || externalConfirmation)) restoreConfirmedSnapshot(latest);
+      liveReady = false;
+      etag = undefined;
       if (!change) {
         connectionError = error.message === 'format' ? '구글 웹 앱 응답을 읽을 수 없습니다. 배포 권한을 확인하세요.' :
           error.message === 'service' ? '구글 웹 앱이 별표 목록을 불러오지 못했습니다.' :
           '별표 서버에 연결하지 못했습니다. 잠시 후 다시 확인하세요.';
       }
       failures++;
-      if (change) notify('저장을 확인하지 못했습니다. 다시 조회 후 변경 상태를 확인해 주세요.');
-      else if (failures === 3) notify('별표 연결이 끊겼습니다. 자동으로 다시 확인합니다.');
+      if (change) {
+        refresh = true;
+        notify('저장을 확인하지 못했습니다. 다시 조회 후 변경 상태를 확인해 주세요.');
+      } else if (failures === 3) notify('별표 연결이 끊겼습니다. 자동으로 다시 확인합니다.');
     } finally {
       clearTimeout(timeout);
-      if (!change) readController = null;
-      if (!change && pending) return;
+      if (readController === controller) readController = null;
+      if (generation !== requestGeneration) return;
       busy = false;
       retry.disabled = false;
       pending = null;
-      if (change || previous !== state) paint();
+      externalConfirmation = false;
+      if (state) paint();
       else showAccess();
-      schedule(refresh && change ? 50 : Math.min(60000, 5000 * 2 ** Math.min(failures,4)));
+      favoritesView(liveReady ? 'live' : state ? 'cached' : connectionError ? 'error' : 'loading',
+        !liveReady && state && connectionError ? '최근 저장된 목록 · 서버 연결을 다시 확인 중' : '');
+      schedule(refresh ? 50 : Math.min(60000, 5000 * 2 ** Math.min(failures,4)));
     }
   }
   document.addEventListener('change', event => {
@@ -599,5 +725,7 @@
   window.addEventListener('pageshow', e => { if (e.persisted) checkAccess(); });
   window.addEventListener('focus', checkAccess);
   window.addEventListener('online', checkAccess);
+  restoreConfirmedSnapshot(readConfirmedSnapshot());
   checkAccess();
 })();
+
