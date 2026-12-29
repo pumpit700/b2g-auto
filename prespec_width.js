@@ -1,0 +1,150 @@
+// PC pre-spec overall width; share the existing column-resize state and restore path.
+function createPrespecWidthController({active, restore, set, apply, schedule}) {
+  const key = 'prespec-sheet-width-v1';
+  const fields = ['발굴 등록','사업분야','세부분류','업무구분','사전규격등록번호','품명/사업명','발주기관','배정예산액','규격공개일시','의견등록마감일','규격서첨부'];
+  const floors = [88,110,122,70,154,235,158,137,174,218,170];
+  const flex = [5,6], sum = a => a.reduce((x,y)=>x+y,0);
+  const px = el => Math.ceil(el.getBoundingClientRect().width);
+  let pref = {pct:100, custom:null};
+  try {
+    const saved = JSON.parse(localStorage.getItem(key));
+    if (saved && Number.isFinite(saved.pct)) {
+      pref.pct = Math.max(60,Math.min(120,Math.round(saved.pct)));
+      const c = saved.custom;
+      if(c && c.pct===pref.pct && Array.isArray(c.ratios) && c.ratios.length===fields.length && c.ratios.every(x=>Number.isFinite(x)&&x>=0) && Math.abs(sum(c.ratios)-100)<0.1) pref.custom=c;
+    }
+  } catch (_) {}
+  const persist = () => {try {localStorage.setItem(key,JSON.stringify(pref));return true;}catch(_){return false;}};
+  const isPre = st => !!st.table.closest('#panel-1') && st.hs.length===fields.length && st.hs.every((h,i)=>h.dataset.field===fields[i]);
+  function hide(st) {
+    if(!isPre(st))return;
+    if(st.table.hasAttribute('data-width-adjusted')) {
+      st.table.removeAttribute('data-width-adjusted');restore(st);
+    }
+    st.preBase=null;st.preMins=null;st.preLastWidth=0;
+    st.table.closest('.table-wrap')?.style.removeProperty('--pre-available-height');
+  }
+  function visible(st) {
+    const panel=st.table.closest('#panel-1');
+    return active() && panel.classList.contains('active') && panel.closest('.view').classList.contains('active') && st.table.getBoundingClientRect().width>0;
+  }
+  function height(st) {
+    const wrap=st.table.closest('.table-wrap');
+    const h=Math.max(150,Math.floor(innerHeight-wrap.getBoundingClientRect().top-window.scrollY-14))+'px';
+    if(wrap.style.getPropertyValue('--pre-available-height')!==h)wrap.style.setProperty('--pre-available-height',h);
+  }
+  function measure(st) {
+    st.table.removeAttribute('data-width-adjusted');restore(st);st.preMins=null;
+    if(st.saved)apply(st,st.saved);
+    const widths=st.hs.map(px),total=px(st.table);
+    return total>0&&widths.every(w=>w>0)?{widths,total}:null;
+  }
+  function minima(base) {
+    return floors.map((m,i)=>flex.includes(i)?Math.min(m,base.widths[i]):Math.max(m,base.widths[i]));
+  }
+  function allocate(base,target,custom) {
+    const mins=minima(base),natural=base.widths.map((w,i)=>Math.max(w,mins[i]));
+    target=Math.max(sum(mins),Math.round(target));
+    let w=natural.slice();
+    if(custom)w=custom.ratios.map((r,i)=>Math.max(mins[i],target*r/100));
+    const reduceBy=(indexes)=>{
+      const excess=Math.max(0,sum(w)-target),cap=sum(indexes.map(i=>Math.max(0,w[i]-mins[i])));
+      if(cap>0&&excess>0)for(const i of indexes)w[i]-=Math.min(excess,cap)*(w[i]-mins[i])/cap;
+    };
+    reduceBy(flex);if(custom)reduceBy(w.map((_,i)=>i));
+    const extra=Math.max(0,target-sum(w));w[5]+=extra*.72;w[6]+=extra*.28;
+    w=w.map((v,i)=>Math.max(mins[i],Math.floor(v)));
+    w[5]+=Math.max(0,target-sum(w));
+    return {widths:w,mins};
+  }
+  function titleReserve(st) {
+    for(const td of st.table.querySelectorAll('td.card-title')) {
+      let used=18;
+      for(const el of td.querySelectorAll(':scope > .new-badge,:scope > .amend-badge,:scope > .copy-btn,:scope > .stage-next,:scope > .notice-history-btn')) {
+        if(el.hidden||getComputedStyle(el).display==='none')continue;
+        const cs=getComputedStyle(el),w=px(el);
+        if(w>0)used+=w+(parseFloat(cs.marginLeft)||0)+(parseFloat(cs.marginRight)||0)+2;
+      }
+      // Rows on other pages may currently be hidden. Retain safe button space.
+      if(!td.getClientRects().length)used=Math.max(used,td.querySelector('.stage-next')?166:td.querySelector('.new-badge:not([hidden])')?94:50);
+      set(st,td,'--title-reserve',used+'px');
+    }
+  }
+  function setup(st) {
+    if(st.preUI)return;
+    const panel=st.table.closest('#panel-1'),cap=panel.querySelector(':scope > .current-tab-cap'),wrap=st.table.closest('.table-wrap');
+    if(!cap||!wrap)return;
+    const caption=document.createElement('div');caption.className='width-caption';
+    cap.before(caption);caption.append(cap);
+    const control=document.createElement('div');control.className='sheet-width-control';control.id='sheetWidthControl';
+    control.innerHTML='<label for="sheetWidthRange">시트 전체 너비</label><button type="button" id="sheetNarrow" title="5% 축소" aria-label="전체 너비 줄이기">−</button><input id="sheetWidthRange" type="range" min="60" max="120" step="1" value="100" aria-label="사전규격 전체 너비"><button type="button" id="sheetWide" title="5% 확대" aria-label="전체 너비 늘리기">+</button><output id="sheetWidthValue" for="sheetWidthRange">100%</output><span class="sheet-width-px" id="sheetWidthPx"></span><button type="button" class="sheet-width-action" id="sheetFit">화면 맞춤</button><button type="button" class="sheet-width-action" id="sheetReset">초기화</button>';
+    caption.append(control);
+    const note=document.createElement('div');note.className='sheet-width-note';note.id='sheetWidthNote';note.setAttribute('aria-live','polite');wrap.before(note);
+    const find=id=>control.querySelector('#'+id);
+    st.preUI={range:find('sheetWidthRange'),out:find('sheetWidthValue'),pixels:find('sheetWidthPx'),narrow:find('sheetNarrow'),wide:find('sheetWide'),note};
+    const change=v=>update(st,v,false,true);
+    st.preUI.range.oninput=()=>change(st.preUI.range.value);
+    st.preUI.narrow.onclick=()=>change(pref.pct-5);st.preUI.wide.onclick=()=>change(pref.pct+5);
+    find('sheetReset').onclick=()=>{pref.custom=null;update(st,100,true,true);};
+    find('sheetFit').onclick=()=>{
+      if(!st.preBase)return;
+      change(Math.floor(wrap.clientWidth/st.preBase.total*100));
+      if(px(st.table)>wrap.clientWidth+2)note.textContent='현재 화면에서는 최소 너비까지 축소했습니다. 나머지 열은 가로 스크롤로 확인하세요.';
+    };
+    if(typeof ResizeObserver!=='undefined'){
+      st.preObserver=new ResizeObserver(schedule);for(const el of [wrap,caption,panel.closest('.view').querySelector('.toolbar'),document.querySelector('.main > header')])if(el)st.preObserver.observe(el);
+    }
+  }
+  function update(st,value,force=false,user=false) {
+    if(!visible(st)||!st.preUI||st.preBusy)return;
+    st.preBusy=true;
+    try {
+      height(st);
+      if(!st.preBase||force)st.preBase=measure(st);
+      if(!st.preBase)return;
+      const base=st.preBase,ui=st.preUI;
+      const minPct=Math.min(100,Math.ceil(sum(minima(base))/base.total*100));
+      ui.range.min=String(Math.max(60,minPct));
+      const next=Math.max(Number(ui.range.min),Math.min(120,Math.round(Number(value))||100));
+      if(next!==pref.pct)pref.custom=null;
+      pref.pct=next;
+      if(next===100) {
+        // Return to the normal per-column configuration, not a forced width.
+        st.table.removeAttribute('data-width-adjusted');restore(st);st.preMins=null;
+        if(st.saved)apply(st,st.saved);
+      } else {
+        const a=allocate(base,base.total*next/100,pref.custom?.pct===next?pref.custom:null),total=sum(a.widths);
+        st.preMins=a.mins;
+        set(st,st.table,'table-layout','fixed');set(st,st.table,'width',total+'px');set(st,st.table,'min-width',total+'px');set(st,st.table,'max-width','none');
+        st.hs.forEach((h,i)=>set(st,h,'width',a.widths[i]+'px'));
+        st.table.setAttribute('data-column-resized','');st.table.setAttribute('data-width-adjusted','');st.applied=true;
+        titleReserve(st);
+      }
+      ui.range.value=String(next);ui.out.value=next+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
+      ui.narrow.disabled=next<=Number(ui.range.min);ui.wide.disabled=next>=120;
+      ui.note.textContent='기본 '+base.total.toLocaleString('en-US')+'px · 글자 크기 유지 · 열 최소 너비 보호'+(persist()?' · 이 PC에 저장':'');
+      height(st);
+    } finally {st.preBusy=false;}
+  }
+  function sync(st) {
+    setup(st);
+    if(!visible(st)){hide(st);return;}
+    if(!st.preUI)return;
+    const w=st.table.closest('.table-wrap').clientWidth;
+    if(!st.preBase||Math.abs(w-(st.preLastWidth||0))>2){st.preLastWidth=w;update(st,pref.pct,true);}
+    else height(st);
+  }
+  function save(st,ratios) {
+    if(!isPre(st))return false;
+    if(!st.table.hasAttribute('data-width-adjusted')){st.preBase=null;schedule();return false;}
+    pref.custom={pct:pref.pct,ratios:ratios.slice()};persist();
+    if(st.preUI)st.preUI.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
+    titleReserve(st);return true;
+  }
+  function reset(st) {
+    if(!isPre(st))return;
+    hide(st);pref={pct:100,custom:null};persist();
+  }
+  function minimum(st,h) {return isPre(st)&&st.preMins?st.preMins[st.hs.indexOf(h)]||0:0;}
+  return {isPre,sync,hide,save,reset,minimum};
+}
