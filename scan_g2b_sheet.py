@@ -1358,6 +1358,8 @@ def notice_changes_html(state, favorites, bids=None, awards=None, exclude_keywor
     favs = {str(r.get("공고/등록번호", "")).rsplit("-", 1)[0] for r in favorites}
     events = sorted((e for e in state.get("notice_changes", {}).values() if (datetime.datetime.now(KST).date()-datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= datetime.datetime.now(KST).date().isoformat()), key=lambda x: date_sort_key(x.get("published")), reverse=True)
     active_watches = {watch_key(r) for r in favorites if watch_key(r)}
+    for key in active_watches:
+        favs.update(r["number"].rsplit("-",1)[0] for r in current_stages(state.get("long_watch",{}).get(key,{})) if r["stage"]=="본규격")
     events = sorted(events + recent_watch_events(state,datetime.datetime.now(KST)),key=lambda e:date_sort_key(e["date"] if e.get("watch_id") else e.get("published")),reverse=True)
     def index_rows(frame):
         result = {}
@@ -3037,9 +3039,9 @@ function toggleLayout(){{
     const q=document.getElementById('noticeSearch').value.trim().toLowerCase();
     let count=0;
     const totals={{'':0,'정정':0,'취소':0,'재공고':0}};
-    document.querySelectorAll('.notice-event').forEach(el=>{{if(window.webNotesAllows?.(el)!==false&&(window.webNotesHiddenMode?.(el)||periodMatch('noticePeriod',el.dataset.periodDate))){{totals['']++;if(el.dataset.kind in totals)totals[el.dataset.kind]++;}}}});
+    document.querySelectorAll('.notice-event').forEach(el=>{{if(!(el.dataset.watchId&&window.webNotesHiddenMode?.(el))&&window.webNotesAllows?.(el)!==false&&(window.webNotesHiddenMode?.(el)||periodMatch('noticePeriod',el.dataset.periodDate))){{totals['']++;if(el.dataset.kind in totals)totals[el.dataset.kind]++;}}}});
     document.querySelectorAll('.notice-stat').forEach(el=>{{if(el.querySelector('strong').textContent!=='—')el.querySelector('strong').textContent=totals[el.dataset.filter]||0;}});
-    document.querySelectorAll('.notice-event').forEach(el=>{{const hiddenMode=window.webNotesHiddenMode?.(el);const show=window.webNotesAllows?.(el)!==false&&(hiddenMode||(periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')))&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show){{el.classList.toggle('visible-even',count%2===1);count++;}}}});
+    document.querySelectorAll('.notice-event').forEach(el=>{{const hiddenMode=window.webNotesHiddenMode?.(el);const show=!(el.dataset.watchId&&hiddenMode)&&window.webNotesAllows?.(el)!==false&&(hiddenMode||(periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')))&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show){{el.classList.toggle('visible-even',count%2===1);count++;}}}});
     document.getElementById('noticeCount').textContent=count+'건';
     document.getElementById('noticeEmpty').style.display=count?'none':'';
     window.webNotesRefresh?.();
