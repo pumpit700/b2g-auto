@@ -13,6 +13,7 @@ from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 from pathlib import Path
 from share_preview import build_share_page
+from koica_stage import STAGES as KOICA_STAGES, plan_id as koica_plan_id, merge_matches as merge_koica_matches, raw_candidates as koica_raw_candidates, sheet_candidates as koica_sheet_candidates
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dashboard_support import (business_day, new_expiry, read_json, write_json, update_state, market_payload, status_payload, iso_label, STATE, KOICA_STATE, BUCKETS, THEME_CSS, MARKET_JS, parse_kst_datetime, project_identity, stage_successors, date_sort_key)
 
@@ -1348,7 +1349,7 @@ def notice_changes_html(state, favorites, bids=None, awards=None, exclude_keywor
         vals[-1] = '<div class="notice-change-preview" data-change-detail="' + change_payload + '">' + vals[-1] + '</div><button type="button" class="org-btn notice-change-detail" data-detail="' + change_payload + '" onclick="showHomeDetail(this)">전체보기</button>'
         labels = ["변경유형","공고번호","차수","사업명","발주기관","사업예산","공고일시","확인일시","변경내용"]
         cells = "".join('<td data-label="' + label + '" class="' + ("card-title" if label == "사업명" else "") + '">' + val + '</td>' for label,val in zip(labels,vals))
-        cards.append('<tr class="notice-event" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc(stamp[:10]) + '">' + cells + '</tr>')
+        cards.append('<tr class="notice-event" data-web-note-id="' + esc("C:" + no + "-" + str(revision)) + '" data-kind="' + typ + '" data-fav="' + ("1" if e["no"] in favs else "0") + '" data-period-date="' + esc(stamp[:10]) + '">' + cells + '</tr>')
     ready = bool(state.get("notice_last_complete"))
     status = "" if ready else "첫 정상 수집 대기 중"
     if state.get("notice_scan_complete") is False:
@@ -1363,6 +1364,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     live = bool(STAR_API)
     dashboard_state = dashboard_state if dashboard_state is not None else read_json(STATE)
     koica_state = koica_state if koica_state is not None else read_json(KOICA_STATE)
+    koica_match_map = merge_koica_matches(df_koica.fillna("").to_dict("records"), koica_sheet_candidates(tabs_dict), dashboard_state.get("koica_matches", {})) if df_koica is not None and not df_koica.empty else {}
     change_events = [e for e in dashboard_state.get("notice_changes", {}).values() if (today.date() - datetime.timedelta(days=4)).isoformat() <= str(e.get("published") or "")[:10] <= today.date().isoformat()]
     change_events = [e for e in change_events if is_in_new_slot(e.get("published", ""), today)]
     change_total = len(change_events) if dashboard_state.get("notice_last_complete") else "—"
@@ -1890,11 +1892,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
               <button type="button" id="koicaOnly" aria-pressed="false" disabled>관심사업 <span id="koicaCount">–</span></button>
             </div><span class="muted" id="koicaNote" role="status">관심사업 확인 중…</span>'''
         th_s = '<th>관심</th>' if show_stars else ""
-        th_s += "".join(f'<th class="sortable" onclick="sortTable(this, {ci + int(show_stars)})">{html.escape(c)}</th>' for ci, c in enumerate(hdrs))
+        def excel_header(c, ci):
+            attr = ' data-g2b-link-column' if is_koica and c == "나라장터링크" else ""
+            return f'<th{attr} class="sortable" onclick="sortTable(this, {ci + int(show_stars)})">{html.escape(c)}</th>'
+        th_s += "".join(excel_header(c, ci) for ci, c in enumerate(hdrs))
+        if is_koica:
+            th_s += f'<th data-pmc-column class="sortable" onclick="sortTable(this, {len(hdrs) + int(show_stars)})">PMC 수행기관</th>'
         rows_s = []
         for r_i, (_, row) in enumerate(df.iterrows()):
             row_lk = links[r_i] if links and r_i < len(links) else {}
-            tr_cls = f' data-koica-row="{r_i}"' if is_koica else ""
+            plan_key = koica_plan_id(row) if is_koica else ""
+            linked_stage = koica_match_map.get(plan_key) if is_koica else None
+            tr_cls = f' data-koica-row="{r_i}" data-web-note-id="{html.escape(plan_key, quote=True)}"' if is_koica else ""
             tds = [f'<td class="ctr" data-label="관심">{koica_stars[r_i]}</td>'] if show_stars else []
             for c in hdrs:
                 v = format_koica_month(row[c]) if c == "발주예정시기" else clean_val(row[c])
@@ -1903,7 +1912,21 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                     cell_html = f'<div class="koica-scope">{html.escape(format_koica_scope(v))}</div>'
                 elif is_koica and c == "발주명" and str(v).strip() and c not in row_lk:
                     escaped = html.escape(str(v), quote=True)
-                    cell_html = f'<span class="koica-title-wrap"><span class="koica-title-text">{escaped}</span><button type="button" class="copy-btn koica-title-copy" data-copy="{escaped}" onclick="copyText(this)">복사</button></span>'
+                    pc_title = f'<span class="koica-title-text koica-pc-title" title="{escaped}">{escaped}</span>'
+                    if linked_stage:
+                        stage_label = KOICA_STAGES[linked_stage["stage"]]
+                        number = html.escape(linked_stage["number"], quote=True)
+                        url = linked_stage.get("url", "")
+                        if url:
+                            pc_title = f'<a class="koica-title-text koica-pc-title" href="{html.escape(url, quote=True)}" target="_blank" rel="noopener" title="{escaped} · {stage_label} {number}">{escaped}</a>'
+                        else:
+                            details = {"stage": stage_label, "title": linked_stage["title"], "fields": [["공고/등록번호", linked_stage["number"]], ["발주기관", linked_stage["org"]], ["업무구분", linked_stage["category"]], ["등록일시", linked_stage["stamp"]], ["예산/추정가격", linked_stage["budget"]]], "files": linked_stage.get("files", [])}
+                            payload = html.escape(json.dumps(details, ensure_ascii=False), quote=True)
+                            pc_title = f'<a class="koica-title-text koica-pc-title" href="#koica" data-detail="{payload}" onclick="event.preventDefault();showHomeDetail(this)" title="{escaped} · {stage_label} {number} 상세">{escaped}</a>'
+                    cell_html = f'<span class="koica-title-wrap"><span class="koica-title-text koica-mobile-title">{escaped}</span>{pc_title}<button type="button" class="copy-btn koica-title-copy" data-copy="{escaped}" onclick="copyText(this)">복사</button></span>'
+                elif is_koica and c == "나라장터상태":
+                    pc_status = KOICA_STAGES[linked_stage["stage"]] if linked_stage else "대기중"
+                    cell_html = f'<span class="koica-mobile-status">{html.escape(str(v))}</span><span class="koica-pc-status">{html.escape(pc_status)}</span>'
                 elif c in row_lk:
                     cell_html = f'<a class="dl-btn" href="{html.escape(row_lk[c])}" target="_blank" rel="noopener">{html.escape(str(v) if v else "바로가기")}</a>'
                 elif isinstance(v, (int, float)) and ("입찰한도액" in c or "금액" in c):
@@ -1913,7 +1936,10 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
                 else:
                     cell_html = html.escape(str(v))
 
-                tds.append(f'<td class="{cls}" data-label="{html.escape(c, quote=True)}">{cell_html}</td>')
+                attr = ' data-g2b-link-column' if is_koica and c == "나라장터링크" else ""
+                tds.append(f'<td{attr} class="{cls}" data-label="{html.escape(c, quote=True)}">{cell_html}</td>')
+            if is_koica:
+                tds.append(f'<td data-pmc-column class="ctr" data-label="PMC 수행기관"><button type="button" class="pmc-edit empty" data-pmc="{html.escape(plan_key, quote=True)}" disabled title="구글 시트 연결 확인 중">−</button></td>')
             period_raw = next((row.get(c) for c in ("공고일시","등록일시","게시일","등록일","공고일","발주예정시기") if c in hdrs and clean_val(row.get(c))), "")
             period_stamp = parse_datetime_safe(period_raw)
             period_date = period_stamp.date().isoformat() if period_stamp else ""
@@ -1948,12 +1974,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     star_script = ""
     star_admin = ""
     if live:
-        star_script = Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
+        star_script = Path(__file__).with_name("web_notes.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
         star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole" role="status">별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…</p>
         <button type="button" class="copy-btn" id="starRetry">등록 상태 다시 확인</button>
         <button class="copy-btn" id="starSetup" hidden>관리자 브라우저 등록</button>
         <input hidden type="password" autocomplete="off" placeholder="시트에서 발급한 코드 입력" id="starCode" aria-label="브라우저 등록 코드" style="width:100%"></div>"""
-    row_selection_js = "(()=>{\n const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\n const root=document.documentElement;\n const active=()=>mq.matches&&root.dataset.layout!=='mobile';\n const style=document.createElement('style');\n style.textContent='@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout=\"mobile\"]) body section.view table.card-table > tbody > tr[data-row-selected] > td{background-color:#dceaff!important;}html:not([data-layout=\"mobile\"]) body.dark section.view table.card-table > tbody > tr[data-row-selected] > td{background-color:#344d6b!important;}}';\n document.head.append(style);\n let selected=null;\n function clear(){if(selected){selected.removeAttribute('data-row-selected');selected=null;}}\n document.addEventListener('click',e=>{\n  if(!active()){clear();return;}\n  if(!(e.target instanceof Element)){clear();return;}\n  const row=e.target.closest('section.view table.card-table > tbody > tr');\n  if(row&&!row.classList.contains('progress-group-row')&&row.cells.length>1){\n   if(selected!==row){clear();selected=row;row.setAttribute('data-row-selected','');}\n   return;\n  }\n  const wrap=e.target.closest('.table-wrap');\n  if(selected&&wrap&&wrap.contains(selected)&&e.target===wrap){\n   const r=wrap.getBoundingClientRect();\n   if(e.clientX>=r.left+wrap.clientLeft+wrap.clientWidth||e.clientY>=r.top+wrap.clientTop+wrap.clientHeight)return;\n  }\n  clear();\n },true);\n mq.addEventListener('change',clear);\n new MutationObserver(()=>{if(!active())clear();}).observe(root,{attributes:true,attributeFilter:['data-layout']});\n})();"
+    row_selection_js = "(()=>{\n const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\n const root=document.documentElement;\n const active=()=>mq.matches&&root.dataset.layout!=='mobile';\n const style=document.createElement('style');\n style.textContent='@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout=\"mobile\"]) body section.view table.card-table > tbody > tr[data-row-selected] > td{background-color:#dceaff!important;}html:not([data-layout=\"mobile\"]) body.dark section.view table.card-table > tbody > tr[data-row-selected] > td{background-color:#344d6b!important;}}';\n document.head.append(style);\n let selected=null;\n function clear(){if(selected){selected.removeAttribute('data-row-selected');selected=null;}}\n document.addEventListener('click',e=>{\n  if(!active()){clear();return;}\n  if(!(e.target instanceof Element)){clear();return;}\n  if(window.webNotesSelection?.(e)){clear();return;}\n  const row=e.target.closest('section.view table.card-table > tbody > tr');\n  if(row&&!row.classList.contains('progress-group-row')&&row.cells.length>1){\n   if(selected!==row){clear();selected=row;row.setAttribute('data-row-selected','');}\n   return;\n  }\n  const wrap=e.target.closest('.table-wrap');\n  if(selected&&wrap&&wrap.contains(selected)&&e.target===wrap){\n   const r=wrap.getBoundingClientRect();\n   if(e.clientX>=r.left+wrap.clientLeft+wrap.clientWidth||e.clientY>=r.top+wrap.clientTop+wrap.clientHeight)return;\n  }\n  clear();\n },true);\n mq.addEventListener('change',clear);\n new MutationObserver(()=>{if(!active())clear();}).observe(root,{attributes:true,attributeFilter:['data-layout']});\n})();"
     column_resize_js = "(()=>{\nconst mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\nconst states=new Map(); const active=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';\nconst style=document.createElement('style');style.textContent='.col-grip{display:none}@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout=\"mobile\"]) .col-grip{display:block;position:absolute;right:0;top:0;bottom:0;width:9px;cursor:col-resize;z-index:3;touch-action:none;border-right:1px solid #b8c4d2}html:not([data-layout=\"mobile\"]) .col-grip:hover{background:#b9d0ed}}';style.textContent+=\"\\n@layer sheet-readability {@media(min-width:1025px) and (hover:hover) and (pointer:fine){html:not([data-layout=\\\"mobile\\\"]) body section.view:is(#view-g2b,#view-koica,#view-changes,#view-stats,*) table.card-table[data-column-resized] :is(th,td){overflow:hidden!important;text-overflow:clip!important;}}}\";document.head.append(style);\nfunction restore(st){for(const [el,props] of st.original)for(const [p,v,priority] of props){if(v)el.style.setProperty(p,v,priority);else el.style.removeProperty(p);}st.table.removeAttribute('data-column-resized');st.applied=false;st.mainDefaultWidth=0;st.protectedWidths=null;}\nfunction set(st,el,p,v){if(!st.original.has(el))st.original.set(el,[]);let a=st.original.get(el);if(!a.some(x=>x[0]===p))a.push([p,el.style.getPropertyValue(p),el.style.getPropertyPriority(p)]);el.style.setProperty(p,v,'important');}\nfunction minimum(st,h){const min=preWidth.minimum(st,h);if(min>0)return min;const f=h.dataset.field||h.textContent.trim();if(st.protectedWidths){const n=st.protectedWidths[st.hs.indexOf(h)];if(n>0)return n;}if(['마감일시','의견등록마감일','마감/발주시기'].includes(f))return 205;if(['등록일시','진행일자','공고일시','규격공개일시','개찰일시','발굴 등록일'].includes(f))return 165;if(st.table.closest('#panel-4')&&['발주/수요기관','발주기관','수요기관'].includes(f))return 190;return 36;}\nfunction alignMain(st){\n if(!st.table.closest('#panel-2')||st.applied||st.mainDefaultWidth===innerWidth)return;\n const refPanel=document.getElementById('panel-1'),refTable=refPanel?.querySelector('table.card-table');\n if(!refTable)return;\n restore(st);\n const originalStyle=refPanel.getAttribute('style');\n if(!refPanel.getClientRects().length){refPanel.style.setProperty('display','block','important');refPanel.style.setProperty('position','absolute','important');refPanel.style.setProperty('visibility','hidden','important');refPanel.style.setProperty('pointer-events','none','important');refPanel.style.setProperty('left','0','important');refPanel.style.setProperty('top','0','important');refPanel.style.setProperty('width',st.table.closest('#panel-2').getBoundingClientRect().width+'px','important');}\n const refState=states.get(refTable);if(refState&&refTable.hasAttribute('data-width-adjusted'))preWidth.hide(refState);if(refState?.saved&&!refState.applied)apply(refState,refState.saved);\n const reference=Array.from(refTable.tHead.rows[0].cells,h=>h.getBoundingClientRect().width);\n if(originalStyle===null)refPanel.removeAttribute('style');else refPanel.setAttribute('style',originalStyle);\n if(reference.length!==11||reference.some(x=>x<=0))return;\n const table=st.table,oldStyle=table.getAttribute('style');\n table.setAttribute('data-column-resized','');table.style.setProperty('table-layout','auto','important');table.style.setProperty('width','max-content','important');table.style.setProperty('min-width','0','important');table.style.setProperty('max-width','none','important');\n const natural=st.hs.map(h=>h.getBoundingClientRect().width);\n table.removeAttribute('data-column-resized');if(oldStyle===null)table.removeAttribute('style');else table.setAttribute('style',oldStyle);\n st.protectedWidths=natural.map((x,i)=>[0,1,2,3,4,7,8,9,10].includes(i)?Math.ceil(x)+1:0);\n const widths=reference.map((x,i)=>Math.max(Math.ceil(x),st.protectedWidths[i]||0));\n const total=widths.reduce((a,b)=>a+b,0);\n set(st,table,'table-layout','fixed');set(st,table,'width',total+'px');set(st,table,'min-width',total+'px');set(st,table,'max-width','none');\n st.hs.forEach((h,i)=>{if(widths[i]>0)set(st,h,'width',widths[i]+'px');});\n st.mainDefaultWidth=innerWidth;\n}\nfunction apply(st,w){\nif(!active()||!st.table.getBoundingClientRect().width)return;\nlet base=(st.applied&&parseFloat(st.table.style.width))||st.table.getBoundingClientRect().width;\nlet px=w.map((x,i)=>getComputedStyle(st.hs[i]).display==='none'?0:Math.max(base*x/100,st.protectedWidths?.[i]||0));\nif(st.protectedWidths)base=px.reduce((a,b)=>a+b,0);\nset(st,st.table,'table-layout','fixed');\nset(st,st.table,'width',base+'px');\nset(st,st.table,'min-width',base+'px');\nset(st,st.table,'max-width','none');\nst.hs.forEach((h,i)=>{if(w[i]>0&&getComputedStyle(h).display!=='none')set(st,h,'width',(st.protectedWidths?px[i]:base*w[i]/100)+'px');});\nst.table.setAttribute('data-column-resized','');\nst.applied=true;\n}\nfunction widths(st){let a=st.hs.map(h=>h.getBoundingClientRect().width),sum=a.reduce((x,y)=>x+y,0);return a.map(x=>100*x/sum);}\nfunction save(st,w){if(preWidth.save(st,w))return;st.saved=w;try{localStorage.setItem(st.key,JSON.stringify(w));}catch(e){}}\nconst preWidth=createAllSheetWidthController({active,restore,set,apply,schedule,alignMain});\nfunction init(){if(!active()){states.forEach(st=>{preWidth.hide(st);restore(st);});return;}document.querySelectorAll('section.view table.card-table').forEach((table,index)=>{\nif(states.has(table))return;let hs=Array.from(table.tHead?.rows[0]?.cells||[]);if(hs.length<2||hs.some(h=>h.colSpan!==1))return;\nlet scope=table.closest('.panel[id],section[id]')?.id||'table';let key=(scope==='panel-2'?'column-width-v3:':'column-width-v2:')+scope+':'+index+':'+hs.map(h=>h.dataset.field||h.textContent.trim()).join('|');let st={table,hs,key,original:new Map(),saved:null,applied:false};states.set(table,st);\ntry{let w=JSON.parse(localStorage.getItem(key));if(Array.isArray(w)&&w.length===hs.length&&w.every(x=>Number.isFinite(x)&&x>=0&&x<=100))st.saved=w;}catch(e){}\nhs.forEach((h,i)=>{if(i===hs.length-1)return;let grip=document.createElement('span');grip.className='col-grip';grip.title='드래그: 열 너비 조절 / 더블클릭: 자동 맞춤 / 우클릭: 이 표 초기화';h.append(grip);\ngrip.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();});\ngrip.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();preWidth.reset(st);restore(st);st.saved=null;try{localStorage.removeItem(key);}catch(e){}schedule();});\nfunction pair(){let j=i+1;while(j<hs.length&&!hs[j].getBoundingClientRect().width)j++;return j;}\nfunction change(w,j,delta){let total=w[i]+w[j],base=table.getBoundingClientRect().width,lo=100*minimum(st,hs[i])/base,hi=100*minimum(st,hs[j])/base;if(total<lo+hi)return w;w[i]=Math.max(lo,Math.min(total-hi,w[i]+delta));w[j]=total-w[i];apply(st,w);return w;}\ngrip.addEventListener('pointerdown',e=>{if(!active()||e.button!==0)return;let j=pair();if(j>=hs.length)return;e.preventDefault();e.stopPropagation();let base=widths(st),start=e.clientX,latest=null;grip.setPointerCapture(e.pointerId);let move=ev=>{latest=change(base.slice(),j,100*(ev.clientX-start)/table.getBoundingClientRect().width);};let end=()=>{grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',end);grip.removeEventListener('pointercancel',end);if(latest)save(st,latest);};grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',end);grip.addEventListener('pointercancel',end);});\ngrip.addEventListener('dblclick',e=>{e.preventDefault();e.stopPropagation();let j=pair();if(j>=hs.length)return;let w=widths(st),canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');ctx.font=getComputedStyle(h).font;let target=ctx.measureText(h.textContent.trim()).width+24;for(let row of table.tBodies[0]?.rows||[]){if(row.cells.length!==hs.length)continue;let c=row.cells[i];ctx.font=getComputedStyle(c).font;target=Math.max(target,ctx.measureText(c.textContent.trim()).width+28);}save(st,change(w,j,100*(target-h.getBoundingClientRect().width)/table.getBoundingClientRect().width));});\n});});states.forEach(st=>{const shown=st.table.getBoundingClientRect().width;if(shown)st.hs.forEach(h=>{if(getComputedStyle(h).position==='static')h.style.position='relative';});if(preWidth.isPre(st)){preWidth.sync(st);return;}if(shown&&!st.applied){alignMain(st);if(st.saved)apply(st,st.saved);}});}\nlet pending=false;function schedule(){if(pending)return;pending=true;requestAnimationFrame(()=>{pending=false;init();});}new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','data-layout','hidden']});mq.addEventListener('change',schedule);window.addEventListener('resize',schedule);schedule();\n})();"
     notice_scroll_js = "(()=>{\n const view=document.getElementById('view-changes');const layout=view?.querySelector('.notice-layout');const wrap=layout?.querySelector(':scope > .table-wrap');if(!wrap)return;\n const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');let queued=false;\n function update(){if(!mq.matches||document.documentElement.dataset.layout==='mobile'||!wrap.getClientRects().length){wrap.style.removeProperty('--notice-available-height');return;}const top=wrap.getBoundingClientRect().top+window.scrollY;const padding=parseFloat(getComputedStyle(layout).paddingBottom)||0;const h=Math.max(80,Math.floor(innerHeight-top-Math.max(8,padding)))+'px';if(wrap.style.getPropertyValue('--notice-available-height')!==h)wrap.style.setProperty('--notice-available-height',h);}\n function schedule(){if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;update();});}\n const ro=new ResizeObserver(schedule);for(const el of [layout,document.querySelector('.main > header'),layout.querySelector('.notice-stats'),layout.querySelector('.notice-searchbar')])if(el)ro.observe(el);\n const mo=new MutationObserver(schedule);for(const el of [view,document.documentElement])mo.observe(el,{attributes:true,attributeFilter:['class','data-layout','hidden','style']});window.addEventListener('resize',schedule);mq.addEventListener('change',schedule);schedule();\n})();"
     notice_hover_js = "(()=>{\nconst mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');\nconst active=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';\nlet popup=null,anchor=null;\nfunction close(){popup?.remove();popup=null;anchor=null;}\nfunction show(el){close();if(!active())return;let data;try{data=JSON.parse(el.dataset.changeDetail);}catch(e){return;}anchor=el;popup=document.createElement('div');popup.className='notice-hover-popup';popup.setAttribute('role','tooltip');\nconst head=document.createElement('strong');head.className='notice-hover-title';head.textContent='변경내용';popup.append(head);\nfor(const field of data.fields||[]){const section=document.createElement('div');section.className='notice-hover-section';const title=document.createElement('strong');title.textContent=field[0];section.append(title);const value=String(field[1]??'');const split=field[0]!=='변경 사유'?value.indexOf(' → '):-1;if(split>=0){for(const [label,txt,cls] of [['기존',value.slice(0,split),'old'],['변경',value.slice(split+3),'new']]){const row=document.createElement('div');row.className='notice-hover-value '+cls;const tag=document.createElement('span');tag.textContent=label;const content=document.createElement('span');content.textContent=txt;row.append(tag,content);section.append(row);}}else{const body=document.createElement('div');body.className='notice-hover-reason';body.textContent=value;section.append(body);}popup.append(section);}\ndocument.body.append(popup);const r=el.getBoundingClientRect(),p=popup.getBoundingClientRect();popup.style.left=Math.max(8,Math.min(r.left,innerWidth-p.width-8))+'px';popup.style.top=Math.max(8,r.bottom+p.height+8<=innerHeight?r.bottom+5:r.top-p.height-5)+'px';}\ndocument.addEventListener('mouseover',e=>{const el=e.target.closest?.('#view-changes .notice-change-preview');if(el&&el!==anchor)show(el);});\ndocument.addEventListener('mouseout',e=>{if(anchor&&anchor.contains(e.target)&&!anchor.contains(e.relatedTarget))close();});\ndocument.addEventListener('scroll',close,true);window.addEventListener('resize',close);mq.addEventListener('change',close);\n})();"
@@ -1963,6 +1989,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     design_css += '\n' + Path(__file__).with_name('prespec_width.css').read_text(encoding='utf-8')
     prespec_width_js = Path(__file__).with_name('prespec_width.js').read_text(encoding='utf-8')
     design_css += '\n' + Path(__file__).with_name('sheet_width.css').read_text(encoding='utf-8')
+    design_css += '\n' + Path(__file__).with_name('web_notes.css').read_text(encoding='utf-8')
     sheet_width_js = Path(__file__).with_name('sheet_width.js').read_text(encoding='utf-8')
     page = f'''<!DOCTYPE html>
 <html lang="ko">
@@ -2898,18 +2925,20 @@ function toggleLayout(){{
     const koica=view.id==='view-koica';
     const id=koica?'koicaPeriod':'extPeriod';
     const q=(document.getElementById(koica?'koicaSearch':'extSearch')?.value||'').trim().toLowerCase();
-    view.querySelectorAll('tbody tr[data-period-date]').forEach(tr=>{{tr.classList.toggle('period-excluded',!periodMatch(id,tr.dataset.periodDate)||Boolean(q&&!tr.textContent.toLowerCase().includes(q)));}});
+    view.querySelectorAll('tbody tr[data-period-date]').forEach(tr=>{{const hiddenMode=koica&&window.webNotesHiddenMode?.(tr);tr.classList.toggle('period-excluded',(koica&&window.webNotesAllows?.(tr)===false)||(!hiddenMode&&!periodMatch(id,tr.dataset.periodDate))||Boolean(q&&!tr.textContent.toLowerCase().includes(q)));}});
+    if(koica)window.webNotesRefresh?.();
   }}
   function filterNoticeChanges() {{
     const kind=document.getElementById('noticeKind').value, fav=document.getElementById('noticeFav').checked;
     const q=document.getElementById('noticeSearch').value.trim().toLowerCase();
     let count=0;
     const totals={{'':0,'정정':0,'취소':0,'재공고':0}};
-    document.querySelectorAll('.notice-event').forEach(el=>{{if(periodMatch('noticePeriod',el.dataset.periodDate)){{totals['']++;if(el.dataset.kind in totals)totals[el.dataset.kind]++;}}}});
+    document.querySelectorAll('.notice-event').forEach(el=>{{if(window.webNotesAllows?.(el)!==false&&(window.webNotesHiddenMode?.(el)||periodMatch('noticePeriod',el.dataset.periodDate))){{totals['']++;if(el.dataset.kind in totals)totals[el.dataset.kind]++;}}}});
     document.querySelectorAll('.notice-stat').forEach(el=>{{if(el.querySelector('strong').textContent!=='—')el.querySelector('strong').textContent=totals[el.dataset.filter]||0;}});
-    document.querySelectorAll('.notice-event').forEach(el=>{{const show=periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show){{el.classList.toggle('visible-even',count%2===1);count++;}}}});
+    document.querySelectorAll('.notice-event').forEach(el=>{{const hiddenMode=window.webNotesHiddenMode?.(el);const show=window.webNotesAllows?.(el)!==false&&(hiddenMode||(periodMatch('noticePeriod',el.dataset.periodDate)&&(!kind||el.dataset.kind===kind)&&(!fav||el.dataset.fav==='1')))&&(!q||el.textContent.toLowerCase().includes(q));el.style.display=show?'':'none';if(show){{el.classList.toggle('visible-even',count%2===1);count++;}}}});
     document.getElementById('noticeCount').textContent=count+'건';
     document.getElementById('noticeEmpty').style.display=count?'none':'';
+    window.webNotesRefresh?.();
   }}
   function renderView(name, tabIdx) {{
     if (!titles[name]) name = 'home';
@@ -3129,7 +3158,8 @@ function toggleLayout(){{
       const txt = (isFav ? Array.from(tr.cells).map(td=>td.dataset.label==='발굴 진행상태'?(tr.dataset.progressStatus||''):td.textContent).join(' ') : tr.textContent).toLowerCase();
       const rowCat = tr.getAttribute('data-cat') || '';
       const rowAmt = parseFloat(tr.getAttribute('data-amt') || '0');
-      const ok = (isFav || listPeriodMatch(tr)) && isHomeListMatch(tr) && (!q || txt.includes(q)) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt);
+      const hiddenMode=window.webNotesHiddenMode?.(tr);
+      const ok = window.webNotesAllows?.(tr)!==false && (hiddenMode || ((isFav || listPeriodMatch(tr)) && isHomeListMatch(tr) && (!cat || rowCat === cat) && (minAmt === 0 || rowAmt >= minAmt))) && (!q || txt.includes(q));
       if (ok) {{
         matchedRows.push(tr);
       }} else {{
@@ -3137,7 +3167,7 @@ function toggleLayout(){{
       }}
     }});
 
-    document.querySelectorAll(".tab-btn .cnt").forEach((el,i)=>{{const p=document.getElementById("panel-"+i);if(p)el.textContent=[...p.querySelectorAll("tbody tr[data-period-date]")].filter(listPeriodMatch).length;}});
+    document.querySelectorAll(".tab-btn .cnt").forEach((el,i)=>{{const p=document.getElementById("panel-"+i);if(p)el.textContent=[...p.querySelectorAll("tbody tr[data-period-date]")].filter(tr=>window.webNotesAllows?.(tr)!==false&&(window.webNotesHiddenMode?.(tr)||listPeriodMatch(tr))).length;}});
     const cap=panel.querySelector(".current-tab-cap");if(cap){{const title=cap.querySelector("strong")?.textContent||"";cap.replaceChildren(document.createTextNode("현재 보기: "),Object.assign(document.createElement("strong"),{{textContent:title}}),document.createTextNode(" (총 "+matchedRows.length+"건)"));}}
     refreshHomeListLabel();
     matchedRows.forEach((tr,i) => tr.classList.toggle('visible-even', i % 2 === 1));
@@ -3162,6 +3192,7 @@ function toggleLayout(){{
     if (!isMobile) {{
       matchedRows.forEach(tr => tr.style.display = '');
       if (pager) pager.style.display = 'none';
+      window.webNotesRefresh?.();
       return;
     }}
 
@@ -3784,6 +3815,8 @@ def run_scan():
         dashboard_tabs[FINAL_SHEET_ORDER[4]] = current.reindex(columns=FAV_COLS, fill_value="").fillna("")
     finished = datetime.datetime.now(KST)
     next_state = update_state((df_plan_out, df_pre_out, df_bid_out), today, scan_complete)
+    if df_koica is not None and not df_koica.empty:
+        next_state["koica_matches"] = merge_koica_matches(df_koica.fillna("").to_dict("records"), koica_raw_candidates(raw_plans, raw_prespec, raw_bids), next_state.get("koica_matches", {}))
     bid_complete = all(API_COMPLETE.get((tasks[k][1], tasks[k][2]), False) for k in ("bid_thng", "bid_servc", "bid_frgcpt", "bid_cnstwk"))
     notice_rows = raw_bids
     if bid_complete and not next_state.get("notice_backfill_30_complete"):
