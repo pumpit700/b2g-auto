@@ -1,0 +1,31 @@
+/* Approved PC-only controls; no extra buttons next to business titles. */
+.web-hide-controls,[data-pmc-column],.koica-pc-title,.koica-pc-status{display:none!important;}
+@media(min-width:1025px) and (hover:hover) and (pointer:fine){
+ html:not([data-layout="mobile"]) .web-hide-controls:not([hidden]){display:inline-flex!important;align-items:center;gap:6px;flex:0 0 auto;white-space:nowrap;}
+ html:not([data-layout="mobile"]) :is(#view-g2b,#view-changes,#view-koica) .unified-search-row:has(.web-hide-controls:not([hidden])){flex:0 1 auto;width:auto;flex-wrap:nowrap;justify-content:flex-end;min-width:0;}
+ html:not([data-layout="mobile"]) :is(#view-g2b,#view-changes,#view-koica) .unified-search-row:has(.web-hide-controls:not([hidden]))>input[type="search"]{flex:1 1 180px!important;min-width:130px!important;width:180px!important;}
+ .web-hide-controls button{font:inherit;line-height:1.35;padding:7px 9px;border:1px solid var(--border,#cbd5e1);border-radius:5px;background:var(--card,#fff);color:var(--text,#263746);white-space:nowrap;cursor:pointer;}
+ .web-hide-controls button[hidden]{display:none!important;}.web-hide-controls button:disabled{opacity:.5;cursor:default;}
+ .web-hide-controls .web-hide-action:not(:disabled){background:#345b91;color:#fff;border-color:#345b91;}
+ html:not([data-layout="mobile"]) body section.view table.card-table>tbody>tr[data-web-note-selected]>td{background:#dceaff!important;}
+ html:not([data-layout="mobile"]) body.dark section.view table.card-table>tbody>tr[data-web-note-selected]>td{background:#344d6b!important;}
+ html:not([data-layout="mobile"]) #view-koica [data-pmc-column]{display:table-cell!important;text-align:center!important;}
+ html:not([data-layout="mobile"]) #view-koica [data-g2b-link-column]{display:none!important;}
+ html:not([data-layout="mobile"]) #view-koica :is(.koica-mobile-title,.koica-mobile-status){display:none!important;}
+ html:not([data-layout="mobile"]) #view-koica .koica-pc-title{display:block!important;}
+ html:not([data-layout="mobile"]) #view-koica .koica-pc-status{display:inline!important;}
+ html:not([data-layout="mobile"]) #view-koica a.koica-pc-title{color:var(--primary,#345b91)!important;cursor:pointer;text-decoration:underline;}
+ html:not([data-layout="mobile"]) #view-koica .pmc-edit,html:not([data-layout="mobile"]) #view-koica .pmc-input{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;text-align:center;font:inherit;color:inherit;border:0;border-radius:3px;background:transparent;padding:4px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ html:not([data-layout="mobile"]) #view-koica .pmc-edit:not(:disabled){cursor:text;}
+ html:not([data-layout="mobile"]) #view-koica .pmc-edit.empty{color:var(--muted);}
+ html:not([data-layout="mobile"]) #view-koica .pmc-input{border:1px solid var(--primary);outline:0;background:var(--card);}
+ .web-notes-archive{width:min(640px,90vw);max-height:80vh;overflow:auto;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:16px;}
+ .web-notes-archive label{display:block;padding:8px 0;white-space:normal;}.web-notes-archive button{margin:12px 8px 0 0;}
+}
+@layer sheet-readability{
+ @media(min-width:1025px) and (hover:hover) and (pointer:fine){
+  html:not([data-layout="mobile"]) body #view-koica table.card-table [data-g2b-link-column]{display:none!important;}
+  html:not([data-layout="mobile"]) body #view-koica table.card-table:not([data-column-resized]) [data-pmc-column]{min-width:160px!important;}
+  html:not([data-layout="mobile"]) body #view-koica table.card-table [data-pmc-column]{text-align:center!important;}
+ }
+}

@@ -247,10 +247,12 @@ function specResponse_(url) {
   } catch (_) { return json_({error:503}); }
 }
 function doGet(e) {
+  if (e.parameter && e.parameter.action === 'webNotes') return webNotesRoute_(e, false);
   return e.parameter.spec !== undefined ? specResponse_(e.parameter.spec) : serve_(e,false);
 }
 function doPost(e) {
   const action = e.parameter && e.parameter.action;
+  if (action === 'webNotes') return webNotesRoute_(e, true);
   if (action !== 'g2bRefresh' && action !== 'refresh') return serve_(e, true);
   const lock = LockService.getScriptLock();
   try {

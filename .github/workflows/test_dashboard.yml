@@ -35,4 +35,6 @@ jobs:
         run: |
           python -m py_compile scan_g2b_sheet.py dashboard_support.py share_preview.py market_backfill.py
           node --check stars.js
+          node --check web_notes.js
+          node test_web_notes_server.cjs
           python -m unittest discover -s tests -p 'test_*.py' -v
