@@ -1,0 +1,184 @@
+"""Exercise the actual generated dashboard, not the standalone HTML preview."""
+import base64
+import datetime as dt
+import hashlib
+import hmac
+import json
+import shutil
+import tempfile
+import unittest
+from contextlib import chdir
+from pathlib import Path
+from urllib.parse import urlsplit, parse_qs
+from unittest.mock import patch
+
+import pandas as pd
+from playwright.sync_api import sync_playwright, expect
+import scan_g2b_sheet as d
+from koica_stage import plan_id
+from test_stars import Book, SOURCES, FAVORITES, COLUMNS
+
+
+class WebNotesUI(unittest.TestCase):
+    def test_desktop_admin_and_viewer(self):
+        book = Book()
+        stamp = dt.datetime.now(d.KST).strftime("%Y-%m-%d %H:%M:%S")
+        bid = book.data[SOURCES[2]][0]
+        book.data[SOURCES[2]] += [dict(bid, 공고번호="B3"), dict(bid, 공고번호="B4")]
+        plans = pd.DataFrame([
+            {"번호":str(i+1), "입찰구분":"물품", "수원국":country,
+             "발주명":country+" 학교 디지털교육 네트워크 구축 기자재 공급",
+             "입찰한도액(원)":200000000, "계약방법":"일반경쟁",
+             "낙찰자선정방식":"협상", "발주예정시기":"202701", "입찰범위":"네트워크 장비",
+             "나라장터상태":"대기중", "나라장터링크":"", "ODA도서관링크":"", "PMC검색링크":""}
+            for i,country in enumerate(("페루","몽골","가나"))
+        ])
+        title = plans.iloc[0]["발주명"]
+        book.data[SOURCES[0]] = [
+            {"발굴 등록":False, "발주계획번호":"P1", "사업명":title,
+             "수요기관":"한국국제협력단", "업무구분":"물품", "진행일자":stamp,
+             "발주시기":"2027/01","예산금액":200000000},
+            {"발굴 등록":False,"발주계획번호":"P2","사업명":"서버 구매",
+             "수요기관":"시범기관","업무구분":"물품","진행일자":stamp,
+             "발주시기":"2027/01","예산금액":300000000},
+        ]
+        book.data[SOURCES[1]] = [
+            {"발굴 등록":False,"사전규격등록번호":"S1","품명/사업명":"네트워크 장비",
+             "발주기관":"시범기관","업무구분":"물품","규격공개일시":stamp,
+             "의견등록마감일":bid["마감일시"],"배정예산액":100000000},
+        ]
+        state = {"notice_last_complete":stamp, "notice_scan_complete":True,
+                 "notice_changes":{"one":{"type":"정정","no":"R26BK12345678","revision":1,
+                   "title":"서버 설치 정정","org":"시범기관","published":stamp,
+                   "date":stamp,"reason":"시범","diffs":[],"budget":100000000,"url":""}}}
+        frames = {name:pd.DataFrame(rows,columns=COLUMNS if name==FAVORITES else None)
+                  for name,rows in book.data.items()}
+        endpoint = "http://127.0.0.1:8601"
+        with patch.object(d,"STAR_API",endpoint), tempfile.TemporaryDirectory() as directory, chdir(directory):
+            d.generate_html_dashboard(frames,"test",df_koica=plans,dashboard_state=state)
+            html = Path("index.html").read_text()
+        code = "test-only-webnotes-admin"
+        fingerprint = base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+        entries = {}
+        revision = [0]
+        writes = []
+        def service(route):
+            query = parse_qs(urlsplit(route.request.url).query)
+            if query.get("action")==["webNotes"]:
+                if route.request.method=="POST":
+                    body=json.loads(route.request.post_data)
+                    expected=base64.b64encode(hmac.new(code.encode(),body["message"].encode(),hashlib.sha256).digest()).decode()
+                    self.assertEqual(body["signature"],expected)
+                    op=json.loads(body["message"])
+                    self.assertEqual(op["notesRevision"],str(revision[0]))
+                    writes.append(op)
+                    for edit in op["edits"]:
+                        key=(edit["kind"],edit["id"])
+                        if edit["value"]: entries[key]=dict(edit,stamp=stamp)
+                        else: entries.pop(key,None)
+                    revision[0]+=1
+                result={"webNotes":1,"revision":str(revision[0]),"entries":list(entries.values())}
+            elif query.get("action")==["keywords"]:
+                result={"watch":[],"exclude":[]}
+            else:
+                result={"device":fingerprint,"tag":"test","version":"test","records":[],"koicaIds":[]}
+            route.fulfill(headers={"Access-Control-Allow-Origin":"*"},json=result)
+        site="http://127.0.0.1:8501/"
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
+            errors=[]
+            def open_page(width,path,touch=False):
+                page=browser.new_page(viewport={"width":width,"height":900},has_touch=touch,is_mobile=touch)
+                page.on("pageerror",lambda e:errors.append(str(e)))
+                page.route(site+"**",lambda r:r.fulfill(content_type="text/html",body=html))
+                page.route(endpoint+"/**",service)
+                page.goto(site+"#"+path)
+                return page
+            admin=open_page(1791,"admin")
+            expect(admin.locator("#starSetup")).to_be_visible()
+            admin.locator("#starSetup").click()
+            admin.fill("#starCode",code)
+            admin.locator("#starSetup").click()
+            expect(admin.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+            admin.evaluate("openViewByName('g2b',2)")
+            actions=admin.locator("#view-g2b .web-hide-action")
+            toggle=admin.locator("#view-g2b .web-hide-toggle")
+            expect(actions).to_be_visible()
+            expect(actions).to_be_disabled()
+            rows=admin.locator("#panel-2 tr[data-key]")
+            expect(rows).to_have_count(4)
+            rows.nth(0).locator("td").nth(1).click()
+            rows.nth(2).locator("td").nth(1).click(modifiers=["Control"])
+            expect(actions).to_have_text("선택 공고 숨기기 (2)")
+            rows.nth(3).locator("td").nth(1).click(modifiers=["Shift"])
+            expect(actions).to_have_text("선택 공고 숨기기 (2)")
+            actions.click()
+            expect(toggle).to_have_text("숨긴 사업 2건")
+            expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(2)
+            toggle.click()
+            expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(2)
+            hidden=admin.locator("#panel-2 tr[data-key]:visible")
+            hidden.first.locator("td").nth(1).click()
+            hidden.last.locator("td").nth(1).click(modifiers=["Shift"])
+            expect(actions).to_have_text("선택 공고 복원 (2)")
+            actions.click()
+            toggle.click()
+            expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(4)
+            for index in (0,1):
+                admin.evaluate("openViewByName('g2b',%d)"%index)
+                expect(actions).to_be_visible()
+            admin.evaluate("openViewByName('g2b',4)")
+            expect(actions).to_be_hidden()
+            admin.evaluate("openViewByName('changes')")
+            change=admin.locator("#view-changes tr.notice-event")
+            expect(change).to_have_count(1)
+            change.locator("td").nth(1).click()
+            expect(admin.locator("#view-changes .web-hide-action")).to_have_text("선택 공고 숨기기 (1)")
+            admin.locator("#view-changes .web-hide-action").click()
+            expect(change).to_be_hidden()
+            admin.evaluate("openViewByName('koica')")
+            pmc=admin.locator("#view-koica .pmc-edit").first
+            expect(pmc).to_be_enabled()
+            self.assertEqual(pmc.evaluate("el=>getComputedStyle(el).textAlign"),"center")
+            expect(admin.locator("#view-koica [data-g2b-link-column]").first).to_be_hidden()
+            expect(admin.locator("#view-koica .koica-pc-status").first).to_have_text("발주계획")
+            link=admin.locator("#view-koica a.koica-pc-title").first
+            expect(link).to_be_visible()
+            link.click()
+            expect(admin.locator("#homeDetailStage")).to_have_text("발주계획")
+            admin.keyboard.press("Escape")
+            pmc.click()
+            editor=admin.locator("#view-koica .pmc-input")
+            editor.fill("테스트 수행기관")
+            self.assertEqual(editor.evaluate("el=>getComputedStyle(el).textAlign"),"center")
+            editor.press("Enter")
+            expect(pmc).to_have_text("테스트 수행기관")
+            self.assertEqual(entries[("pmc",plan_id(plans.iloc[0]))]["value"],"테스트 수행기관")
+            admin.fill("#koicaSearch","테스트 수행기관")
+            expect(admin.locator("#view-koica tr[data-koica-row]:visible")).to_have_count(1)
+            admin.fill("#koicaSearch","")
+            admin.reload()
+            expect(admin.locator("#view-koica .pmc-edit").first).to_have_text("테스트 수행기관")
+            viewer=open_page(1791,"koica")
+            expect(viewer.locator("#view-koica .pmc-edit").first).to_have_text("테스트 수행기관")
+            expect(viewer.locator("#view-koica .pmc-edit").first).to_be_disabled()
+            expect(viewer.locator("#view-koica .web-hide-controls")).to_be_hidden()
+            mobile=open_page(390,"koica",True)
+            expect(mobile.locator("#view-koica [data-pmc-column]").first).to_be_hidden()
+            expect(mobile.locator("#view-koica .web-hide-controls")).to_be_hidden()
+            expect(mobile.locator("#view-koica .koica-mobile-title").first).to_be_visible()
+            admin.set_viewport_size({"width":1366,"height":900})
+            expect(admin.locator("#view-koica .web-hide-action")).to_be_visible()
+            search=admin.locator("#koicaSearch").bounding_box()
+            action=admin.locator("#view-koica .web-hide-action").bounding_box()
+            self.assertGreater(search["width"],100)
+            self.assertLess(search["x"],action["x"])
+            self.assertLessEqual(action["x"]+action["width"],1367)
+            admin.locator("#view-koica .pmc-edit").first.click()
+            admin.locator("#view-koica .pmc-input").fill("")
+            admin.locator("#view-koica .pmc-input").press("Enter")
+            expect(admin.locator("#view-koica .pmc-edit").first).to_have_text("−")
+            self.assertNotIn(("pmc",plan_id(plans.iloc[0])),entries)
+            self.assertGreaterEqual(len(writes),5)
+            self.assertEqual(errors,[])
+            browser.close()
