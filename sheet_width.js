@@ -11,7 +11,7 @@ function createOtherSheetWidthController({active, restore, set, apply, schedule,
     const id=st.key.split(':').slice(1).join(':');
     const key='sheet-total-width-v1:'+id;
     let pref={pct:100,custom:null};
-    try{const p=JSON.parse(localStorage.getItem(key));if(p&&Number.isFinite(p.pct)&&p.pct>=60&&p.pct<=120){pref.pct=p.pct;const c=p.custom;if(c&&c.pct===p.pct&&Array.isArray(c.ratios)&&c.ratios.length===st.hs.length&&c.ratios.every(x=>Number.isFinite(x)&&x>=0)&&Math.abs(sum(c.ratios)-100)<.1)pref.custom=c;}}catch(_){}
+    try{let p=JSON.parse(localStorage.getItem(key));if(!p&&scope==='view-koica'&&st.hs.at(-1)?.hasAttribute('data-pmc-column')){const old=JSON.parse(localStorage.getItem(key.replace('|PMC 수행기관','')));if(old){p={...old,custom:null};const ratios=old.custom?.ratios,i=st.hs.findIndex(h=>h.hasAttribute('data-g2b-link-column'));if(i>=0&&Array.isArray(ratios)&&ratios.length===st.hs.length-1){const w=ratios.slice();w.push(w[i]);w[i]=0;p.custom={pct:old.custom.pct,ratios:w};}}}if(p&&Number.isFinite(p.pct)&&p.pct>=60&&p.pct<=120){pref.pct=p.pct;const c=p.custom;if(c&&c.pct===p.pct&&Array.isArray(c.ratios)&&c.ratios.length===st.hs.length&&c.ratios.every(x=>Number.isFinite(x)&&x>=0)&&Math.abs(sum(c.ratios)-100)<.1)pref.custom=c;}}catch(_){}
     return {key,pref,scope,base:null,mins:null,lastWidth:0,busy:false,ui:null};
   }
   function persist(d){try{localStorage.setItem(d.key,JSON.stringify(d.pref));return true;}catch(_){return false;}}

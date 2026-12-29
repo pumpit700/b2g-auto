@@ -2,7 +2,8 @@
 .web-hide-controls,[data-pmc-column],.koica-pc-title,.koica-pc-status{display:none!important;}
 @media(min-width:1025px) and (hover:hover) and (pointer:fine){
  html:not([data-layout="mobile"]) .web-hide-controls:not([hidden]){display:inline-flex!important;align-items:center;gap:6px;flex:0 0 auto;white-space:nowrap;}
- html:not([data-layout="mobile"]) :is(#view-g2b,#view-changes,#view-koica) .unified-search-row:has(.web-hide-controls:not([hidden])){flex-wrap:wrap;justify-content:flex-end;min-width:0;}
+ html:not([data-layout="mobile"]) :is(#view-g2b,#view-changes,#view-koica) .unified-search-row:has(.web-hide-controls:not([hidden])){flex:0 1 auto;width:auto;flex-wrap:nowrap;justify-content:flex-end;min-width:0;}
+ html:not([data-layout="mobile"]) :is(#view-g2b,#view-changes,#view-koica) .unified-search-row:has(.web-hide-controls:not([hidden]))>input[type="search"]{flex:1 1 180px!important;min-width:130px!important;width:180px!important;}
  .web-hide-controls button{font:inherit;line-height:1.35;padding:7px 9px;border:1px solid var(--border,#cbd5e1);border-radius:5px;background:var(--card,#fff);color:var(--text,#263746);white-space:nowrap;cursor:pointer;}
  .web-hide-controls button[hidden]{display:none!important;}.web-hide-controls button:disabled{opacity:.5;cursor:default;}
  .web-hide-controls .web-hide-action:not(:disabled){background:#345b91;color:#fff;border-color:#345b91;}
