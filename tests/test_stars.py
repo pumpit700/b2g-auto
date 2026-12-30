@@ -170,7 +170,7 @@ class Stars(unittest.TestCase):
             # Only the original final notice may expose the public share button;
             # the private favorite list must not publish its private metadata.
             expect(page.locator("#panel-4 [data-label='공유'] button")).to_have_count(0)
-            share = page.locator("#panel-2 [data-label='공유'] button")
+            share = page.locator("#panel-2 [data-label='공유'] button").first
             expect(share).to_have_attribute("data-url",bid["공고링크"])
             self.assertTrue((share.get_attribute("data-share-url") or "").startswith("share/"))
             page.evaluate("Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.sharedNotice=data})")
@@ -737,7 +737,7 @@ class Stars(unittest.TestCase):
                         self.assertLessEqual(abs(bounds['x']+bounds['width']-width),35)
                     else:
                         search=admin.locator('#homeSearchToggle').bounding_box()
-                        refresh=admin.locator('.admin-refresh summary').bounding_box()
+                        refresh=admin.locator('.admin-refresh .manual-refresh-button').bounding_box()
                         info=admin.locator('header .refresh-details summary').bounding_box()
                         title=admin.locator('header .header-left').bounding_box()
                         self.assertLessEqual(abs(search['y']-refresh['y']),2)
