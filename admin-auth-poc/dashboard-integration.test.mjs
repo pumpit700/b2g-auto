@@ -103,7 +103,7 @@ test("authenticated mutations reach Worker separately from public GAS reads",()=
   assert.match(stars,/googleAuth\.postRaw\('g2bRefresh'/);
   assert.match(stars,/googleAuth\.postRaw\('keywords'/);
   assert.match(stars,/const googleAuth = window\.g2bGoogleAdmin/);
-  assert.match(stars,/if\(googleAuth\)throw Error/);
+  assert.doesNotMatch(stars,/g2b-star-device-v1|starSetup|starCode|keyStore\(|readDevice\(|crypto\.subtle\.sign\('HMAC'/);
   assert.match(notes,/googleAuth\.postRaw\('webNotes'/);
   assert.match(quote,/googleAuth\.postRaw\('quoteLink'/);
   assert.ok(stars.includes("endpoint+\'?tag=\'"));
