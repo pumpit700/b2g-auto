@@ -54,22 +54,31 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
       throw e;
     }
   }
-  async function post(route,operation){
+  const supportedRoutes=["stars","webNotes","g2bRefresh","quoteLink","keywords"];
+  async function postRaw(route,operation){
     const snapshot=current();
     if(!snapshot.authorized||!token)throw Error("administrator_required");
-    if(!["stars","webNotes","g2bRefresh","quoteLink"].includes(route)||!operation||typeof operation!=="object")
+    if(!supportedRoutes.includes(route)||!operation||typeof operation!=="object"||Array.isArray(operation))
       throw Error("unsupported_admin_operation");
-    const copied=token; // Captured only in local call stack, never persisted.
+    const session=generation;
+    const copied=token; // Only in-memory, only during this call.
     const payload=await request("/v1/proxy",{credential:copied,route,operation});
-    if(current().phase==="signed_out")throw Error("administrator_signed_out");
-    if(!payload || payload.error !== undefined || payload.ok === false)
-      throw Error("server_rejected:" + String(payload?.error ?? "unknown"));
+    if(session!==generation||!current().authorized)throw Error("administrator_signed_out");
+    if(!payload||typeof payload!=="object"||Array.isArray(payload))
+      throw Error("server_invalid_reply");
+    return payload;
+  }
+  async function post(route,operation){
+    const payload=await postRaw(route,operation);
+    if(payload.error!==undefined||payload.ok===false)
+      throw Error("server_rejected:" + String(payload.error ?? "unknown"));
     return payload;
   }
   return Object.freeze({
     snapshot:current,
     authenticate,
     post,
+    postRaw,
     logout:()=>forget(),
     signedIn:()=>current().authorized,
     getWorkerUrl:()=>root
