@@ -37,6 +37,8 @@ jobs:
           PY
       - name: Confirm real Cloudflare Worker is live and refuses unauthenticated writes
         shell: bash
+        env:
+          GOOGLE_ADMIN_CLIENT_ID: ${{ vars.GOOGLE_ADMIN_CLIENT_ID }}
         run: |
           python3 - <<'PY'
           import json
@@ -72,7 +74,12 @@ jobs:
 
           status, _, html = call("/setup")
           assert status == 200 and b"Google" in html
-          print("PASS: Google login setup page is served")
+          import os
+          expected_client = os.environ["GOOGLE_ADMIN_CLIENT_ID"].encode("ascii")
+          assert expected_client in html, (
+              "GitHub OAuth client ID and live Cloudflare Worker OAuth client ID differ"
+          )
+          print("PASS: live Google login serves the same OAuth client ID as GitHub rebuilds")
 
           status, headers, _ = call(
               "/v1/identity", method="OPTIONS",
