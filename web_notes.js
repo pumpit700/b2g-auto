@@ -82,7 +82,10 @@ function createWebNotes({endpoint,notify}) {
   function save(edits){
     if(!pc()||!admin||!ready||!edits.length)return false;
     if(edits.length>300){notify('한 번에 최대 300건까지 선택하세요.',4000);return false;}
-    writeEpoch++;queue.push(edits);clear();projectEdits();
+    writeEpoch++;
+    // Split bulk edits so the signed Google Worker + Apps Script request stays within free limits.
+    for(let i=0;i<edits.length;i+=40)queue.push(edits.slice(i,i+40));
+    clear();projectEdits();
     if(!busy){
       busy=true;
       // The dashboard auto-reload also checks aria-busy before navigating.
