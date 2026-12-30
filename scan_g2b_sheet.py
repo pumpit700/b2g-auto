@@ -2044,10 +2044,31 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     notes_boot = ""
     star_script = ""
     star_admin = ""
+    # Review-only, explicit public OAuth configuration. No production values by default.
+    admin_client_id = os.environ.get("GOOGLE_ADMIN_CLIENT_ID", "").strip()
+    admin_worker_url = os.environ.get("GOOGLE_ADMIN_WORKER_URL", "").strip()
+    if bool(admin_client_id) != bool(admin_worker_url):
+        raise ValueError("Google 관리자 인증: 클라이언트 ID와 Worker URL을 모두 지정하세요.")
+    if admin_client_id:
+        if not re.fullmatch(r"[A-Za-z0-9-]+[.]apps[.]googleusercontent[.]com", admin_client_id):
+            raise ValueError("Google 관리자 인증: OAuth 웹 클라이언트 ID 형식 오류.")
+        if not re.fullmatch(r"https://[a-zA-Z0-9.-]+[.]workers[.]dev", admin_worker_url):
+            raise ValueError("Google 관리자 인증: 무료 Worker의 HTTPS 주소만 지정하세요.")
     if live:
         notes_js = Path(__file__).with_name("web_notes.js").read_text(encoding="utf-8")
         notes_boot = f'<script>{notes_js}\nconst firstNotesRead = fetchWebNotes({json.dumps(STAR_API)});</script>'
         star_script = Path(__file__).with_name("quote_embed.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
+        if admin_client_id:
+            # The source module is inlined into the single public dashboard script
+            # after removing its sole ES-module export; credentials stay browser-memory only.
+            client_js = Path(__file__).with_name("admin-auth-poc").joinpath("admin-client.mjs").read_text(encoding="utf-8")
+            marker = "export function createAdminAuthClient"
+            if client_js.count(marker) != 1:
+                raise ValueError("Google 관리자 인증 모듈 구성을 확인하세요.")
+            client_js = client_js.replace(marker, "function createAdminAuthClient", 1)
+            dashboard_auth_js = Path(__file__).with_name("admin-auth-poc").joinpath("dashboard-auth.js").read_text(encoding="utf-8")
+            public_config = json.dumps({"clientId":admin_client_id,"workerUrl":admin_worker_url}, ensure_ascii=False).replace("<","\\u003c")
+            star_script = "window.__g2bGoogleAdminConfig = " + public_config + ";\n" + client_js + "\n" + dashboard_auth_js + "\n" + star_script
         star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole" role="status">별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…</p>
         <button type="button" class="copy-btn" id="starRetry">등록 상태 다시 확인</button>
         <button class="copy-btn" id="starSetup" hidden>관리자 브라우저 등록</button>
