@@ -5,6 +5,7 @@ const JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 const encoder = new TextEncoder();
 let publicKeys = null;
 let keysExpireAt = 0;
+let lastKidMissRefreshAt = 0;
 
 function toJson(body, status = 200, cors = {}) {
   return new Response(JSON.stringify(body), {
@@ -77,7 +78,8 @@ export async function verifyGoogleCredential(credential, env, options = {}) {
   // A newly issued Google signing key may appear before the cached JWKS expires.
   // Refresh once on kid miss, without trusting anything from the unsigned header.
   let signingKey = jwk;
-  if (!signingKey && options.fetcher) {
+  if (!signingKey && nowMs - lastKidMissRefreshAt > 60000) {
+    lastKidMissRefreshAt = nowMs;
     publicKeys = null;
     const refreshed = await getPublicKeys(fetcher, nowMs);
     signingKey = refreshed.find(key => key.kid === header.kid && key.kty === "RSA" &&
@@ -135,7 +137,7 @@ function validOperation(route, op) {
         typeof edit.value === "string" && edit.value.length <= 200 &&
         (edit.kind !== "hide" || ["","1"].includes(edit.value)));
   if (route === "stars") {
-    const validId=/^(?:[123]:[^\\r\\n]{1,148}|K:[0-9a-f]{64})$/.test(op.id);
+    const validId=/^(?:[123]:[^\r\n]{1,148}|K:[0-9a-f]{64})$/.test(op.id);
     if (!validId || typeof op.version !== "string" || op.version.length > 150) return false;
     if (Object.hasOwn(op,"status")) return only(["id","version","status"]) &&
       /^[123]:/.test(op.id) && ["확인중","견적중","영업보호걸림","투찰예정","보류","포기","입찰완료","결과대기중"].includes(op.status);
@@ -226,4 +228,4 @@ export default {
   fetch(request, env) { return handleRequest(request, env); }
 };
 
-export function clearKeyCacheForTests() { publicKeys = null; keysExpireAt = 0; }
+export function clearKeyCacheForTests() { publicKeys = null; keysExpireAt = 0; lastKidMissRefreshAt = 0; }
