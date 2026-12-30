@@ -191,7 +191,10 @@ class Stars(unittest.TestCase):
             expect(page.locator("#orgModal")).to_be_hidden()
             expect(page.locator("#homeDetail")).to_be_visible()
             page.keyboard.press("Escape")
-            expect(page.locator(".sidebar-footer")).to_be_hidden()
+            expect(page.locator("#homeDetail")).to_be_hidden()
+            # Google-only administration keeps a navigation entry in mobile,
+            # independent of whether the business-detail popup is open.
+            expect(page.locator(".sidebar-footer")).to_be_visible()
             page.goto(site+"#admin")
             expect(page.locator("#starSetup")).to_have_count(0)
             expect(page.locator("#starCode")).to_have_count(0)
