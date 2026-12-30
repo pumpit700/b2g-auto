@@ -2608,7 +2608,7 @@ html[data-favorites-state="error"] :is(#favMetric,#home-fav)::after { content:"�
   .home-star {{ color:var(--muted); font-size:23px; text-decoration:none!important; line-height:1; display:inline-flex; align-items:center; justify-content:center; min-width:30px; min-height:32px; }}
   button.home-star {{ background:none; padding:0; border:0; cursor:pointer; }}
   button.home-star:disabled {{ opacity:1; cursor:default; }}
-  #starRetry, #starSetup {{ margin:0 4px 6px 0; padding:8px 12px; font-size:13px; }}
+  #starRetry {{ margin:0 4px 6px 0; padding:8px 12px; font-size:13px; }}
   #starMessage {{ position:fixed; bottom:24px; left:50%; transform:translateX(-50%); background:#182435; color:white; padding:12px 18px; border-radius:12px; z-index:10000; width:max-content; max-width:90vw; font-size:14px; }}
   .home-star.registered {{ color:#d29b10; }}
   .home-title-link {{ display:inline; padding:0; background:none; border:0; text-align:left; color:var(--text); text-decoration:none; font:inherit; font-size:14px; font-weight:600; line-height:1.5; overflow-wrap:anywhere; cursor:pointer; }}
@@ -2788,7 +2788,7 @@ function toggleLayout(){{
   <section id="view-stats" class="view">{stats_html}</section>
   <section id="view-admin" class="view">
     {star_admin}
-    <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (등록된 관리자 브라우저에서 발굴 진행상태 변경 가능. Apps Script 업데이트 필요.)</p></div>
+    <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (Google 인증된 관리자만 발굴 진행상태 변경 가능.)</p></div>
     <div class="admin-grid" data-admin-only {"hidden" if live else ""}>
       <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}<button type="button" class="admin-btn primary" id="keywordAdmin" data-admin-only hidden>키워드 관리</button></div>
       <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a></div>
