@@ -16,6 +16,8 @@
  html:not([data-layout="mobile"]) #view-koica .koica-pc-status{display:inline!important;}
  html:not([data-layout="mobile"]) #view-koica a.koica-pc-title{color:var(--primary,#345b91)!important;cursor:pointer;text-decoration:underline;}
  html:not([data-layout="mobile"]) #view-koica .pmc-edit,html:not([data-layout="mobile"]) #view-koica .pmc-input{display:block;width:100%;min-width:0;max-width:100%;box-sizing:border-box;text-align:center;font:inherit;color:inherit;border:0;border-radius:3px;background:transparent;padding:4px 3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+ /* The default KOICA column expands to fit stored PMC names; explicit manual widths remain respected. */
+ html:not([data-layout="mobile"]) #view-koica table.card-table:not([data-column-resized]):not([data-width-adjusted]) td[data-pmc-column] .pmc-edit:not(.empty){width:max-content;max-width:none;min-width:100%;overflow:visible;text-overflow:clip;}
  html:not([data-layout="mobile"]) #view-koica .pmc-edit:not(:disabled){cursor:text;}
  html:not([data-layout="mobile"]) #view-koica .pmc-edit.empty{color:var(--muted);}
  html:not([data-layout="mobile"]) #view-koica .pmc-input{border:1px solid var(--primary);outline:0;background:var(--card);}
