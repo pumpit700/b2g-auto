@@ -7,33 +7,26 @@
   const role=document.getElementById('starRole');
   if(!role)return;
   const box=document.createElement('div');box.id='g2bGoogleAdminBox';box.className='g2b-google-auth-box';
-  const button=document.createElement('div');button.id='g2bGoogleButton';button.className='g2b-google-login-button';
   const note=document.createElement('div');note.id='g2bGoogleLoginStatus';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
   const logout=document.createElement('button');logout.id='g2bGoogleLogout';logout.type='button';logout.className='copy-btn';logout.textContent='로그아웃';logout.hidden=true;
-  const compactLabel=document.createElement('span');compactLabel.className='g2b-google-compact-label';compactLabel.textContent='로그인';compactLabel.setAttribute('aria-hidden','true');
   const mobileLogin=document.createElement('button');mobileLogin.id='g2bMobileLogin';mobileLogin.className='g2b-google-mobile-login';mobileLogin.type='button';mobileLogin.textContent='로그인';
-  box.append(button,compactLabel,note,mobileLogin,logout);
+  box.append(note,mobileLogin,logout);
   const header=document.querySelector?.('header[data-google-admin-header]')||document.querySelector?.('header.home-header');
   if(header){header.setAttribute('data-google-admin-header','');header.append(box);}
   else role.after(box);
   const css=document.createElement('style');css.id='g2bGoogleAdminStyles';css.textContent=`
-.g2b-google-auth-box{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:0 0 auto;max-width:100%;min-width:0}
-.g2b-google-login-button{display:flex;align-items:center;justify-content:center;flex-shrink:0;min-height:40px}
+/* One plain sign-in/sign-out action on every header, no Google icon or identity chip. */
+.g2b-google-auth-box{display:flex;align-items:center;justify-content:flex-end;gap:0;flex:0 0 auto;max-width:100%;min-width:0;white-space:nowrap}
 .g2b-google-auth-box [hidden]{display:none!important}
-.g2b-google-auth-box [role=status]{font-size:12px;line-height:1.4;color:var(--muted,#607389);max-width:180px;overflow-wrap:anywhere}
-.g2b-google-auth-box[data-phase="signed_out"] [role=status]{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.g2b-google-compact-label{display:inline;font-size:12px;font-weight:600;white-space:nowrap;color:var(--text)}
-.g2b-google-auth-box[data-phase="administrator"] [role=status]{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--border);border-radius:999px;background:var(--card);color:var(--text);font-weight:650;white-space:nowrap}
-.g2b-google-auth-box[data-phase="administrator"] [role=status]::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#258552}
-.g2b-google-auth-box #g2bGoogleLogout{height:36px;min-height:36px;padding:0 12px;border:1px solid var(--border);background:var(--card);border-radius:999px;font:inherit;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;cursor:pointer}
-.g2b-google-auth-box #g2bGoogleLogout:hover{background:var(--row-hover)}
-.g2b-google-auth-box #g2bGoogleLogout:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-@media(max-width:1024px){header[data-google-admin-header]>.g2b-google-auth-box{margin-left:auto}header[data-google-admin-header]>.header-right{order:5} .g2b-google-auth-box #g2bGoogleLogout{min-height:40px;height:40px}}
-@media(max-width:640px){header[data-google-admin-header]>.header-left{order:0;flex:1 1 0;min-width:0}header[data-google-admin-header]>.header-left h1{min-width:0;overflow-wrap:anywhere}header[data-google-admin-header]>.home-search-toggle{order:1;margin-left:0}header[data-google-admin-header]>.g2b-google-auth-box{order:2;margin-left:4px;gap:5px;max-width:100%}header[data-google-admin-header]>.home-header-search{order:3} .g2b-google-auth-box [role=status]{max-width:112px;font-size:11px} .g2b-google-auth-box[data-phase="administrator"] [role=status]{padding:5px 7px} .g2b-google-auth-box #g2bGoogleLogout{padding:0 9px;font-size:11px}}
-@media(max-width:480px){.g2b-google-auth-box[data-phase="signed_out"] .g2b-google-compact-label{display:inline}.g2b-google-auth-box[data-phase="administrator"] [role=status]{white-space:normal;max-width:80px}.g2b-google-auth-box[data-phase="administrator"]{flex-wrap:wrap;gap:4px}}
+.g2b-google-auth-box [role=status]{position:absolute!important;width:1px!important;height:1px!important;max-width:1px!important;padding:0!important;border:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important}
+header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;height:34px;min-height:34px;width:76px;min-width:76px;padding:0 10px;border:1px solid #cbd4e1;background:var(--card);border-radius:6px;color:var(--text);font:inherit;font-size:12px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer}
+header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout)[hidden]{display:none!important}
+header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):hover{background:var(--row-hover)}
+header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.65}
 `;
   document.head.append(css);
-  let timer=null,authBusy=false,gisReady=false,renderedMode='';
+  let timer=null,authBusy=false,gisReady=false;
   let loginDialog=null,dialogGoogle=null,dialogStatus=null,dialogRendered=false,dialogLoadFailed=false;
   if(header&&document.body?.append){
     loginDialog=document.createElement('dialog');loginDialog.id='mobileGoogleLoginDialog';
@@ -60,8 +53,6 @@
     const state=display();
     box.setAttribute('data-phase',state.phase);
     logout.hidden=!state.authorized && state.phase!=='read_only';
-    button.hidden=state.authorized;
-    compactLabel.hidden=state.phase!=='signed_out';
     mobileLogin.hidden=state.authorized||state.phase==='read_only';
     mobileLogin.disabled=state.phase==='checking';
     note.textContent=state.authorized?'관리자 인증됨':
@@ -75,7 +66,6 @@
       dialogStatus.textContent=state.phase==='signed_out'?'':note.textContent;
       if(state.authorized&&loginDialog.open)loginDialog.close();
     }
-    renderGoogleButton();
     clearTimeout(timer);
     if(state.authorized&&state.expiresAt){
       timer=setTimeout(update,Math.min(60000,Math.max(1000,state.expiresAt*1000-Date.now()-31000)));
@@ -101,11 +91,6 @@
   if(channel)channel.onmessage=e=>{if(e.data==='logout')signOut(false);};
   logout.addEventListener('click',()=>signOut());
   window.addEventListener('pagehide',()=>signOut(false));
-  function renderGoogleButton(){
-    if(!gisReady||button.hidden||renderedMode)return;
-    google.accounts.id.renderButton(button,{type:'icon',size:'large',theme:'outline',shape:'circle',locale:'ko'});
-    renderedMode='icon';
-  }
   function startGIS(){
     if(window.google?.accounts?.id){
       google.accounts.id.initialize({
@@ -120,7 +105,6 @@
         ux_mode:'popup'
       });
       gisReady=true;
-      renderGoogleButton();
       if(dialogStatus&&loginDialog.open)dialogStatus.textContent='';
       renderDialogGoogle();
     }else note.textContent='Google 로그인 라이브러리를 불러오지 못했습니다.';

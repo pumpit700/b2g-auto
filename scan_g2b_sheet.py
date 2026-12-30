@@ -2109,7 +2109,7 @@ html[data-favorites-state="error"] :is(#favMetric,#home-fav)::after { content:"ë
 """
     design_css += """
 /* Approved mobile/tablet header v2. Desktop styling and existing admin routes are unchanged. */
-header .refresh-label-compact,header .refresh-times-short,header .refresh-pop-last,.g2b-google-mobile-login{display:none}
+header .refresh-label-compact,header .refresh-times-short,header .refresh-pop-last{display:none}
 #mobileGoogleLoginDialog{width:330px;max-width:calc(100vw - 28px);padding:22px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);box-shadow:0 12px 40px #0002}
 #mobileGoogleLoginDialog::backdrop{background:#17243b66}
 #mobileGoogleLoginDialog h3{margin:0 0 10px;font-size:17px}
@@ -2137,10 +2137,9 @@ html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times-sho
 html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-pop-last{display:block}
 html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details .refresh-pop{position:absolute;right:0;left:auto;top:calc(100% + 12px);width:278px;max-width:calc(100vw - 24px);min-width:0;white-space:normal;z-index:70}
 html:not([data-layout="pc"]) header[data-google-admin-header]>#g2bGoogleAdminBox{display:flex;order:3;align-items:center;justify-content:flex-end;flex:none;gap:0;max-width:none;margin:0;white-space:nowrap}
-html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleButton,html:not([data-layout="pc"]) header[data-google-admin-header] .g2b-google-compact-label{display:none!important}
 html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLoginStatus{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;max-width:1px!important;padding:0!important;border:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important}
 html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLoginStatus::before{display:none!important}
-html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){display:flex;align-items:center;justify-content:center;flex:none;height:34px;min-height:34px;min-width:66px;padding:0 11px;border:1px solid #cbd4e1;background:var(--card);border-radius:6px;color:var(--text);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){display:flex;align-items:center;justify-content:center;flex:none;height:34px;min-height:34px;width:76px;min-width:76px;padding:0 10px;border:1px solid #cbd4e1;background:var(--card);border-radius:6px;color:var(--text);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
 html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):hover{background:var(--row-hover)}
 html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout)[hidden]{display:none!important}
 html:not([data-layout="pc"]) header[data-google-admin-header]>.home-header-search{display:none!important;position:absolute;left:12px;right:12px;top:calc(100% + 6px);width:auto;max-width:none;min-width:0;height:42px;margin:0;z-index:65;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px #0001;overflow:hidden}
@@ -2161,7 +2160,7 @@ html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times:not
 html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times-short{display:block}
 html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details{position:static}
 html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details .refresh-pop{right:9px;left:auto;top:calc(100% + 5px);max-width:calc(100vw - 18px)}
-html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){height:33px;min-height:33px;min-width:62px;padding:0 8px}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){height:33px;min-height:33px;width:73px;min-width:73px;padding:0 8px}
 html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLogout{min-width:73px}
 }
 @media(max-width:360px){
@@ -2170,7 +2169,7 @@ html:not([data-layout="pc"]) header[data-google-admin-header]>.header-left{gap:3
 html:not([data-layout="pc"]) header[data-google-admin-header] .header-left #pageTitle{font-size:16px;max-width:55px}
 html:not([data-layout="pc"]) header[data-google-admin-header]>.header-right{gap:4px}
 html:not([data-layout="pc"]) header[data-google-admin-header].home-header>.home-search-toggle{width:30px}
-html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){padding:0 6px;min-width:54px;font-size:11.5px}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){padding:0 6px;width:66px;min-width:66px;font-size:11.5px}
 html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLogout{min-width:66px}
 html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-status{font-size:10px}
 html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times{font-size:9.5px}

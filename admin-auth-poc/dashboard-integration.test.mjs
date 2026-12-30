@@ -10,7 +10,10 @@ const read=(name)=>fs.readFileSync(new URL(name,root),"utf8");
 function setupUI(compact=false){
   const elements=new Map();
   class Element {
-    constructor(tag){this.tagName=tag;this.events={};this.children=[];this.hidden=false;this.style={};}
+    constructor(tag){this.tagName=tag;this.events={};this.children=[];this.hidden=false;this.style={};this.open=false;this.selectors=new Map();}
+    querySelector(s){if(!this.selectors.has(s))this.selectors.set(s,new Element("div"));return this.selectors.get(s);}
+    showModal(){this.open=true;}
+    close(){this.open=false;}
     setAttribute(name,value){this[name]=value;}
     append(...children){this.children.push(...children);}
     after(el){this.following=el;}
@@ -22,6 +25,7 @@ function setupUI(compact=false){
   const header=new Element("header");
   const document={
     head:new Element("head"),
+    body:new Element("body"),
     createElement:tag=>new Element(tag),
     getElementById:id=>elements.get(id),
     querySelector:selector=>selector==="header.home-header"?header:null
@@ -57,10 +61,18 @@ function setupUI(compact=false){
   return {window,document,events,role,header,elements,gis,proxyCalls,callback:()=>callback,loggedIn:()=>state.authorized};
 }
 
-test("dashboard adapter renders official Google button only when configured",()=>{
+test("dashboard adapter renders official Google control only inside the opened login dialog",()=>{
   const h=setupUI();
-  assert.equal(h.elements.get("g2bGoogleButton").googleButtonRendered,true);
-  assert.equal(h.elements.get("g2bGoogleButton").googleConfig.locale,"ko");
+  assert.equal(h.elements.has("g2bGoogleButton"),false);
+  const login=h.elements.get("g2bMobileLogin");
+  assert.equal(login.textContent,"로그인");
+  const dialog=h.elements.get("mobileGoogleLoginDialog");
+  const official=dialog.querySelector("#mobileGoogleOfficialButton");
+  assert.equal(official.googleButtonRendered,undefined);
+  login.events.click();
+  assert.equal(dialog.open,true);
+  assert.equal(official.googleButtonRendered,true);
+  assert.equal(official.googleConfig.locale,"ko");
   assert.equal(h.elements.get("g2bGoogleLoginStatus")["aria-live"],"polite");
   assert.equal(h.window.g2bGoogleAdmin.isAdmin(),false);
   assert.ok(h.events.some(e=>e.type==="g2b-google-admin-updated"));
@@ -139,14 +151,17 @@ test("Google-only branch has no device enrollment UI, secrets or server code iss
   assert.ok(stars.includes("const isAdmin = () => Boolean(liveReady && googleAuth?.isAdmin());"));
 });
 
-test("Google login appears in shared header; narrow screens use official compact button",()=>{
+test("Shared header has the same single plain login action on every screen",()=>{
   const wide=setupUI(),phone=setupUI(true);
   for(const h of [wide,phone]){
-    assert.ok(h.header.children.includes(h.elements.get("g2bGoogleAdminBox")));
+    const box=h.elements.get("g2bGoogleAdminBox");
+    assert.ok(h.header.children.includes(box));
     assert.equal(h.role.following,undefined);
+    assert.equal(h.elements.has("g2bGoogleButton"),false);
+    assert.equal(box.children.filter(el=>el.tagName==="button"&&!el.hidden).length,1);
+    assert.equal(h.elements.get("g2bMobileLogin").hidden,false);
+    assert.equal(h.elements.get("g2bGoogleLogout").hidden,true);
   }
-  assert.equal(wide.elements.get("g2bGoogleButton").googleConfig.type,"icon");
-  assert.equal(phone.elements.get("g2bGoogleButton").googleConfig.type,"icon");
 });
 test("admin menu cards remain visible; only actions are protected",()=>{
   const py=read("scan_g2b_sheet.py"),stars=read("stars.js");
