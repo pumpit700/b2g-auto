@@ -41,9 +41,9 @@ jobs:
               except urllib.error.HTTPError as error:
                   return error.code, error.headers, error.read()
 
-          status, _, body = call("/health")
+          status, response_headers, body = call("/health")
           if status != 200:
-              raise AssertionError(f"Worker health HTTP {status}")
+              raise AssertionError(f"Worker health HTTP {status}; server={response_headers.get('Server')}; content-type={response_headers.get('Content-Type')}; body={body[:320]!r}")
           health = json.loads(body)
           assert health.get("ok") is True, health
           assert health.get("service") == "google-admin-auth-poc", health
