@@ -50,7 +50,7 @@ function setupUI(){
       logout(){state={phase:"signed_out",authorized:false,email:"",expiresAt:0};onChange();}
     };
   };
-  vm.runInNewContext(src,{window,document,createAdminAuthClient:makeClient,CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},setTimeout:()=>1,clearTimeout:()=>{},Date,console});
+  vm.runInNewContext(src,{window,document,google:window.google,createAdminAuthClient:makeClient,CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},setTimeout:()=>1,clearTimeout:()=>{},Date,console});
   return {window,document,events,role,elements,gis,proxyCalls,callback:()=>callback,loggedIn:()=>state.authorized};
 }
 
