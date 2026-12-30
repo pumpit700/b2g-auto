@@ -298,3 +298,31 @@ test("approved Google administrator can update keywords only through the newly v
   assert.equal(r.status,200);assert.equal(r.data.version,"changed-version");
   assert.equal(calls,1);
 });
+
+
+test("Worker serves a no-write Google login bootstrap at /setup",async()=>{
+  const response=await handleRequest(new Request("https://poc.example.workers.dev/setup"),
+    {...env,GOOGLE_CLIENT_ID:client,HMAC_KEY:"DO_NOT_EXPOSE"},options);
+  assert.equal(response.status,200);
+  assert.match(response.headers.get("Content-Type"),/text\/html/);
+  assert.equal(response.headers.get("Cache-Control"),"no-store");
+  assert.ok(response.headers.get("Content-Security-Policy").includes("frame-ancestors 'none'"));
+  const html=await response.text();
+  assert.ok(html.includes('id="copy"'));
+  assert.ok(html.includes('google.accounts.id.initialize'));
+  assert.ok(html.includes(client));
+  assert.ok(!html.includes("DO_NOT_EXPOSE"));
+  assert.ok(!html.includes("old-browser-registration"));
+});
+
+test("Google login setup page can verify same-origin tokens without opening CORS to strangers",async()=>{
+  const r=await handleRequest(request("/v1/identity",{credential:credential()},
+    "https://poc.example.workers.dev"),env,options);
+  assert.equal(r.status,200);
+  const data=await r.json();
+  assert.equal(data.ok,true);
+  assert.equal(data.authorized,true);
+  const other=await handleRequest(request("/v1/identity",{credential:credential()},
+    "https://attacker.example"),env,options);
+  assert.equal(other.status,403);
+});
