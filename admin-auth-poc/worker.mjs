@@ -213,12 +213,12 @@ export async function handleRequest(request, env, options = {}) {
     return toJson({error: "not_found"}, 404, headers);
   if (!String(request.headers.get("Content-Type") || "").startsWith("application/json"))
     return toJson({error: "content_type"}, 415, headers);
-  if (Number(request.headers.get("Content-Length") || "0") > 20000)
+  if (Number(request.headers.get("Content-Length") || "0") > 96000)
     return toJson({error: "request_too_large"}, 413, headers);
   let data;
   try {
     const body = await request.text();
-    if (body.length > 20000) return toJson({error: "request_too_large"}, 413, headers);
+    if (body.length > 96000) return toJson({error: "request_too_large"}, 413, headers);
     data = JSON.parse(body);
   } catch (_) { return toJson({error: "invalid_json"}, 400, headers); }
   if (!data || typeof data !== "object" || Array.isArray(data))
