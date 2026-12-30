@@ -6,8 +6,8 @@ workers_dev = true
 [vars]
 ALLOWED_ORIGINS = "https://pumpit700.github.io,https://bidradar.pages.dev"
 ENABLE_WRITE_PROXY = "false"
-GAS_EXPECTED_ORIGIN = "https://pumpit700.github.io"
+GAS_EXPECTED_ORIGIN = "google-admin-worker-v1"
 # GOOGLE_CLIENT_ID is public. ADMIN_GOOGLE_SUBS, HMAC_KEY, GAS_API_URL must be
 # configured directly in the connected Cloudflare account; secrets never in GitHub.
-# GAS_EXPECTED_ORIGIN is the hardcoded trusted legacy server origin only.
+# The new GAS expected origin identifies the Google-only Worker protocol, not a browser origin.
 # Do not commit actual secret values.
