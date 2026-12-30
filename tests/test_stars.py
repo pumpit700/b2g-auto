@@ -1,5 +1,6 @@
 import datetime as dt
 import json
+import os
 import subprocess
 from pathlib import Path
 import shutil
@@ -472,6 +473,69 @@ class Stars(unittest.TestCase):
         with patch.multiple(d, STAR_API="", connect_gsheet=lambda:sh):
             with self.assertRaises(RuntimeError):
                 d.run_scan()
+
+    def test_approved_compact_mobile_tablet_header(self):
+        # Real generated dashboard and real auth adapter; only Google/GAS responses are mocked.
+        origin="https://header-preview.example.test"
+        worker="https://header-auth.workers.dev"
+        with patch.dict(os.environ, {"GOOGLE_ADMIN_CLIENT_ID":"12345-review.apps.googleusercontent.com",
+                                     "GOOGLE_ADMIN_WORKER_URL":worker}), patch.object(d,"STAR_API","https://header-sheet.example.test/"):
+            html=Book().page()
+        gis="""window.google={accounts:{id:{initialize(o){this.cb=o.callback;},
+          renderButton(el,o){const b=document.createElement('button');b.textContent='Google';b.type='button';
+            b.style.cssText='width:40px;height:40px';b.onclick=()=>this.cb({credential:'x'.repeat(200)});el.append(b);},
+          disableAutoSelect(){}}}};"""
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
+            def prepare(page):
+                page.route(origin+"/**",lambda r:r.fulfill(content_type="text/html",body=html))
+                page.route("https://accounts.google.com/gsi/client",lambda r:r.fulfill(content_type="application/javascript",body=gis))
+                page.route("https://header-sheet.example.test/**",lambda r:r.fulfill(json={},headers={"Access-Control-Allow-Origin":"*"}))
+                def identity(r):
+                    headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type","Access-Control-Allow-Methods":"POST,OPTIONS"}
+                    if r.request.method=="OPTIONS":r.fulfill(status=204,headers=headers)
+                    else:r.fulfill(json={"ok":True,"authorized":True,"email":"owner@example.test","sub":"test-owner","expiresAt":int(time.time())+3600},headers=headers)
+                page.route(worker+"/**",identity)
+                page.goto(origin+"/")
+            def check_row(page, signed_in):
+                action=page.locator("#g2bGoogleLogout" if signed_in else "#g2bMobileLogin")
+                expect(action).to_be_visible()
+                expect(page.locator("#g2bMobileLogin" if signed_in else "#g2bGoogleLogout")).to_be_hidden()
+                expect(page.locator("#g2bGoogleButton")).to_be_hidden()
+                expect(page.locator(".admin-refresh")).to_be_hidden()
+                expect(page.locator("#homeHeaderSearch")).to_be_hidden()
+                bounds=page.locator("header").bounding_box()
+                self.assertLessEqual(bounds["height"],65)
+                controls=[page.locator(s).bounding_box() for s in ("header .header-left","#homeSearchToggle","header .refresh-details summary")]
+                controls.append(action.bounding_box())
+                for box in controls:
+                    self.assertIsNotNone(box)
+                    self.assertLessEqual(abs(box["y"]+box["height"]/2-(bounds["y"]+bounds["height"]/2)),3)
+                for left,right in zip(controls,controls[1:]):
+                    self.assertLessEqual(left["x"]+left["width"],right["x"]+1)
+                self.assertLessEqual(abs(controls[-1]["x"]+controls[-1]["width"]-bounds["x"]-bounds["width"]),15)
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth"))
+            phone=browser.new_page(viewport={"width":390,"height":844},has_touch=True,is_mobile=True)
+            prepare(phone)
+            for width in (320,360,390,640,768,834,1024,1366):
+                phone.set_viewport_size({"width":width,"height":900})
+                check_row(phone,False)
+                phone.locator("#homeSearchToggle").click()
+                expect(phone.locator("#homeHeaderSearch")).to_be_visible()
+                phone.locator("#homeQuickSearch").fill("테스트")
+                phone.locator("#homeSearchToggle").click()
+                phone.locator("#g2bMobileLogin").click()
+                expect(phone.locator("#mobileGoogleLoginDialog")).to_be_visible()
+                phone.locator("#mobileGoogleOfficialButton button").click()
+                expect(phone.locator("#mobileGoogleLoginDialog")).to_be_hidden()
+                check_row(phone,True)
+                phone.locator("#g2bGoogleLogout").click()
+                check_row(phone,False)
+            pc=browser.new_page(viewport={"width":1440,"height":900})
+            prepare(pc)
+            expect(pc.locator("#g2bGoogleButton")).to_be_visible()
+            expect(pc.locator("#g2bMobileLogin")).to_be_hidden()
+            browser.close()
 
     def test_google_admin_star_write(self):
         # Targeted Google-only approved write through Worker-shaped test harness.

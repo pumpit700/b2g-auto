@@ -11,8 +11,9 @@
   const note=document.createElement('div');note.id='g2bGoogleLoginStatus';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
   const logout=document.createElement('button');logout.id='g2bGoogleLogout';logout.type='button';logout.className='copy-btn';logout.textContent='로그아웃';logout.hidden=true;
   const compactLabel=document.createElement('span');compactLabel.className='g2b-google-compact-label';compactLabel.textContent='로그인';compactLabel.setAttribute('aria-hidden','true');
-  box.append(button,compactLabel,note,logout);
-  const header=document.querySelector?.('header.home-header');
+  const mobileLogin=document.createElement('button');mobileLogin.id='g2bMobileLogin';mobileLogin.className='g2b-google-mobile-login';mobileLogin.type='button';mobileLogin.textContent='로그인';
+  box.append(button,compactLabel,note,mobileLogin,logout);
+  const header=document.querySelector?.('header[data-google-admin-header]')||document.querySelector?.('header.home-header');
   if(header){header.setAttribute('data-google-admin-header','');header.append(box);}
   else role.after(box);
   const css=document.createElement('style');css.id='g2bGoogleAdminStyles';css.textContent=`
@@ -33,6 +34,26 @@
 `;
   document.head.append(css);
   let timer=null,authBusy=false,gisReady=false,renderedMode='';
+  let loginDialog=null,dialogGoogle=null,dialogStatus=null,dialogRendered=false,dialogLoadFailed=false;
+  if(header&&document.body?.append){
+    loginDialog=document.createElement('dialog');loginDialog.id='mobileGoogleLoginDialog';
+    loginDialog.setAttribute('aria-labelledby','mobileGoogleLoginTitle');
+    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><p>Google 계정으로 로그인해 주세요.</p><div id="mobileGoogleOfficialButton"></div><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
+    document.body.append(loginDialog);
+    dialogGoogle=loginDialog.querySelector('#mobileGoogleOfficialButton');
+    dialogStatus=loginDialog.querySelector('#mobileGoogleLoginMessage');
+    loginDialog.querySelector('.mobile-google-close').addEventListener('click',()=>loginDialog.close());
+    mobileLogin.addEventListener('click',()=>{
+      if(!loginDialog.open)loginDialog.showModal();
+      dialogStatus.textContent=dialogLoadFailed?'Google 로그인 연결에 실패했습니다. 페이지를 다시 열어 주세요.':gisReady?'':'Google 로그인 연결 중…';
+      renderDialogGoogle();
+    });
+  }
+  function renderDialogGoogle(){
+    if(!loginDialog?.open||!dialogGoogle||!gisReady||dialogRendered)return;
+    google.accounts.id.renderButton(dialogGoogle,{type:'icon',size:'large',theme:'outline',shape:'square',locale:'ko'});
+    dialogRendered=true;
+  }
   const client=createAdminAuthClient({workerUrl:config.workerUrl,onChange:()=>update()});
   const display=()=>client.snapshot();
   function update(){
@@ -41,6 +62,8 @@
     logout.hidden=!state.authorized && state.phase!=='read_only';
     button.hidden=state.authorized;
     compactLabel.hidden=state.phase!=='signed_out';
+    mobileLogin.hidden=state.authorized||state.phase==='read_only';
+    mobileLogin.disabled=state.phase==='checking';
     note.textContent=state.authorized?'관리자 인증됨':
       state.phase==='read_only'?'승인되지 않은 Google 계정 · 일반 조회만 가능합니다.':
       state.phase==='checking'?'Google 로그인 확인 중…':
@@ -48,6 +71,10 @@
       state.phase==='expired'?'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.':
       'Google 계정으로 로그인하면 관리자 권한을 확인합니다.';
     note.title='';
+    if(dialogStatus){
+      dialogStatus.textContent=state.phase==='signed_out'?'':note.textContent;
+      if(state.authorized&&loginDialog.open)loginDialog.close();
+    }
     renderGoogleButton();
     clearTimeout(timer);
     if(state.authorized&&state.expiresAt){
@@ -67,6 +94,7 @@
   const channel=window.BroadcastChannel?new window.BroadcastChannel('g2b-admin-logout'):null;
   function signOut(broadcast=true){
     client.logout();
+    if(loginDialog?.open)loginDialog.close();
     window.google?.accounts?.id?.disableAutoSelect?.();
     if(broadcast)channel?.postMessage('logout');
   }
@@ -85,7 +113,7 @@
         callback:async response=>{
           if(authBusy)return;authBusy=true;
           try{await client.authenticate(response.credential);}
-          catch(err){note.textContent='Google 인증 확인 실패: '+(err?.message||'연결 오류');}
+          catch(err){note.textContent='Google 인증 확인 실패: '+(err?.message||'연결 오류');if(dialogStatus)dialogStatus.textContent=note.textContent;}
           finally{authBusy=false;}
         },
         auto_select:false,
@@ -93,6 +121,8 @@
       });
       gisReady=true;
       renderGoogleButton();
+      if(dialogStatus&&loginDialog.open)dialogStatus.textContent='';
+      renderDialogGoogle();
     }else note.textContent='Google 로그인 라이브러리를 불러오지 못했습니다.';
   }
   if(window.google?.accounts?.id){startGIS();}
@@ -100,7 +130,7 @@
     const script=document.createElement('script');
     script.src='https://accounts.google.com/gsi/client';script.async=true;
     script.onload=startGIS;
-    script.onerror=()=>{note.textContent='Google 로그인 연결에 실패했습니다.';};
+    script.onerror=()=>{dialogLoadFailed=true;note.textContent='Google 로그인 연결에 실패했습니다.';if(dialogStatus)dialogStatus.textContent=note.textContent;};
     document.head.append(script);
   }
   update();

@@ -476,6 +476,10 @@ function refreshStatus(){
  const unknown=!Number.isFinite(last)||!Number.isFinite(klast);
  dot.className='refresh-dot'+(gWarn||kWarn?' warn':unknown?'':' ok');
  label.textContent=gFailed?(fullFailure?'나라장터 수집 실패':'나라장터 수집 불완전'):gLate?'나라장터 수집 지연':kWarn?'KOICA 수집 지연':kWaiting?'KOICA 수집 대기':unknown?'갱신 기록 확인':'최근 수집 완료';
+ const compact=document.getElementById('refreshLabelCompact');
+ if(compact)compact.textContent=gFailed?(fullFailure?'수집 실패':'수집 불완전'):gLate?'나라장터 지연':kWarn?'KOICA 지연':kWaiting?'KOICA 대기':unknown?'갱신 확인':'수집 완료';
+ const summary=label.closest('summary');
+ if(summary){const full=summary.querySelector('.refresh-times:not(.refresh-times-short)');summary.setAttribute('aria-label',label.textContent+' · '+(full?.textContent||'')+' · 상세 정보');}
  const kLabel=document.getElementById('koicaRefreshStatus');
  if(kLabel)kLabel.textContent=kWarn?'갱신 지연 · 실행 기록 확인':kWaiting?'오늘 수집 대기':!Number.isFinite(klast)?'수집 기록 없음':'최근 수집 완료';
  function fmt(t){return new Date(t).toLocaleString('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});}
