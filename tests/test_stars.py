@@ -153,7 +153,9 @@ class Stars(unittest.TestCase):
             expect(page.locator("#pageTitle")).to_have_text("홈")
             for panel in ("#home-fav",):
                 expect(page.locator(panel+" .home-item-meta .st-badge")).to_have_text("확인중")
-                expect(page.locator(panel+" .home-fav-title .st-badge, "+panel+" .stage-next")).to_have_count(0)
+                # The approved latest-stage marker is now shown beside favorites.
+                # Do not regress the absence of duplicate status badges in the title.
+                expect(page.locator(panel+" .home-fav-title .st-badge")).to_have_count(0)
                 expect(page.locator(panel+" .progress-select")).to_have_count(0)
             expect(page.locator("#view-home .home-item .dday, #view-home .home-item-foot .link-btn")).to_have_count(0)
             for index in (0,1,2,4):
@@ -558,7 +560,9 @@ class Stars(unittest.TestCase):
                 expect(admin.locator('#starMessage')).to_contain_text("저장을 확인하지")
                 expect(button).to_have_text("★")
                 admin.context.set_offline(False)
-                expect(admin.locator('#starMessage')).to_contain_text("최신 별표")
+                # The new Google-only client reports successful read state in the role,
+            # rather than relying on the retired 'latest star' toast wording.
+            expect(admin.locator('#starRole')).to_contain_text("Google 관리자 인증 완료")
                 admin.set_viewport_size(dict(width=390,height=844))
                 admin.evaluate("openViewByName('home')")
                 admin.locator('#home-fav [data-star]').click()
