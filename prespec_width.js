@@ -5,7 +5,10 @@ function sheetWidthFixed(pref,n,other=false){
   const widths=a=>Array.isArray(a)&&a.length===n&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=30000);
   const total=x=>Number.isFinite(x)&&x>0&&x<=300000;
   if(!f||f.pct!==pref.pct||!widths(f.widths)||!total(f.total)||!b||!widths(b.widths)||!total(b.total)||typeof f.adjusted!=='boolean')return null;
-  if(Math.abs(f.widths.reduce((a,b)=>a+b,0)-f.total)>n+2)return null;
+  // Some browsers report a table rectangle wider than the sum of visible header cells (hidden link/PMC columns). Keep the saved individual widths.
+  const visibleTotal=f.widths.reduce((a,b)=>a+b,0);
+  if(visibleTotal<=0)return null;
+  if(Math.abs(visibleTotal-f.total)>n+2)return {...f,total:visibleTotal};
   if(other&&(!widths(b.mins)||!Array.isArray(b.flex)||!b.flex.every(i=>Number.isInteger(i)&&i>=0&&i<n)))return null;
   return f;
 }
@@ -134,7 +137,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       const next=fixed&&!user?pref.pct:Math.max(Number(ui.range.min),Math.min(120,Math.round(Number(value))||100));
       if(user){if(next!==pref.pct)pref.custom=null;pref.pct=next;}
       if(fixed&&!user){sheetWidthApplyFixed(st,fixed,set,restore);st.preMins=minima(base);titleReserve(st);}
-      else if(next===100) {
+      else if(next===100 && !pref.custom) {
         // Return to the normal per-column configuration, not a forced width.
         st.table.removeAttribute('data-width-adjusted');restore(st);st.preMins=null;
         if(st.saved)apply(st,st.saved);
