@@ -10,7 +10,7 @@ const trustedOrigin = "https://bidradar.pages.dev";
 const env = Object.freeze({
   GOOGLE_CLIENT_ID: client, ADMIN_GOOGLE_SUBS: "owner-sub",
   ALLOWED_ORIGINS: "https://pumpit700.github.io,https://bidradar.pages.dev",
-  ENABLE_WRITE_PROXY: "false", GAS_EXPECTED_ORIGIN: "https://pumpit700.github.io"
+  ENABLE_WRITE_PROXY: "false", GAS_EXPECTED_ORIGIN: "google-admin-worker-v1"
 });
 beforeEach(() => clearKeyCacheForTests());
 
@@ -125,7 +125,7 @@ test("enabled proxy signs only a fixed command with server-held HMAC key",async(
     const parsed=JSON.parse(init.body);
     const op=JSON.parse(parsed.message);
     assert.equal(op.id,"quote-link");
-    assert.equal(op.origin,"https://pumpit700.github.io");
+    assert.equal(op.origin,"google-admin-worker-v1");
     assert.ok(Math.abs(Date.now()/1000-op.time)<3);
     const expected=createHmac("sha256",secret).update(parsed.message).digest("base64");
     assert.equal(parsed.signature,expected);
@@ -184,7 +184,7 @@ test("Worker never trusts a user-provided origin in server-to-server signatures"
     operation:{id:"quote-link"}},settings,{fetchUpstream:upstream});
   assert.equal(r.status,200);
   assert.equal(calls.length,1);
-  assert.equal(calls[0].origin,"https://pumpit700.github.io");
+  assert.equal(calls[0].origin,"google-admin-worker-v1");
   assert.equal(calls[0].id,"quote-link");
   assert.equal(Object.hasOwn(calls[0],"credential"),false);
 });
