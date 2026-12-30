@@ -74,8 +74,17 @@ export async function verifyGoogleCredential(credential, env, options = {}) {
   const jwks = await getPublicKeys(fetcher, nowMs);
   const jwk = jwks.find(key => key.kid === header.kid && key.kty === "RSA" &&
     (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"));
-  if (!jwk) throw Error("invalid_token");
-  const key = await crypto.subtle.importKey("jwk", jwk,
+  // A newly issued Google signing key may appear before the cached JWKS expires.
+  // Refresh once on kid miss, without trusting anything from the unsigned header.
+  let signingKey = jwk;
+  if (!signingKey && options.fetcher) {
+    publicKeys = null;
+    const refreshed = await getPublicKeys(fetcher, nowMs);
+    signingKey = refreshed.find(key => key.kid === header.kid && key.kty === "RSA" &&
+      (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"));
+  }
+  if (!signingKey) throw Error("invalid_token");
+  const key = await crypto.subtle.importKey("jwk", signingKey,
     {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, false, ["verify"]);
   const good = await crypto.subtle.verify(
     {name: "RSASSA-PKCS1-v1_5"}, key, decodeBase64Url(parts[2]),
@@ -88,8 +97,10 @@ export async function verifyGoogleCredential(credential, env, options = {}) {
       !Number.isInteger(claims.iat) || claims.iat > now + 60 ||
       now - claims.iat > 7200 ||
       typeof claims.sub !== "string" || !claims.sub ||
-      claims.email_verified !== true) throw Error("invalid_token");
-  return {sub: claims.sub, email: typeof claims.email === "string" ? claims.email : ""};
+      claims.email_verified !== true ||
+      (claims.nbf !== undefined && (!Number.isInteger(claims.nbf) || claims.nbf > now + 60)) ||
+      (claims.azp !== undefined && claims.azp !== env.GOOGLE_CLIENT_ID)) throw Error("invalid_token");
+  return {sub: claims.sub, email: typeof claims.email === "string" ? claims.email : "", expiresAt: claims.exp};
 }
 
 export function isAllowedAdmin(sub, env) {
@@ -98,20 +109,44 @@ export function isAllowedAdmin(sub, env) {
 }
 
 function validOperation(route, op) {
+  // Explicit allow-list; never let a browser determine the target API or request metadata.
   if (!op || typeof op !== "object" || Array.isArray(op) ||
-      typeof op.id !== "string" || Object.keys(op).length > 30 ||
-      Object.prototype.hasOwnProperty.call(op, "origin") ||
-      Object.prototype.hasOwnProperty.call(op, "time")) return false;
-  if (route === "quoteLink") return op.id === "quote-link" && Object.keys(op).length === 1;
-  if (route === "g2bRefresh") return op.id === "1:manual-g2b" && op.active === true && Object.keys(op).length <= 3;
-  if (route === "webNotes") return op.id === "1:web-notes" && op.active === true &&
-    typeof op.notesRevision === "string" && Array.isArray(op.edits) && op.edits.length > 0 && op.edits.length <= 300;
-  if (route === "stars") return /^(?:[123]:.{1,148}|K:[0-9a-f]{64})$/.test(op.id) &&
-    (typeof op.active === "boolean" || typeof op.status === "string") &&
-    typeof op.version === "string";
-  return false; // Keyword route needs a separately verified GAS server contract.
+      typeof op.id !== "string" || Object.keys(op).length > 15 ||
+      ["origin", "time", "__proto__", "constructor", "prototype"].some(key => Object.hasOwn(op, key)))
+    return false;
+  const keys = Object.keys(op);
+  const only = (allowed) => keys.every(key => allowed.includes(key));
+  if (route === "quoteLink")
+    return op.id === "quote-link" && keys.length === 1;
+  if (route === "g2bRefresh")
+    return op.id === "1:manual-g2b" && op.active === true &&
+      only(["id","active","version"]) && (op.version === undefined ||
+      (typeof op.version === "string" && op.version.length <= 150));
+  if (route === "webNotes")
+    return op.id === "1:web-notes" && op.active === true &&
+      only(["id","active","version","notesRevision","edits"]) &&
+      typeof op.notesRevision === "string" && op.notesRevision.length <= 200 &&
+      Array.isArray(op.edits) && op.edits.length > 0 && op.edits.length <= 300 &&
+      op.edits.every(edit => edit && typeof edit === "object" && !Array.isArray(edit) &&
+        Object.keys(edit).every(key => ["kind","id","title","value"].includes(key)) &&
+        ["hide","pmc"].includes(edit.kind) &&
+        typeof edit.id === "string" && edit.id.length <= 180 &&
+        typeof edit.title === "string" && edit.title.length <= 400 &&
+        typeof edit.value === "string" && edit.value.length <= 200 &&
+        (edit.kind !== "hide" || ["","1"].includes(edit.value)));
+  if (route === "stars") {
+    const validId=/^(?:[123]:[^\\r\\n]{1,148}|K:[0-9a-f]{64})$/.test(op.id);
+    if (!validId || typeof op.version !== "string" || op.version.length > 150) return false;
+    if (Object.hasOwn(op,"status")) return only(["id","version","status"]) &&
+      /^[123]:/.test(op.id) && ["확인중","견적중","영업보호걸림","투찰예정","보류","포기","입찰완료","결과대기중"].includes(op.status);
+    if (typeof op.active !== "boolean") return false;
+    if (op.id.startsWith("K:")) return only(["id","version","active","plan"]) &&
+      Array.isArray(op.plan) && op.plan.length === 4 &&
+      op.plan.every(x=>typeof x === "string" && x.length <= 512);
+    return only(["id","version","active"]);
+  }
+  return false; // No silent authorization for unverified keyword or miscellaneous routes.
 }
-
 async function proxyToAppsScript(env, origin, route, operation, fetcher) {
   if (env.ENABLE_WRITE_PROXY !== "true") return {status: 503, body: {error: "proxy_disabled"}};
   const base = String(env.GAS_API_URL || "");
@@ -122,7 +157,13 @@ async function proxyToAppsScript(env, origin, route, operation, fetcher) {
   const routes = {stars: "", webNotes: "?action=webNotes", quoteLink: "?action=quoteLink", g2bRefresh: "?action=g2bRefresh"};
   if (!Object.prototype.hasOwnProperty.call(routes, route))
     return {status: 400, body: {error: "unsupported_route"}};
-  const message = JSON.stringify({...operation, origin, time: Math.floor(Date.now() / 1000)});
+  // GAS currently pins its origin to the legacy GitHub Pages origin. The Google
+  // authenticator validates the browser origin separately; never use the client
+  // supplied origin for signing the Apps Script contract.
+  const serverOrigin = String(env.GAS_EXPECTED_ORIGIN || "");
+  if (serverOrigin !== "https://pumpit700.github.io")
+    return {status: 503, body: {error: "gas_origin_not_configured"}};
+  const message = JSON.stringify({...operation, origin: serverOrigin, time: Math.floor(Date.now() / 1000)});
   const key = await crypto.subtle.importKey("raw", encoder.encode(String(env.HMAC_KEY)),
     {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
   const sigBytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, encoder.encode(message)));
@@ -164,12 +205,13 @@ export async function handleRequest(request, env, options = {}) {
   try {
     identity = await verifyGoogleCredential(data.credential, env, options);
   } catch (error) {
-    return toJson({error: error.message === "not_configured" ? "not_configured" : "invalid_google_token"},
-      error.message === "not_configured" ? 503 : 401, headers);
+    const unavailable = ["not_configured", "google_keys_unavailable"].includes(error.message);
+    return toJson({error: unavailable ? "auth_unavailable" : "invalid_google_token"},
+      unavailable ? 503 : 401, headers);
   }
   const authorized = isAllowedAdmin(identity.sub, env);
   if (path === "/v1/identity")
-    return toJson({ok: true, authorized, email: identity.email, sub: identity.sub}, 200, headers);
+    return toJson({ok: true, authorized, email: identity.email, sub: identity.sub, expiresAt: identity.expiresAt}, 200, headers);
   if (!authorized) return toJson({error: "not_admin"}, 403, headers);
   try {
     const result = await proxyToAppsScript(env, origin, data.route, data.operation,
