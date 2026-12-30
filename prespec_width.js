@@ -8,9 +8,9 @@ function sheetWidthFixed(pref,n,other=false){
   // Some browsers report a table rectangle wider than the sum of visible header cells (hidden link/PMC columns). Keep the saved individual widths.
   const visibleTotal=f.widths.reduce((a,b)=>a+b,0);
   if(visibleTotal<=0)return null;
-  if(Math.abs(visibleTotal-f.total)>n+2)return {...f,total:visibleTotal};
+  const normalized=Math.abs(visibleTotal-f.total)>n+2?{...f,total:visibleTotal}:f;
   if(other&&(!widths(b.mins)||!Array.isArray(b.flex)||!b.flex.every(i=>Number.isInteger(i)&&i>=0&&i<n)))return null;
-  return f;
+  return normalized;
 }
 function sheetWidthCapture(st,pref,base){
   if(!base)return null;
