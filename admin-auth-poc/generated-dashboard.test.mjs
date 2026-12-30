@@ -40,8 +40,8 @@ test("no fake Google login values are mistaken for an authorization to write",()
   assert.ok(html.includes('if(!googleAuth?.isAdmin())'));
 });
 
-test("scheduled G2B, KOICA and UI-only rebuilds all preserve Google administrator config",()=>{
-  for(const name of ["run_scan.yml","run_koica.yml","ui-only.yml"]){
+test("G2B, KOICA, UI-only and market backfill rebuilds preserve Google administrator config",()=>{
+  for(const name of ["run_scan.yml","run_koica.yml","ui-only.yml","market-backfill.yml"]){
     const workflow=fs.readFileSync(".github/workflows/"+name,"utf8");
     assert.ok(workflow.includes('GOOGLE_ADMIN_CLIENT_ID: ${{ vars.GOOGLE_ADMIN_CLIENT_ID }}'),name);
     assert.ok(workflow.includes('GOOGLE_ADMIN_WORKER_URL: ${{ vars.GOOGLE_ADMIN_WORKER_URL }}'),name);
