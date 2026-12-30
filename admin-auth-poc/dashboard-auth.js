@@ -21,7 +21,7 @@
 .g2b-google-auth-box [hidden]{display:none!important}
 .g2b-google-auth-box [role=status]{font-size:12px;line-height:1.4;color:var(--muted,#607389);max-width:180px;overflow-wrap:anywhere}
 .g2b-google-auth-box[data-phase="signed_out"] [role=status]{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.g2b-google-compact-label{display:none;font-size:12px;font-weight:600;white-space:nowrap;color:var(--text)}
+.g2b-google-compact-label{display:inline;font-size:12px;font-weight:600;white-space:nowrap;color:var(--text)}
 .g2b-google-auth-box[data-phase="administrator"] [role=status]{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--border);border-radius:999px;background:var(--card);color:var(--text);font-weight:650;white-space:nowrap}
 .g2b-google-auth-box[data-phase="administrator"] [role=status]::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:#258552}
 .g2b-google-auth-box #g2bGoogleLogout{height:36px;min-height:36px;padding:0 12px;border:1px solid var(--border);background:var(--card);border-radius:999px;font:inherit;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;cursor:pointer}
@@ -47,7 +47,7 @@
       state.phase==='failed'?'로그인 확인 실패 · 다시 로그인해 주세요.':
       state.phase==='expired'?'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.':
       'Google 계정으로 로그인하면 관리자 권한을 확인합니다.';
-    note.title=state.authorized?(state.email||'Google 계정'):'';
+    note.title='';
     renderGoogleButton();
     clearTimeout(timer);
     if(state.authorized&&state.expiresAt){
@@ -61,22 +61,22 @@
     snapshot:display,
     post:(route,operation)=>client.post(route,operation),
     postRaw:(route,operation)=>client.postRaw(route,operation),
-    logout:()=>client.logout()
+    logout:()=>signOut()
   });
   window.g2bGoogleAdmin=adapter;
-  logout.addEventListener('click',()=>{
-    client.logout();window.google?.accounts?.id?.disableAutoSelect?.();
-  });
+  const channel=window.BroadcastChannel?new window.BroadcastChannel('g2b-admin-logout'):null;
+  function signOut(broadcast=true){
+    client.logout();
+    window.google?.accounts?.id?.disableAutoSelect?.();
+    if(broadcast)channel?.postMessage('logout');
+  }
+  if(channel)channel.onmessage=e=>{if(e.data==='logout')signOut(false);};
+  logout.addEventListener('click',()=>signOut());
+  window.addEventListener('pagehide',()=>signOut(false));
   function renderGoogleButton(){
-    if(!gisReady||button.hidden)return;
-    const compact=typeof window.matchMedia==='function'&&window.matchMedia('(max-width: 480px)').matches;
-    const mode=compact?'icon':'standard';
-    if(renderedMode===mode)return;
-    button.textContent='';
-    google.accounts.id.renderButton(button,compact?
-      {type:'icon',size:'large',theme:'outline',shape:'circle',locale:'ko'}:
-      {type:'standard',size:'large',theme:'outline',shape:'pill',text:'signin_with',logo_alignment:'left',width:200,locale:'ko'});
-    renderedMode=mode;
+    if(!gisReady||button.hidden||renderedMode)return;
+    google.accounts.id.renderButton(button,{type:'icon',size:'large',theme:'outline',shape:'circle',locale:'ko'});
+    renderedMode='icon';
   }
   function startGIS(){
     if(window.google?.accounts?.id){
@@ -105,7 +105,7 @@
   }
   update();
   window.addEventListener('focus',update);
-  window.addEventListener('resize',renderGoogleButton);
+
   if(header&&window.ResizeObserver&&typeof window.syncHeaderOffset==='function'){
     const headerObserver=new window.ResizeObserver(()=>window.syncHeaderOffset());
     headerObserver.observe(header);

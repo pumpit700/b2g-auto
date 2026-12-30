@@ -70,6 +70,7 @@ test("official Google callback grants role only after verified client response",
   const h=setupUI();
   await h.callback()({credential:"mock-signed-token"});
   assert.equal(h.window.g2bGoogleAdmin.isAdmin(),true);
+  assert.equal(h.elements.get("g2bGoogleLoginStatus").title,"");
   assert.equal(h.elements.get("g2bGoogleLogout").hidden,false);
   assert.match(h.elements.get("g2bGoogleLoginStatus").textContent,/관리자 인증됨/);
   assert.ok(h.events.some(e=>e.detail.authorized===true));
@@ -144,7 +145,7 @@ test("Google login appears in shared header; narrow screens use official compact
     assert.ok(h.header.children.includes(h.elements.get("g2bGoogleAdminBox")));
     assert.equal(h.role.following,undefined);
   }
-  assert.equal(wide.elements.get("g2bGoogleButton").googleConfig.shape,"pill");
+  assert.equal(wide.elements.get("g2bGoogleButton").googleConfig.type,"icon");
   assert.equal(phone.elements.get("g2bGoogleButton").googleConfig.type,"icon");
 });
 test("admin menu cards remain visible; only actions are protected",()=>{
