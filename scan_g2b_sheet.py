@@ -2041,10 +2041,13 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     koica_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_koica.yml"
 
     spec_script = Path(__file__).with_name("spec_save.js").read_text(encoding="utf-8")
+    notes_boot = ""
     star_script = ""
     star_admin = ""
     if live:
-        star_script = Path(__file__).with_name("web_notes.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("quote_embed.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
+        notes_js = Path(__file__).with_name("web_notes.js").read_text(encoding="utf-8")
+        notes_boot = f'<script>{notes_js}\nconst firstNotesRead = fetchWebNotes({json.dumps(STAR_API)});</script>'
+        star_script = Path(__file__).with_name("quote_embed.js").read_text(encoding="utf-8") + "\n" + Path(__file__).with_name("stars.js").read_text(encoding="utf-8")
         star_admin = """<div class="info-card"><h3>별표 관리</h3><p id="starRole" role="status">별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…</p>
         <button type="button" class="copy-btn" id="starRetry">등록 상태 다시 확인</button>
         <button class="copy-btn" id="starSetup" hidden>관리자 브라우저 등록</button>
@@ -2061,7 +2064,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     design_css += '\n' + Path(__file__).with_name('sheet_width.css').read_text(encoding='utf-8')
     design_css += '\n' + Path(__file__).with_name('web_notes.css').read_text(encoding='utf-8')
     sheet_width_js = Path(__file__).with_name('sheet_width.js').read_text(encoding='utf-8')
-    favorites_boot_attr = ' data-favorites-state="loading"' if live else ''
+    favorites_boot_attr = ' data-favorites-state="loading" data-notes-loading' if live else ''
     if live:
         design_css += """
 /* Saved favorites are restored by stars.js before these private-state views appear. */
@@ -2083,6 +2086,7 @@ html[data-favorites-state="error"] :is(#favMetric,#home-fav)::after { content:"�
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>입찰 모니터링 통합 대시보드</title>
+{notes_boot}
 <style id="dashboardCss">
   :root {{
     --bg: #f2f2f7; --card: #ffffff; --text: #1c1c1e; --text-sub: #3a3a3c; --muted: #8e8e93;

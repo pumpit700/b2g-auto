@@ -29,3 +29,8 @@
   html:not([data-layout="mobile"]) body #view-koica table.card-table [data-pmc-column]{text-align:center!important;}
  }
 }
+
+/* On a first visit, hide only the affected lists until their filters are applied. */
+html[data-notes-loading] :is(#panel-0,#panel-1,#panel-2,#view-koica,#view-changes) tbody{visibility:hidden!important}
+html[data-notes-loading] :is(#view-g2b,#view-koica,#view-changes) .unified-search-row::after{content:'숨김 목록 확인 중…';font-size:13px;white-space:nowrap}
+html[data-notes-error] :is(#view-g2b,#view-koica,#view-changes) .unified-search-row::after{content:'숨김 목록 연결 실패 · 재시도 중';white-space:normal}

@@ -81,7 +81,7 @@ class WebNotesUI(unittest.TestCase):
             elif query.get("action")==["keywords"]:
                 result={"watch":[],"exclude":[]}
             else:
-                result={"device":fingerprint,"tag":"test","version":"test","records":[],"koicaIds":[]}
+                result={"device":fingerprint,"tag":"test","version":"test","records":[],"koicaIds":[],"statusOptions":[]}
             route.fulfill(headers={"Access-Control-Allow-Origin":"*"},json=result)
         site="http://127.0.0.1:8501/"
         with sync_playwright() as pw:
@@ -114,11 +114,54 @@ class WebNotesUI(unittest.TestCase):
             tablet=open_page(1194,"g2b-2",True,True)
             devices=(phone,tablet)
             def verify_devices(selector,count,view):
+                expect(admin.locator(".web-hide-controls[aria-busy=true]")).to_have_count(0)
                 for device in devices:
                     device.clock.fast_forward(31000)
                     expect(device.locator(selector+":visible")).to_have_count(count)
                     expect(device.locator(view+" .web-hide-controls")).to_be_hidden()
             verify_devices("#panel-2 tr[data-key]",4,"#view-g2b")
+            # Hold the server response. Both actions must paint before the first write returns.
+            pending=[]
+            api=endpoint+"/**"
+            def hold(route):
+                if parse_qs(urlsplit(route.request.url).query).get('action')==['webNotes']:
+                    pending.append(route)
+                else:
+                    service(route)
+            def take(page):
+                for _ in range(80):
+                    if pending:return pending.pop(0)
+                    page.wait_for_timeout(25)
+                self.fail("missing notes request")
+            def saved():
+                expect(admin.locator(".web-hide-controls[aria-busy=true]")).to_have_count(0)
+            admin.route(api,hold)
+            rows.first.locator("td").nth(1).click()
+            actions.click()
+            expect(rows.first).to_be_hidden()
+            post=take(admin)
+            self.assertEqual(post.request.method,"POST")
+            toggle.click()
+            rows.first.locator("td").nth(1).click()
+            actions.click()
+            expect(rows.first).to_be_hidden()
+            toggle.click()
+            expect(rows.first).to_be_visible()
+            self.assertEqual(len(writes),0)
+            service(post)
+            service(take(admin))
+            saved()
+            self.assertEqual(len(writes),2)
+            self.assertEqual(entries,{})
+            # A conflict must roll back, then re-read rather than claiming success.
+            rows.first.locator("td").nth(1).click()
+            actions.click()
+            expect(rows.first).to_be_hidden()
+            take(admin).fulfill(headers={"Access-Control-Allow-Origin":"*"},json={"error":409})
+            expect(rows.first).to_be_visible()
+            service(take(admin))
+            saved()
+            admin.unroute(api,hold)
             rows.nth(0).locator("td").nth(1).click()
             rows.nth(2).locator("td").nth(1).click(modifiers=["Control"])
             expect(actions).to_have_text("선택 공고 숨기기 (2)")
@@ -128,6 +171,21 @@ class WebNotesUI(unittest.TestCase):
             expect(toggle).to_have_text("숨긴 사업 2건")
             expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(2)
             verify_devices("#panel-2 tr[data-key]",2,"#view-g2b")
+            # A warm reload uses confirmed IDs. On first use nothing leaks before the read.
+            saved()
+            device=devices[0]
+            device.route(api,hold)
+            for cold in (False,True):
+                if cold:device.evaluate("localStorage.clear()")
+                device.reload()
+                delayed=take(device)
+                self.assertEqual(device.locator("#panel-2 tr[data-key]:visible").count(),0 if cold else 2)
+                for kind,record_id in entries:
+                    if kind=="hide":
+                        self.assertTrue(device.locator(f'#panel-2 [data-star="{record_id}"]').is_hidden())
+                service(delayed)
+                expect(device.locator("#panel-2 tr[data-key]:visible")).to_have_count(2)
+            device.unroute(api,hold)
             toggle.click()
             expect(admin.locator("#panel-2 tr[data-key]:visible")).to_have_count(2)
             hidden=admin.locator("#panel-2 tr[data-key]:visible")
@@ -206,6 +264,7 @@ class WebNotesUI(unittest.TestCase):
             self.assertEqual(editor.evaluate("el=>getComputedStyle(el).textAlign"),"center")
             editor.press("Enter")
             expect(pmc).to_have_text("테스트 수행기관")
+            saved()
             self.assertEqual(entries[("pmc",plan_id(plans.iloc[0]))]["value"],"테스트 수행기관")
             admin.fill("#koicaSearch","테스트 수행기관")
             expect(admin.locator("#view-koica tr[data-koica-row]:visible")).to_have_count(1)
@@ -231,6 +290,7 @@ class WebNotesUI(unittest.TestCase):
             admin.locator("#view-koica .pmc-input").fill("")
             admin.locator("#view-koica .pmc-input").press("Enter")
             expect(admin.locator("#view-koica .pmc-edit").first).to_have_text("−")
+            saved()
             self.assertNotIn(("pmc",plan_id(plans.iloc[0])),entries)
             self.assertGreaterEqual(len(writes),5)
             self.assertEqual(errors,[])
