@@ -1583,8 +1583,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     df_bid_tmp = tabs_dict.get("3. 본규격", pd.DataFrame())
     df_track_tmp = tabs_dict.get("4. 키워드 매칭 공고", pd.DataFrame())
     df_fav_tmp = tabs_dict.get("5. 발굴대상 사업", pd.DataFrame())
+    # Show long-term tracking only for work already present in the saved
+    # tracking state. Ordinary favorites must not grow an unrequested marker.
+    tracked_keys = dashboard_state.get("long_watch", {})
     long_watch_markers_json = json.dumps({watch_key(r):long_watch_marker(r,dashboard_state)
-        for r in df_fav_tmp.fillna("").to_dict("records") if watch_key(r)},ensure_ascii=False).replace("<","\\u003c")
+        for r in df_fav_tmp.fillna("").to_dict("records")
+        if watch_key(r) and watch_key(r) in tracked_keys},ensure_ascii=False).replace("<","\\u003c")
 
 
     source_names = ("1. 발주계획", "2. 사전규격", "3. 본규격")
