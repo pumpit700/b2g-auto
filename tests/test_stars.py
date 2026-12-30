@@ -464,6 +464,71 @@ class Stars(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 d.run_scan()
 
+    def test_google_admin_star_write(self):
+        # Targeted Google-only approved write through Worker-shaped test harness.
+        # The real Cloudflare Worker is exercised separately with no-write smoke checks.
+        book = Book()
+        tables = {}
+        for name, rows in book.data.items():
+            headers = COLUMNS if name == FAVORITES else list(rows[0]) if rows else []
+            tables[name] = [headers] + [[r.get(key, '') for key in headers] for r in rows]
+        proc = subprocess.Popen(['node','tests/apps_script.cjs'], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, text=True)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.stdin.close)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.terminate)
+
+        def call(payload):
+            proc.stdin.write(json.dumps(payload) + '\\n')
+            proc.stdin.flush()
+            result = proc.stdout.readline()
+            self.assertTrue(result, 'Apps Script test process unexpectedly terminated')
+            return json.loads(result)
+
+        secret = call({'tabs': tables})
+        api = Flask('google-admin-sheet')
+        @api.route('/', methods=['GET', 'POST'])
+        def sheet():
+            payload = {'post': request.get_data(as_text=True)} if request.method == 'POST' else request.args.to_dict()
+            return jsonify(call(payload)), 200, {'Access-Control-Allow-Origin':'*'}
+        server = make_server('127.0.0.1', 0, api)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        endpoint = f'http://127.0.0.1:{server.server_port}'
+        with patch.object(d,'STAR_API', endpoint):
+            html=book.page()
+
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
+            site='http://127.0.0.1:8501/'
+            viewer=browser.new_page(viewport={'width':900,'height':800})
+            viewer.route(site+'**', lambda r:r.fulfill(content_type='text/html',body=html))
+            viewer.goto(site+'#g2b-2')
+            expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_be_disabled()
+            expect(viewer.locator('#starRole')).to_contain_text('보기 전용')
+
+            admin=browser.new_page(viewport={'width':1440,'height':900})
+            admin.route(site+'**',lambda r:r.fulfill(content_type='text/html',body=html))
+            install_mock_google_admin(admin,endpoint,secret)
+            admin.goto(site+'#g2b-2')
+            expect(admin.locator('#starRole')).to_contain_text('Google 관리자 인증 완료')
+            star=admin.locator('#panel-2 [data-star="3:B1"]')
+            expect(star).to_be_enabled()
+            star.click()
+            expect(star).to_have_text('★')
+            expect(admin.locator('#panel-4 [data-star="3:B1"]')).to_have_text('★')
+            self.assertEqual(call({'stats':True})['writes'], 1)
+
+            viewer.reload()
+            expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_have_text('★')
+            expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_be_disabled()
+            viewer.locator('#panel-2 [data-star="3:B1"]').dispatch_event('pointerup')
+            self.assertEqual(call({'stats':True})['writes'], 1)
+            self.assertEqual(viewer.locator('#starCode').count(),0)
+            browser.close()
+
     def test_browser(self):
         book = Book()
         proc = subprocess.Popen(['node','tests/apps_script.cjs'],stdin=subprocess.PIPE,
