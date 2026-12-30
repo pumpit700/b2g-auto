@@ -97,10 +97,15 @@ function createWebNotes({endpoint,signed,notify}) {
     try{
       while(queue.length){
         if(!admin)throw Error();
-        const options=await signed({id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]});
-        const response=await fetch(endpoint+'?action=webNotes',{...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(20000)});
-        if(!response.ok)throw Error();
-        const data=await response.json();
+        const googleAuth=window.g2bGoogleAdmin?.enabled ? window.g2bGoogleAdmin : null;
+        const data=googleAuth ?
+          await googleAuth.postRaw('webNotes',{id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]}) :
+          await (async()=>{
+            const options=await signed({id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]});
+            const response=await fetch(endpoint+'?action=webNotes',{...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(20000)});
+            if(!response.ok)throw Error();
+            return response.json();
+          })();
         if(data.error){
           error=({422:'관심사업은 숨길 수 없습니다.',409:'다른 기기에서 변경했습니다.',403:'관리자 등록 상태를 확인하세요.'})[data.error]||'';
           throw Error();
