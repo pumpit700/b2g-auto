@@ -7,7 +7,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
   const root=workerUrl.replace(/\/$/,"");
   let token="", state={phase:"signed_out",authorized:false,email:"",expiresAt:0},generation=0;
   let controller=null;
-  const current=()=>({...state,authorized:state.authorized && state.expiresAt*1000>now()+30000});
+  const current=()=>{const active=state.authorized && state.expiresAt*1000>now()+30000;return {...state,phase:state.phase==='administrator'&&!active?'expired':state.phase,authorized:active};};
   function notify(){onChange(current());}
   function forget(phase="signed_out"){
     generation++;
@@ -69,7 +69,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     authenticate,
     post,
     logout:()=>forget(),
-    signedIn:()=>current().phase==="administrator",
+    signedIn:()=>current().authorized,
     getWorkerUrl:()=>root
   });
 }
