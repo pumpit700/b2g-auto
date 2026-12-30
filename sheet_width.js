@@ -12,12 +12,15 @@ function createOtherSheetWidthController({active, restore, set, apply, schedule,
     const legacyKey='sheet-total-width-v1:'+id;
     const section=st.table.closest('.panel[id],section[id]'),signature=st.hs.map(field).join('|');
     const peers=Array.from(section.querySelectorAll('table.card-table')).filter(t=>t.closest('.panel[id],section[id]')===section&&Array.from(t.tHead?.rows[0]?.cells||[],field).join('|')===signature);
-    const key='sheet-total-width-v2:'+scope+':'+signature+':'+Math.max(0,peers.indexOf(st.table));
+    const ordinal=Math.max(0,peers.indexOf(st.table));
+    const key='sheet-total-width-v2:'+scope+':'+signature+':'+ordinal;
+    // A stable fallback survives regenerated headers and temporary column changes.
+    const stableKey='sheet-total-width-v3:'+scope+':'+ordinal;
     let pref={pct:100,custom:null};
-    try{let p=JSON.parse(localStorage.getItem(key)||localStorage.getItem(legacyKey));if(!p&&scope==='view-koica'&&st.hs.at(-1)?.hasAttribute('data-pmc-column')){const old=JSON.parse(localStorage.getItem(legacyKey.replace('|PMC 수행기관','')));if(old){p={...old,custom:null};const ratios=old.custom?.ratios,i=st.hs.findIndex(h=>h.hasAttribute('data-g2b-link-column'));if(i>=0&&Array.isArray(ratios)&&ratios.length===st.hs.length-1){const w=ratios.slice();w.push(w[i]);w[i]=0;p.custom={pct:old.custom.pct,ratios:w};}}}if(p&&Number.isFinite(p.pct)&&p.pct>=60&&p.pct<=120){pref.pct=p.pct;const c=p.custom;if(c&&c.pct===p.pct&&Array.isArray(c.ratios)&&c.ratios.length===st.hs.length&&c.ratios.every(x=>Number.isFinite(x)&&x>=0)&&Math.abs(sum(c.ratios)-100)<.1)pref.custom=c;pref.fixed=sheetWidthFixed(p,st.hs.length,true);}}catch(_){}
-    return {key,pref,scope,base:null,mins:null,lastWidth:0,busy:false,ui:null};
+    try{let p=JSON.parse(localStorage.getItem(key)||localStorage.getItem(stableKey)||localStorage.getItem(legacyKey));if(!p&&scope==='view-koica'&&st.hs.at(-1)?.hasAttribute('data-pmc-column')){const old=JSON.parse(localStorage.getItem(legacyKey.replace('|PMC 수행기관','')));if(old){p={...old,custom:null};const ratios=old.custom?.ratios,i=st.hs.findIndex(h=>h.hasAttribute('data-g2b-link-column'));if(i>=0&&Array.isArray(ratios)&&ratios.length===st.hs.length-1){const w=ratios.slice();w.push(w[i]);w[i]=0;p.custom={pct:old.custom.pct,ratios:w};}}}if(p&&Number.isFinite(p.pct)&&p.pct>=60&&p.pct<=120){pref.pct=p.pct;const c=p.custom;if(c&&c.pct===p.pct&&Array.isArray(c.ratios)&&c.ratios.length===st.hs.length&&c.ratios.every(x=>Number.isFinite(x)&&x>=0)&&Math.abs(sum(c.ratios)-100)<.1)pref.custom=c;pref.fixed=sheetWidthFixed(p,st.hs.length,true);}}catch(_){}
+    return {key,stableKey,pref,scope,base:null,mins:null,lastWidth:0,busy:false,ui:null};
   }
-  function persist(d){try{localStorage.setItem(d.key,JSON.stringify(d.pref));return true;}catch(_){return false;}}
+  function persist(d){try{const value=JSON.stringify(d.pref);localStorage.setItem(d.key,value);localStorage.setItem(d.stableKey,value);return true;}catch(_){return false;}}
   function height(st){const wrap=st.table.closest('.table-wrap');if(!st.table.hasAttribute('data-width-adjusted')||st.table.closest('#view-stats'))return;const h=Math.max(150,Math.floor(innerHeight-wrap.getBoundingClientRect().top-14))+'px';wrap.style.setProperty('--sheet-width-height',h);wrap.dataset.sheetWidthAdjusted='1';}
   function hide(st){if(!st.otherWidth)return;const d=st.otherWidth;if(st.table.hasAttribute('data-width-adjusted')){st.table.removeAttribute('data-width-adjusted');restore(st);}d.base=null;d.mins=null;d.lastWidth=0;const wrap=st.table.closest('.table-wrap');wrap.style.removeProperty('--sheet-width-height');delete wrap.dataset.sheetWidthAdjusted;}
   function measure(st){
@@ -63,7 +66,7 @@ function createOtherSheetWidthController({active, restore, set, apply, schedule,
     const minPct=Math.min(100,Math.ceil(sum(b.mins)/b.total*100));ui.range.min=String(Math.max(60,fixed&&!user?Math.min(minPct,d.pref.pct):minPct));
     const next=fixed&&!user?d.pref.pct:Math.max(+ui.range.min,Math.min(120,Math.round(+value)||100));if(user){if(next!==d.pref.pct)d.pref.custom=null;d.pref.pct=next;}
     if(fixed&&!user){sheetWidthApplyFixed(st,fixed,set,restore);d.mins=b.mins;reserve(st);}
-    else if(next===100){st.table.removeAttribute('data-width-adjusted');restore(st);alignMain(st);d.mins=null;if(st.saved)apply(st,st.saved);const wrap=st.table.closest('.table-wrap');delete wrap.dataset.sheetWidthAdjusted;wrap.style.removeProperty('--sheet-width-height');}
+    else if(next===100 && !d.pref.custom){st.table.removeAttribute('data-width-adjusted');restore(st);alignMain(st);d.mins=null;if(st.saved)apply(st,st.saved);const wrap=st.table.closest('.table-wrap');delete wrap.dataset.sheetWidthAdjusted;wrap.style.removeProperty('--sheet-width-height');}
     else{const w=allocate(b,b.total*next/100,d.pref.custom?.pct===next?d.pref.custom:null),total=sum(w);d.mins=b.mins;st.protectedWidths=null;set(st,st.table,'table-layout','fixed');set(st,st.table,'width',total+'px');set(st,st.table,'min-width',total+'px');set(st,st.table,'max-width','none');st.hs.forEach((h,i)=>{if(w[i])set(st,h,'width',w[i]+'px');});st.table.setAttribute('data-column-resized','');st.table.setAttribute('data-width-adjusted','');st.applied=true;reserve(st);}
     ui.range.value=String(next);ui.out.value=next+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';ui.narrow.disabled=next<=+ui.range.min;ui.wide.disabled=next>=120;ui.note.textContent='';if(user){d.pref.fixed=resetting?null:sheetWidthCapture(st,d.pref,b);if(!persist(d))ui.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';}height(st);
     }finally{d.busy=false;}}
