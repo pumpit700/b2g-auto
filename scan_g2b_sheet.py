@@ -1441,6 +1441,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     refresh_json = json.dumps(refresh, ensure_ascii=False).replace("<", "\\u003c")
     g2b_label = html.escape(iso_label(dashboard_state.get("last_complete")))
     koica_label = html.escape(iso_label(koica_state.get("last_complete")))
+    g2b_short = g2b_label[-5:] if re.search(r"\d{2}:\d{2}$", g2b_label) else "—"
+    koica_short = koica_label[-5:] if re.search(r"\d{2}:\d{2}$", koica_label) else "—"
     cell_links = cell_links or {}
     # Restore the five-calendar-day display at the source, including home counts.
     cutoff = today_date - datetime.timedelta(days=4)
@@ -2105,6 +2107,75 @@ html[data-favorites-state="error"] :is(#favMetric,#home-fav)::after { content:"�
 #favoritesSyncStatus { margin:10px 0; padding:12px 14px; border:1px solid var(--border); background:var(--card); color:var(--text-sub); font-size:14px; line-height:1.5; }
 #favoritesSyncStatus[hidden] { display:none!important; }
 """
+    design_css += """
+/* Approved mobile/tablet header v2. Desktop styling and existing admin routes are unchanged. */
+header .refresh-label-compact,header .refresh-times-short,header .refresh-pop-last,.g2b-google-mobile-login{display:none}
+#mobileGoogleLoginDialog{width:330px;max-width:calc(100vw - 28px);padding:22px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--text);box-shadow:0 12px 40px #0002}
+#mobileGoogleLoginDialog::backdrop{background:#17243b66}
+#mobileGoogleLoginDialog h3{margin:0 0 10px;font-size:17px}
+#mobileGoogleLoginDialog p{font-size:13px;color:var(--muted);margin:0 0 17px}
+#mobileGoogleLoginDialog #mobileGoogleOfficialButton{display:flex;justify-content:center;min-height:40px;margin:16px 0}
+#mobileGoogleLoginDialog .mobile-google-close{display:block;margin-left:auto;padding:8px 12px;border:1px solid var(--border);border-radius:6px;background:var(--card);color:var(--text);font:inherit;cursor:pointer}
+@media(max-width:1024px), (hover:none) and (pointer:coarse){
+html:not([data-layout="pc"]) header[data-google-admin-header]{display:flex;align-items:center;flex-wrap:nowrap;justify-content:space-between;gap:8px;width:100%;min-height:56px;padding:8px 14px}
+html:not([data-layout="pc"]) header[data-google-admin-header]>.header-left{display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;order:0}
+html:not([data-layout="pc"]) header[data-google-admin-header] .header-left #pageTitle{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;line-height:1.25}
+html:not([data-layout="pc"]) header[data-google-admin-header] .header-left .menu-toggle{width:34px;height:34px;padding:0;flex:none;border:0;background:transparent;border-radius:7px}
+html:not([data-layout="pc"]) header[data-google-admin-header].home-header>.home-search-toggle{display:flex;align-items:center;justify-content:center;order:1;flex:none;width:34px;height:34px;margin:0;padding:0;border:1px solid var(--border);border-radius:7px;background:var(--card)}
+html:not([data-layout="pc"]) header[data-google-admin-header]:not(.home-header)>.home-search-toggle{display:none}
+html:not([data-layout="pc"]) header[data-google-admin-header]>.header-right{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1 1 0;min-width:0;width:auto;max-width:100%;flex-wrap:nowrap;margin:0;order:2}
+html:not([data-layout="pc"]) header[data-google-admin-header] .admin-refresh{display:none!important}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details{position:relative;min-width:0;width:auto;max-width:none;text-align:right;flex:0 1 auto}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details summary{font-size:11px;line-height:1.35;white-space:nowrap;text-align:right}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-status{display:flex;align-items:center;justify-content:flex-end;gap:3px;white-space:nowrap;font-weight:650}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-dot{width:6px;height:6px;margin:0;flex:none}
+html:not([data-layout="pc"]) header[data-google-admin-header] #refreshLabel{display:none}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-label-compact{display:inline}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times{display:block;font-size:10px;line-height:1.35;white-space:nowrap;color:var(--muted)}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times span+span::before{content:" · "}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times-short{display:none}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-pop-last{display:block}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details .refresh-pop{position:absolute;right:0;left:auto;top:calc(100% + 12px);width:278px;max-width:calc(100vw - 24px);min-width:0;white-space:normal;z-index:70}
+html:not([data-layout="pc"]) header[data-google-admin-header]>#g2bGoogleAdminBox{display:flex;order:3;align-items:center;justify-content:flex-end;flex:none;gap:0;max-width:none;margin:0;white-space:nowrap}
+html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleButton,html:not([data-layout="pc"]) header[data-google-admin-header] .g2b-google-compact-label{display:none!important}
+html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLoginStatus{position:absolute!important;width:1px!important;height:1px!important;min-width:0!important;max-width:1px!important;padding:0!important;border:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important}
+html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLoginStatus::before{display:none!important}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){display:flex;align-items:center;justify-content:center;flex:none;height:34px;min-height:34px;min-width:66px;padding:0 11px;border:1px solid #cbd4e1;background:var(--card);border-radius:6px;color:var(--text);font-size:12px;font-weight:700;white-space:nowrap;cursor:pointer}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):hover{background:var(--row-hover)}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout)[hidden]{display:none!important}
+html:not([data-layout="pc"]) header[data-google-admin-header]>.home-header-search{display:none!important;position:absolute;left:12px;right:12px;top:calc(100% + 6px);width:auto;max-width:none;min-width:0;height:42px;margin:0;z-index:65;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 14px #0001;overflow:hidden}
+html:not([data-layout="pc"]) header[data-google-admin-header].home-header.search-open>.home-header-search{display:flex!important}
+html:not([data-layout="pc"]) header[data-google-admin-header] .home-header-search input{font-size:16px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .home-header-search button{height:40px;width:40px}
+}
+@media(max-width:640px){
+html:not([data-layout="pc"]) header[data-google-admin-header]{padding:7px 9px;gap:6px;min-height:49px}
+html:not([data-layout="pc"]) header[data-google-admin-header]>.header-left{gap:5px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .header-left #pageTitle{font-size:17px;max-width:76px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .header-left .menu-toggle{width:28px;height:32px}
+html:not([data-layout="pc"]) header[data-google-admin-header].home-header>.home-search-toggle{width:32px;height:32px}
+html:not([data-layout="pc"]) header[data-google-admin-header]>.header-right{gap:6px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-status{font-size:10.5px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times{font-size:10px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times:not(.refresh-times-short){display:none}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times-short{display:block}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details{position:static}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-details .refresh-pop{right:9px;left:auto;top:calc(100% + 5px);max-width:calc(100vw - 18px)}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){height:33px;min-height:33px;min-width:62px;padding:0 8px}
+html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLogout{min-width:73px}
+}
+@media(max-width:360px){
+html:not([data-layout="pc"]) header[data-google-admin-header]{padding:7px;gap:4px}
+html:not([data-layout="pc"]) header[data-google-admin-header]>.header-left{gap:3px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .header-left #pageTitle{font-size:16px;max-width:55px}
+html:not([data-layout="pc"]) header[data-google-admin-header]>.header-right{gap:4px}
+html:not([data-layout="pc"]) header[data-google-admin-header].home-header>.home-search-toggle{width:30px}
+html:not([data-layout="pc"]) header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){padding:0 6px;min-width:54px;font-size:11.5px}
+html:not([data-layout="pc"]) header[data-google-admin-header] #g2bGoogleLogout{min-width:66px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-status{font-size:10px}
+html:not([data-layout="pc"]) header[data-google-admin-header] .refresh-times{font-size:9.5px}
+}
+"""
     page = f'''<!DOCTYPE html>
 <html lang="ko"{favorites_boot_attr}>
 <head>
@@ -2727,7 +2798,7 @@ function toggleLayout(){{
   </div>
 </nav>
 <div class="main">
-  <header class="home-header">
+  <header class="home-header" {"data-google-admin-header" if live and admin_client_id else ""}>
     <div class="header-left">
      <button class="menu-toggle" onclick="toggleMenu()" aria-label="메뉴 열기"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="display:block;margin:auto"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
      <h1 id="pageTitle" onclick="openView('home')" title="클릭하면 홈으로 이동" style="cursor:pointer;">홈</h1>
@@ -2738,7 +2809,7 @@ function toggleLayout(){{
       <button type="submit" aria-label="공고 검색"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg></button>
     </form>
     <div class="header-right">
-        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 {g2b_label}</span><span>KOICA {koica_label}</span></span></summary><div class="refresh-pop"><strong>최근 갱신 결과 (KST)</strong><div class="refresh-schedule"><b>나라장터</b><span id="g2bRefreshStatus">—</span><span id="g2bAttemptDetails" hidden></span><span id="g2bStageDetails" hidden></span><span id="g2bApiReason" hidden></span><a id="g2bRunLink" target="_blank" rel="noopener noreferrer" hidden></a><span id="g2bRetryAfter" hidden></span><b>다음 나라장터 수집 예정</b><span id="nextRefresh">—</span><b>KOICA</b><span id="koicaRefreshStatus">—</span><span id="nextKoicaRefresh">—</span></div><strong>운영시간 및 갱신주기 (KST)</strong><div class="refresh-schedule"><b>나라장터 평일 (공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말</b><span>09:05 / 17:05 · 하루 2회</span><b>월~금요일이 공휴일인 경우</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA</b><span>매일 09:07 · 실패 시 09:37</span></div></div></details>
+        <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span><span id="refreshLabelCompact" class="refresh-label-compact" aria-hidden="true">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 {g2b_label}</span><span>KOICA {koica_label}</span></span><span class="refresh-times refresh-times-short" aria-hidden="true">{g2b_short} · {koica_short}</span></summary><div class="refresh-pop"><strong>최근 갱신 결과 (KST)</strong><div class="refresh-schedule"><b>나라장터</b><span id="g2bRefreshStatus">—</span><span class="refresh-pop-last">{g2b_label}</span><span id="g2bAttemptDetails" hidden></span><span id="g2bStageDetails" hidden></span><span id="g2bApiReason" hidden></span><a id="g2bRunLink" target="_blank" rel="noopener noreferrer" hidden></a><span id="g2bRetryAfter" hidden></span><b>다음 나라장터 수집 예정</b><span id="nextRefresh">—</span><b>KOICA</b><span id="koicaRefreshStatus">—</span><span class="refresh-pop-last">{koica_label}</span><span id="nextKoicaRefresh">—</span></div><strong>운영시간 및 갱신주기 (KST)</strong><div class="refresh-schedule"><b>나라장터 평일 (공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말</b><span>09:05 / 17:05 · 하루 2회</span><b>월~금요일이 공휴일인 경우</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA</b><span>매일 09:07 · 실패 시 09:37</span></div></div></details>
         <div class="admin-refresh" data-admin-only {"hidden" if live else ""}></div>
     </div>
   </header>
@@ -3137,13 +3208,20 @@ function toggleLayout(){{
     document.getElementById('homeListLabel').textContent=homeListMode==='new'?'NEW 최신 단계 · 발주 '+count(0)+'건 / 사전 '+count(1)+'건 (탭 선택)':'마감 임박 · D-7 이내 '+count(4)+'건';
   }}
   const mobileSearch = window.matchMedia('(max-width:640px)');
+  const tabletSearch = window.matchMedia('(max-width:1024px), (hover:none) and (pointer:coarse)');
+  function compactHeaderSearch() {{
+    const hd=document.querySelector('header');
+    return hd?.hasAttribute('data-google-admin-header') ?
+      (layoutIsMobile(1024) || (displayLayout!=='pc' && tabletSearch.matches)) : layoutIsMobile(640);
+  }}
   document.querySelectorAll('.table-wrap td .org-val,.table-wrap td.card-title .read-target').forEach(el => el.title ||= el.textContent.trim());
   function positionHomeSearch() {{
     const form = document.getElementById('homeHeaderSearch');
-    if (layoutIsMobile(640)) document.getElementById('homeSearchToggle').after(form);
+    if (compactHeaderSearch()) document.getElementById('homeSearchToggle').after(form);
     else document.querySelector('.home-summary').before(form);
   }}
   mobileSearch.addEventListener('change', positionHomeSearch);
+  tabletSearch.addEventListener('change', positionHomeSearch);
   positionHomeSearch();
 
   function toggleHomeSearch(force) {{
@@ -3153,7 +3231,7 @@ function toggleLayout(){{
     hd.classList.toggle('search-open', open);
     toggle.setAttribute('aria-expanded', String(open));
     syncHeaderOffset();
-    if (open && layoutIsMobile(640)) document.getElementById('homeQuickSearch').focus();
+    if (open && compactHeaderSearch()) document.getElementById('homeQuickSearch').focus();
   }}
   function jumpToSearch() {{
     const q = (document.getElementById('homeQuickSearch')?.value || '').trim();
