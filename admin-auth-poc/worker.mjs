@@ -24,7 +24,9 @@ function toJson(body, status = 200, cors = {}) {
 function allowedOrigin(request, env) {
   const actual = request.headers.get("Origin");
   const list = String(env.ALLOWED_ORIGINS || "").split(",").map(v => v.trim()).filter(Boolean);
-  return !!actual && list.includes(actual) ? actual : "";
+  // Allow this Worker's own /setup login page to authenticate without public CORS delegation.
+  const sameOrigin = actual === new URL(request.url).origin;
+  return !!actual && (list.includes(actual) || sameOrigin) ? actual : "";
 }
 
 function corsHeaders(origin) {
@@ -200,8 +202,30 @@ async function proxyToAppsScript(env, origin, route, operation, fetcher) {
   return {status: 200, body: result};
 }
 
+function setupPage(clientId){
+  const publicClientId=JSON.stringify(String(clientId||"")).replace(/</g,"\\u003c");
+  const html=[
+    '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Google 관리자 인증 설정</title>',
+    '<style>*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:18px;background:#f5f7fb;color:#223449;font:14px/1.55 system-ui,"Malgun Gothic",sans-serif}.box{width:min(100%,430px);padding:24px;background:#fff;border:1px solid #dee5ee;border-radius:14px;box-shadow:0 12px 32px #1e2d4312}h1{font-size:18px;margin:0 0 10px}p{font-size:13px;color:#64748b;margin:8px 0}#login{display:flex;justify-content:center;margin:18px 0}#result{margin-top:14px;padding:12px;border:1px solid #e4e8ef;border-radius:9px;display:none;background:#f8fafc;overflow-wrap:anywhere}#result.active{display:block}code{display:block;margin:8px 0;font-size:12px;overflow-wrap:anywhere}button.copy{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#26435e;cursor:pointer}.hint{font-size:12px}#status{min-height:20px;font-size:13px}</style>',
+    '</head><body><main class="box"><h1>Google 관리자 로그인 확인</h1><p>계정 로그인과 관리자 승인 ID를 확인하는 독립 테스트 화면입니다. 운영 데이터는 변경하지 않습니다.</p>',
+    '<div id="login"></div><div id="status" role="status" aria-live="polite"></div>',
+    '<section id="result"><b id="email"></b><p id="role"></p><p class="hint">Google 계정 식별 ID · Cloudflare의 ADMIN_GOOGLE_SUBS에 등록</p><code id="sub"></code><button type="button" class="copy" id="copy">식별 ID 복사</button></section>',
+    '<p class="hint">관리자 계정 정보는 Google 서명 검증 후에만 표시됩니다. ID 토큰은 이 화면의 저장소에 보관하지 않습니다.</p></main>',
+    '<script src="https://accounts.google.com/gsi/client" async defer></script>',
+    '<script>const CLIENT_ID='+publicClientId+';',
+    'const status=document.getElementById("status"),result=document.getElementById("result"),copy=document.getElementById("copy");',
+    'async function signedIn(response){status.textContent="Google 인증정보를 검증 중입니다.";result.classList.remove("active");try{const r=await fetch("/v1/identity",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",body:JSON.stringify({credential:response.credential})});const data=await r.json();if(!r.ok||!data.ok)throw Error("인증 서버 오류");document.getElementById("email").textContent=data.email||"Google 계정";document.getElementById("role").textContent=data.authorized?"관리자 계정 승인됨":"계정 확인 완료 · 관리자 승인 ID 미등록";document.getElementById("sub").textContent=data.sub||"";result.classList.add("active");status.textContent="서명·유효기간 검증 완료.";}catch(_){status.textContent="Google 로그인 검증에 실패했습니다. 계정과 Worker 설정을 확인하세요.";}}',
+    'copy.addEventListener("click",async()=>{const sub=document.getElementById("sub").textContent;if(!sub)return;try{await navigator.clipboard.writeText(sub);status.textContent="식별 ID가 복사되었습니다. Cloudflare 관리자 승인 설정에 붙여넣으세요.";}catch(_){status.textContent="복사가 차단되었습니다. 식별 ID를 직접 선택해 복사하세요.";}});',
+    'window.addEventListener("load",()=>{if(!CLIENT_ID||!CLIENT_ID.endsWith(".apps.googleusercontent.com")){status.textContent="Google OAuth Client ID 미설정 상태입니다.";return;}const load=()=>{if(!window.google?.accounts?.id){status.textContent="Google 로그인 서비스에 연결할 수 없습니다.";return;}google.accounts.id.initialize({client_id:CLIENT_ID,callback:signedIn,auto_select:false,ux_mode:"popup"});google.accounts.id.renderButton(document.getElementById("login"),{theme:"outline",size:"large",text:"signin_with",width:285,locale:"ko"});status.textContent="Google 계정으로 로그인하세요.";};if(window.google?.accounts?.id)load();else{let c=0;const check=setInterval(()=>{if(window.google?.accounts?.id){clearInterval(check);load();}else if(++c>40){clearInterval(check);status.textContent="Google 로그인 스크립트 로딩 실패";}},100);}});',
+    '</script></body></html>'
+  ].join("\n");
+  return new Response(html,{status:200,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://*.gstatic.com; style-src 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; img-src data: https://*.googleusercontent.com https://*.gstatic.com; frame-ancestors 'none'; base-uri 'none'"}});
+}
+
 export async function handleRequest(request, env, options = {}) {
   const path = new URL(request.url).pathname;
+  if (path === "/setup" && request.method === "GET")
+    return setupPage(env.GOOGLE_CLIENT_ID);
   if (path === "/health" && request.method === "GET")
     return toJson({ok: true, service: "google-admin-auth-poc", writes: env.ENABLE_WRITE_PROXY==="true"});
   const origin = allowedOrigin(request, env);
