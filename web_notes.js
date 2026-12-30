@@ -9,7 +9,7 @@ async function fetchWebNotes(endpoint){
   return null;
 }
 // Hide/restore data is shared by every device; management controls and PMC editing stay PC-only.
-function createWebNotes({endpoint,signed,notify}) {
+function createWebNotes({endpoint,notify}) {
   const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');
   const pc=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';
   const scopes={'#view-g2b':'g2b','#view-changes':'changes','#view-koica':'koica'};
@@ -98,14 +98,8 @@ function createWebNotes({endpoint,signed,notify}) {
       while(queue.length){
         if(!admin)throw Error();
         const googleAuth=window.g2bGoogleAdmin?.enabled ? window.g2bGoogleAdmin : null;
-        const data=googleAuth ?
-          await googleAuth.postRaw('webNotes',{id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]}) :
-          await (async()=>{
-            const options=await signed({id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]});
-            const response=await fetch(endpoint+'?action=webNotes',{...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(20000)});
-            if(!response.ok)throw Error();
-            return response.json();
-          })();
+        if(!googleAuth?.isAdmin())throw Error('Google 관리자 인증이 필요합니다.');
+        const data=await googleAuth.postRaw('webNotes',{id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]});
         if(data.error){
           error=({422:'관심사업은 숨길 수 없습니다.',409:'다른 기기에서 변경했습니다.',403:'관리자 등록 상태를 확인하세요.'})[data.error]||'';
           throw Error();
