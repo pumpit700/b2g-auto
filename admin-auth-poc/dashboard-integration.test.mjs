@@ -58,7 +58,7 @@ test("dashboard adapter renders official Google button only when configured",()=
   const h=setupUI();
   assert.equal(h.elements.get("g2bGoogleButton").googleButtonRendered,true);
   assert.equal(h.elements.get("g2bGoogleButton").googleConfig.locale,"ko");
-  assert.equal(h.elements.get("g2bGoogleLoginStatus").getAttribute?.("aria-live"),undefined);
+  assert.equal(h.elements.get("g2bGoogleLoginStatus")["aria-live"],"polite");
   assert.equal(h.window.g2bGoogleAdmin.isAdmin(),false);
   assert.ok(h.events.some(e=>e.type==="g2b-google-admin-updated"));
 });
@@ -106,7 +106,7 @@ test("authenticated mutations reach Worker separately from public GAS reads",()=
   assert.match(stars,/if\(googleAuth\)throw Error/);
   assert.match(notes,/googleAuth\.postRaw\('webNotes'/);
   assert.match(quote,/googleAuth\.postRaw\('quoteLink'/);
-  assert.match(stars,/endpoint\+'\\?tag='/);
+  assert.ok(stars.includes("endpoint+\'?tag=\'"));
   assert.match(notes,/fetchWebNotes\(endpoint\)/);
 });
 
