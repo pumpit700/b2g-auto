@@ -64,7 +64,8 @@ function g2bAdminKeywordRoute_(event, write) {
     }
     return json_({
       watch:g2bAdminKeywordRows_(book,'watch').values,
-      exclude:g2bAdminKeywordRows_(book,'exclude').values
+      exclude:g2bAdminKeywordRows_(book,'exclude').values,
+      version:config.revision
     });
   } catch (_) {
     return json_({error:503});
