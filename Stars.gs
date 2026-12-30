@@ -5,33 +5,9 @@ const MATCH = '4. 키워드 매칭 공고';
 const PROGRESS = ["확인중","견적중","영업보호걸림","투찰예정","보류","포기","입찰완료","결과대기중"];
 const HEAD = ['발굴 등록','발굴 진행상태','사업분야','세부분류','업무구분','공고/등록번호','사업명','핵심키워드','발주/수요기관','담당자','예산/추정가격','등록일시','마감/발주시기','규격서링크1','규격서링크2','규격서링크3','발굴 등록일','원본시트','링크'];
 
-function onOpen() {
-  SpreadsheetApp.getUi().createMenu('별표 관리').addItem('브라우저 등록 코드 발급', 'issueCode').addToUi();
-}
-
-function issueCode() {
-  const ui = SpreadsheetApp.getUi();
-  const book = SpreadsheetApp.getActiveSpreadsheet();
-  const owner = book.getOwner();
-  if (!owner || !owner.getEmail() || Session.getEffectiveUser().getEmail() !== owner.getEmail()) {
-    throw Error('관리자 시트 소유자만 코드를 발급할 수 있습니다.');
-  }
-  const sheet = book.getSheetByName(FAV);
-  if (!sheet) throw Error('5번 시트를 확인하세요.');
-  if (ui.alert('브라우저 등록', '새 코드를 발급하면 이전 브라우저의 변경 권한이 사라집니다. 계속할까요?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
-  const code = Utilities.getUuid() + Utilities.getUuid();
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    PropertiesService.getScriptProperties().setProperties({book:book.getId(), key:code, revision:Utilities.getUuid()});
-    CacheService.getScriptCache().remove('favorites-v2');
-  } finally { lock.releaseLock(); }
-  ui.showModalDialog(HtmlService.createHtmlOutput(
-    '<p>홈페이지 관리자 메뉴에만 입력하세요. 채팅이나 캡처로 공유하지 마세요.</p>' +
-    '<input readonly type="password" style="width:95%" value="' + code + '">' +
-    '<button onclick="const i=document.querySelector(\'input\');i.type=\'text\';i.select();const ok=document.execCommand(\'copy\');i.type=\'password\';this.innerText=ok?\'복사 완료\':\'다시 시도\'">등록 코드 복사</button>'
-  ).setHeight(155),'관리자 브라우저 등록');
-}
+// Google-only admin authentication: no per-browser registration code issuance.
+// A server-held HMAC secret will be provisioned through secure Script Properties
+// during the separately approved cutover. Existing server signatures are not browser credentials.
 
 function json_(data) {
   return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
