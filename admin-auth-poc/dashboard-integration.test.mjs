@@ -1,0 +1,118 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+const src=fs.readFileSync(new URL("./dashboard-auth.js",import.meta.url),"utf8");
+const root=new URL("../",import.meta.url);
+const read=(name)=>fs.readFileSync(new URL(name,root),"utf8");
+
+function setupUI(){
+  const elements=new Map();
+  class Element {
+    constructor(tag){this.tagName=tag;this.events={};this.children=[];this.hidden=false;this.style={};}
+    setAttribute(name,value){this[name]=value;}
+    append(...children){this.children.push(...children);}
+    after(el){this.following=el;}
+    addEventListener(name,cb){this.events[name]=cb;}
+    set id(name){this._id=name;elements.set(name,this);}
+    get id(){return this._id;}
+  }
+  const role=new Element("p");role.id="starRole";
+  const document={
+    head:new Element("head"),
+    createElement:tag=>new Element(tag),
+    getElementById:id=>elements.get(id)
+  };
+  const events=[],pageEvents={};
+  let callback;
+  const gis={
+    initialize(opts){callback=opts.callback;},
+    renderButton(el,config){el.googleButtonRendered=true;el.googleConfig=config;},
+    disableAutoSelect(){gis.disabled=true;}
+  };
+  const window={
+    __g2bGoogleAdminConfig:{clientId:"1234-test.apps.googleusercontent.com",workerUrl:"https://example.auth.workers.dev"},
+    google:{accounts:{id:gis}},
+    dispatchEvent(ev){events.push(ev);},
+    addEventListener(name,handler){pageEvents[name]=handler;}
+  };
+  let state={phase:"signed_out",authorized:false,email:"",expiresAt:0},onChange;
+  const proxyCalls=[];
+  const makeClient=({onChange:cb})=>{
+    onChange=cb;
+    return {
+      snapshot:()=>({...state}),
+      signedIn:()=>state.authorized,
+      async authenticate(token){assert.ok(token);state={phase:"administrator",authorized:true,email:"owner@example.com",expiresAt:Math.floor(Date.now()/1000)+3600};onChange();return {...state};},
+      async post(route,operation){proxyCalls.push({route,operation});return {ok:true};},
+      async postRaw(route,operation){proxyCalls.push({route,operation});return {ok:true};},
+      logout(){state={phase:"signed_out",authorized:false,email:"",expiresAt:0};onChange();}
+    };
+  };
+  vm.runInNewContext(src,{window,document,createAdminAuthClient:makeClient,CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},setTimeout:()=>1,clearTimeout:()=>{},Date,console});
+  return {window,document,events,role,elements,gis,proxyCalls,callback:()=>callback,loggedIn:()=>state.authorized};
+}
+
+test("dashboard adapter renders official Google button only when configured",()=>{
+  const h=setupUI();
+  assert.equal(h.elements.get("g2bGoogleButton").googleButtonRendered,true);
+  assert.equal(h.elements.get("g2bGoogleButton").googleConfig.locale,"ko");
+  assert.equal(h.elements.get("g2bGoogleLoginStatus").getAttribute?.("aria-live"),undefined);
+  assert.equal(h.window.g2bGoogleAdmin.isAdmin(),false);
+  assert.ok(h.events.some(e=>e.type==="g2b-google-admin-updated"));
+});
+
+test("official Google callback grants role only after verified client response",async()=>{
+  const h=setupUI();
+  await h.callback()({credential:"mock-signed-token"});
+  assert.equal(h.window.g2bGoogleAdmin.isAdmin(),true);
+  assert.equal(h.elements.get("g2bGoogleLogout").hidden,false);
+  assert.match(h.elements.get("g2bGoogleLoginStatus").textContent,/관리자 인증됨/);
+  assert.ok(h.events.some(e=>e.detail.authorized===true));
+  await h.window.g2bGoogleAdmin.post("stars",{id:"1:foo",active:true});
+  assert.equal(h.proxyCalls[0].route,"stars");
+});
+
+test("dashboard sign-out hides administration and blocks re-entry",async()=>{
+  const h=setupUI();
+  await h.callback()({credential:"mock-signed-token"});
+  h.elements.get("g2bGoogleLogout").events.click();
+  assert.equal(h.window.g2bGoogleAdmin.isAdmin(),false);
+  assert.equal(h.elements.get("g2bGoogleLogout").hidden,true);
+  assert.equal(h.gis.disabled,true);
+});
+
+test("Google integration branch preserves original mode when no build settings",()=>{
+  const py=read("scan_g2b_sheet.py");
+  assert.match(py,/GOOGLE_ADMIN_CLIENT_ID/);
+  assert.match(py,/GOOGLE_ADMIN_WORKER_URL/);
+  assert.match(py,/if admin_client_id:/);
+  assert.match(py,/if bool\(admin_client_id\) != bool\(admin_worker_url\):/);
+  assert.match(py,/client_js = client_js.replace\(marker, "function createAdminAuthClient", 1\)/);
+  assert.match(py,/star_script = "window.__g2bGoogleAdminConfig = "/);
+  assert.match(py,/stars\.js"\)\.read_text/);
+  assert.match(py,/with open\("index\.html"/);
+});
+
+test("authenticated mutations reach Worker separately from public GAS reads",()=>{
+  const stars=read("stars.js");
+  const notes=read("web_notes.js");
+  const quote=read("quote_embed.js");
+  assert.match(stars,/googleAuth\.postRaw\('stars'/);
+  assert.match(stars,/googleAuth\.postRaw\('g2bRefresh'/);
+  assert.match(stars,/googleAuth\.postRaw\('keywords'/);
+  assert.match(stars,/const googleAuth = window\.g2bGoogleAdmin/);
+  assert.match(stars,/if\(googleAuth\)throw Error/);
+  assert.match(notes,/googleAuth\.postRaw\('webNotes'/);
+  assert.match(quote,/googleAuth\.postRaw\('quoteLink'/);
+  assert.match(stars,/endpoint\+'\\?tag='/);
+  assert.match(notes,/fetchWebNotes\(endpoint\)/);
+});
+
+test("unverified keyword route remains server-side disabled in Worker Free",()=>{
+  const worker=read("admin-auth-poc/worker.mjs");
+  assert.match(worker,/ENABLE_KEYWORDS_PROXY !== "true"/);
+  assert.match(worker,/ENABLE_WRITE_PROXY !== "true"/);
+  assert.match(worker,/GAS_EXPECTED_ORIGIN/);
+});
