@@ -55,14 +55,14 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     }
   }
   const supportedRoutes=["stars","webNotes","g2bRefresh","quoteLink","keywords"];
-  async function postRaw(route,operation){
+  async function postRaw(route,operation,{signal}={}){
     const snapshot=current();
     if(!snapshot.authorized||!token)throw Error("administrator_required");
     if(!supportedRoutes.includes(route)||!operation||typeof operation!=="object"||Array.isArray(operation))
       throw Error("unsupported_admin_operation");
     const session=generation;
     const copied=token; // Only in-memory, only during this call.
-    const payload=await request("/v1/proxy",{credential:copied,route,operation});
+    const payload=await request("/v1/proxy",{credential:copied,route,operation},signal);
     if(session!==generation||!current().authorized)throw Error("administrator_signed_out");
     if(!payload||typeof payload!=="object"||Array.isArray(payload))
       throw Error("server_invalid_reply");
