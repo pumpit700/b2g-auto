@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관리자 Google 로그인 · 분리 테스트</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:18px;background:#f5f7fb;color:#233142;font:14px/1.55 system-ui,-apple-system,"Malgun Gothic",sans-serif}
+.card{width:min(100%,420px);background:white;border:1px solid #dfe6ed;border-radius:14px;box-shadow:0 10px 32px rgba(32,52,79,.08);padding:24px}
+.head{display:flex;align-items:center;gap:11px;padding-bottom:16px;border-bottom:1px solid #edf0f5}.shield{display:grid;place-items:center;width:38px;height:38px;background:#eaf3ff;color:#2563a6;border-radius:11px}.shield svg{width:20px}h1{font-size:18px;margin:0;line-height:1.3}p{margin:6px 0 0;color:#667789;font-size:13px}
+.content{padding:22px 0 12px}#googleButton{display:flex;justify-content:center;min-height:42px;margin:20px 0 14px}#status{font-size:13px;color:#516477;text-align:center;overflow-wrap:anywhere;min-height:36px}
+#status[data-status=error]{color:#b42318}#status[data-status=success]{color:#16803d}#status[data-status=warning]{color:#a05c0d}
+#identity{display:none;margin-top:14px;padding:12px 14px;border-radius:9px;background:#f5f8fb;font-size:13px;word-break:break-all}
+#identity b{display:block;margin-bottom:4px}#logout{display:none;margin-top:14px;width:100%;padding:10px 12px;border:1px solid #ccd6e0;background:#fff;color:#334358;border-radius:8px;font:inherit;cursor:pointer}
+.footer{border-top:1px solid #edf0f5;padding-top:14px;color:#667789;font-size:12px}code{background:#f0f3f8;border-radius:4px;padding:1px 4px}
+</style>
+</head>
+<body>
+<main class="card">
+  <header class="head">
+    <span class="shield" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+    <div><h1>관리자 Google 로그인</h1><p>공공조달·KOICA 공고 자동화 프로젝트</p></div>
+  </header>
+  <section class="content" aria-label="관리자 인증">
+    <p style="text-align:center">승인된 Google 계정만 관리자 기능을 사용할 수 있습니다.</p>
+    <div id="googleButton" aria-label="Google 로그인 버튼 표시 영역"></div>
+    <div id="status" role="status" aria-live="polite">설정 확인 중…</div>
+    <div id="identity"><b id="accountLabel"></b><span id="roleLabel"></span></div>
+    <button id="logout" type="button">로그아웃</button>
+  </section>
+  <footer class="footer">기존 브라우저 등록 코드와 운영 데이터는 변경하지 않는 독립 테스트 화면이야. 승인 전까지 실제 저장·삭제 기능과 연결하지 않아.</footer>
+</main>
+<script>
+// Public OAuth client ID and public Worker URL only. Never paste a private key here.
+const CONFIG = Object.freeze({
+  GOOGLE_CLIENT_ID: "SET_GOOGLE_OAUTH_WEB_CLIENT_ID",
+  WORKER_URL: "https://SET_WORKER_NAME.SET_ACCOUNT.workers.dev"
+});
+let credential = null; // In-memory only. Never store Google tokens in localStorage.
+const statusEl=document.getElementById('status');
+const identity=document.getElementById('identity');
+const logout=document.getElementById('logout');
+function report(message,level=''){statusEl.textContent=message;statusEl.dataset.status=level;}
+function configured(){
+  return CONFIG.GOOGLE_CLIENT_ID.endsWith('.apps.googleusercontent.com') &&
+    /^https:\/\/[A-Za-z0-9.-]+\.workers\.dev$/.test(CONFIG.WORKER_URL) &&
+    !CONFIG.WORKER_URL.includes('SET_');
+}
+async function onGoogleCredential(response){
+  credential = response.credential;
+  identity.style.display='none';logout.style.display='none';
+  report('Google 인증정보를 서버에서 검증 중…');
+  try{
+    const result=await fetch(CONFIG.WORKER_URL+'/v1/identity',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',
+      body:JSON.stringify({credential})
+    });
+    const body=await result.json();
+    if(!result.ok||!body.ok)throw Error('인증 검증 실패: '+(body.error||result.status));
+    document.getElementById('accountLabel').textContent=body.email||'Google 계정';
+    document.getElementById('roleLabel').textContent=body.authorized?'관리자 승인':'일반 조회 전용 · 승인되지 않은 계정';
+    identity.style.display='block';logout.style.display='block';
+    report(body.authorized?'Google 관리자 인증 성공 (테스트 전용)':'Google 계정 확인 완료 · 관리자 권한 없음',
+      body.authorized?'success':'warning');
+  }catch(e){credential=null;report(e.message||'로그인 서버 연결 실패','error');}
+}
+logout.addEventListener('click',()=>{
+  credential=null;identity.style.display='none';logout.style.display='none';
+  if(window.google?.accounts?.id)google.accounts.id.disableAutoSelect();
+  report('로그아웃했어. Google 계정을 선택해서 다시 로그인할 수 있어.');
+});
+if(!configured()){
+  report('테스트 준비 단계: Google OAuth 클라이언트 ID와 Worker URL이 아직 연결되지 않았어.','warning');
+}else{
+  const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;
+  script.onload=()=>{
+    if(!window.google?.accounts?.id){report('Google 로그인 라이브러리를 불러오지 못했어.','error');return;}
+    google.accounts.id.initialize({client_id:CONFIG.GOOGLE_CLIENT_ID,callback:onGoogleCredential,auto_select:false});
+    google.accounts.id.renderButton(document.getElementById('googleButton'),
+      {type:'standard',theme:'outline',size:'large',shape:'rectangular',text:'signin_with',width:285,locale:'ko'});
+    report('Google 계정을 선택하면 서버가 관리자 권한을 확인해.');
+  };
+  script.onerror=()=>report('Google 로그인 라이브러리를 불러오지 못했어.','error');
+  document.head.append(script);
+}
+</script>
+</body>
+</html>
