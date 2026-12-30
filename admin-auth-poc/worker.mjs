@@ -145,6 +145,13 @@ function validOperation(route, op) {
         typeof edit.title === "string" && edit.title.length <= 400 &&
         typeof edit.value === "string" && edit.value.length <= 200 &&
         (edit.kind !== "hide" || ["","1"].includes(edit.value)));
+  if (route === "keywords") {
+    return op.id === "1:keywords" && ["watch","exclude"].includes(op.kind) &&
+      typeof op.word === "string" && op.word.trim().length > 0 &&
+      op.word.length <= 100 && typeof op.active === "boolean" &&
+      typeof op.version === "string" && op.version.length <= 150 &&
+      only(["id","kind","word","active","version"]);
+  }
   if (route === "stars") {
     const validId=/^(?:[123]:[^\r\n]{1,148}|K:[0-9a-f]{64})$/.test(op.id);
     if (!validId || typeof op.version !== "string" || op.version.length > 150) return false;
@@ -164,8 +171,13 @@ async function proxyToAppsScript(env, origin, route, operation, fetcher) {
   if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(base) ||
       !env.HMAC_KEY || String(env.HMAC_KEY).length < 48)
     return {status: 503, body: {error: "proxy_not_configured"}};
+  // The live keyword Apps Script handler is not version-controlled here. Do
+  // not forward keyword writes until its actual deployed server contract is
+  // independently verified, even if the general admin proxy is enabled.
+  if (route === "keywords" && env.ENABLE_KEYWORDS_PROXY !== "true")
+    return {status: 503, body: {error: "keywords_proxy_unverified"}};
   if (!validOperation(route, operation)) return {status: 400, body: {error: "invalid_operation"}};
-  const routes = {stars: "", webNotes: "?action=webNotes", quoteLink: "?action=quoteLink", g2bRefresh: "?action=g2bRefresh"};
+  const routes = {stars: "", webNotes: "?action=webNotes", quoteLink: "?action=quoteLink", g2bRefresh: "?action=g2bRefresh", keywords: "?action=keywords"};
   if (!Object.prototype.hasOwnProperty.call(routes, route))
     return {status: 400, body: {error: "unsupported_route"}};
   // GAS currently pins its origin to the legacy GitHub Pages origin. The Google
