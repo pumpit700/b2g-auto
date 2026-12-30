@@ -157,7 +157,8 @@ test("unapproved routes (including keywords) cannot silently gain admin write ri
     GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
   const r=await check("/v1/proxy",{credential:credential(),route:"keywords",
     operation:{id:"1:keywords",active:true}},settings);
-  assert.equal(r.status,400);
+  assert.equal(r.status,503);
+  assert.equal(r.data.error,"keywords_proxy_unverified");
 });
 
 
@@ -217,7 +218,7 @@ test("administrator role does not allow bypass of operation restrictions",async(
     ["keywords",{id:"1:keywords",active:true}]
   ]){
     const r=await check("/v1/proxy",{credential:credential(),route,operation},settings,{fetchUpstream:upstream});
-    assert.equal(r.status,400,route+" "+JSON.stringify(operation));
+    assert.equal(r.status,route==="keywords"?503:400,route+" "+JSON.stringify(operation));
   }
   assert.equal(calls,0);
 });
@@ -252,4 +253,21 @@ test("Google verification cannot be bypassed by fake unsigned or HS256 JWT",asyn
   const wrongHeader=Buffer.from(JSON.stringify({alg:"HS256",kid:jwk.kid})).toString("base64url");
   const rogue=await check("/v1/identity",{credential:wrongHeader+"."+unsigned[1]+"."+unsigned[2]});
   assert.equal(rogue.status,401);
+});
+
+test("keyword writes are rejected by default, and malformed writes rejected even when enabled",async()=>{
+  const settings={...env,ENABLE_WRITE_PROXY:"true",ENABLE_KEYWORDS_PROXY:"true",
+    HMAC_KEY:"random-unit-test-".repeat(5),
+    GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
+  let called=0;
+  const upstream=async()=>{called++;throw Error("must not execute");};
+  for(const operation of [
+    {id:"1:keywords",kind:"watch",word:"",active:true,version:"v1"},
+    {id:"1:keywords",kind:"other",word:"example",active:true,version:"v1"},
+    {id:"1:keywords",kind:"watch",word:"example",active:true,version:"v1",url:"https://bad.example"}
+  ]){
+    const r=await check("/v1/proxy",{credential:credential(),route:"keywords",operation},settings,{fetchUpstream:upstream});
+    assert.equal(r.status,400);
+  }
+  assert.equal(called,0);
 });
