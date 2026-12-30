@@ -1437,7 +1437,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     changes_html = notice_changes_html(dashboard_state, tabs_dict.get("5. 발굴대상 사업", pd.DataFrame()).to_dict("records"), tabs_dict.get("3. 본규격"), tabs_dict.get("6. 낙찰결과"), exclude_keywords)
     market_json = json.dumps(market_payload(dashboard_state, today), ensure_ascii=False).replace("<", "\\u003c")
     bucket_json = json.dumps(BUCKETS, ensure_ascii=False)
-    refresh_json = json.dumps(status_payload(dashboard_state, today, koica_state), ensure_ascii=False).replace("<", "\\u003c")
+    refresh = status_payload(dashboard_state, today, koica_state)
+    refresh_json = json.dumps(refresh, ensure_ascii=False).replace("<", "\\u003c")
     g2b_label = html.escape(iso_label(dashboard_state.get("last_complete")))
     koica_label = html.escape(iso_label(koica_state.get("last_complete")))
     cell_links = cell_links or {}
@@ -3410,6 +3411,10 @@ function toggleLayout(){{
 </html>'''
     with open("index.html", "w", encoding="utf-8") as f:
         f.write(page)
+    # All three publishing workflows include share/. Publish only public timestamps.
+    marker = Path("share/refresh.json")
+    marker.parent.mkdir(exist_ok=True)
+    write_json(marker, {key: refresh[key] for key in ("attempt", "last", "koica")})
     print("   -> 통합 대시보드 index.html 생성 완료")
 
 

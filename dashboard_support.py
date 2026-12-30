@@ -538,4 +538,38 @@ function refreshNewBadges(){
 }
 window.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('.home-work .home-widget').forEach(box=>renderHomePage(box));renderMarket(7);refreshStatus();refreshNewBadges();});
 setInterval(()=>{refreshStatus();refreshNewBadges();},60000);
+// Check the small publication marker instead of downloading the full dashboard each minute.
+(()=>{
+ if(!/^https?:$/.test(location.protocol))return;
+ const keys=['attempt','last','koica'];
+ const stamp=(data,key)=>Date.parse(data[key])||0;
+ let checking=false, navigating=false, lastInput=0;
+ document.addEventListener('input',()=>{lastInput=Date.now();});
+ function busy(){
+   return document.hidden || Date.now()-lastInput<15000 ||
+     document.querySelector('#view-quote.active, #view-admin.active, dialog[open], .modal-bg.open, .manual-refresh-button:disabled, [aria-busy="true"]:not(#quoteFrameStatus)') ||
+     document.activeElement?.matches('input, textarea, select, [contenteditable="true"]');
+ }
+ async function check(){
+   if(checking||navigating||busy())return;
+   checking=true;
+   try{
+     const response=await fetch('share/refresh.json?t='+Date.now(),{cache:'no-store',signal:AbortSignal.timeout(12000)});
+     if(!response.ok)return;
+     const next=await response.json();
+     if(busy()||!keys.some(k=>stamp(next,k)>stamp(REFRESH_DATA,k)))return;
+     const page=new URL(location.href);
+     const version=keys.map(k=>stamp(next,k)).join('-');
+     if(page.searchParams.get('updated')===version)return;
+     page.searchParams.set('updated',version);
+     navigating=true;
+     location.replace(page.href);
+   }catch(_){ /* Keep the current data and retry on the next check. */ }
+   finally{checking=false;}
+ }
+ window.addEventListener('pageshow',check);
+ window.addEventListener('online',check);
+ document.addEventListener('visibilitychange',check);
+ setInterval(check,60000);
+})();
 '''
