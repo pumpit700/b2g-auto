@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '22'
       - name: Test JWT signatures, authorization and write isolation
-        run: node --test admin-auth-poc/worker.test.mjs admin-auth-poc/admin-client.test.mjs admin-auth-poc/dashboard-integration.test.mjs admin-auth-poc/gas-contract.test.mjs
+        run: node --test admin-auth-poc/worker.test.mjs admin-auth-poc/admin-client.test.mjs admin-auth-poc/dashboard-integration.test.mjs admin-auth-poc/gas-contract.test.mjs admin-auth-poc/keyword-route.test.mjs
       - name: Check generated dashboard Python syntax
         run: python3 -m py_compile scan_g2b_sheet.py
       - uses: actions/setup-python@v5
