@@ -44,6 +44,18 @@ assert "g2b-star-device-v1" not in readonly
 assert "starSetup" not in readonly and "starCode" not in readonly
 print("Google-only read-only dashboard generates without browser registration.")
 
+# Production rebuild must stop rather than silently dropping Google authentication.
+os.environ["GOOGLE_ADMIN_REQUIRED"] = "1"
+try:
+    build()
+except ValueError as exc:
+    assert "Google 관리자 인증 설정 누락" in str(exc)
+else:
+    raise AssertionError("Missing required Google administrator configuration was silently accepted")
+finally:
+    os.environ.pop("GOOGLE_ADMIN_REQUIRED", None)
+print("Missing administrator sign-in configuration correctly blocks production rebuild.")
+
 os.environ["GOOGLE_ADMIN_CLIENT_ID"] = "12345-review.apps.googleusercontent.com"
 os.environ["GOOGLE_ADMIN_WORKER_URL"] = "https://auth-review.workers.dev"
 new = build()
