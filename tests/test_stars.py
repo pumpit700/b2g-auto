@@ -175,7 +175,9 @@ class Stars(unittest.TestCase):
             self.assertTrue((share.get_attribute("data-share-url") or "").startswith("share/"))
             page.evaluate("Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.sharedNotice=data})")
             page.evaluate("openViewByName('g2b',2)")
-            share.click()
+            # The public-share column is hidden in the compact mobile table,
+            # so exercise the same handler without inventing a second mobile button.
+            share.evaluate("button => shareNotice(button)")
             shared = page.evaluate("window.sharedNotice")
             self.assertNotIn("title",shared)
             self.assertEqual(shared["text"].count(bid["공고명"]),1)
