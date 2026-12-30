@@ -519,6 +519,7 @@ class Stars(unittest.TestCase):
             star.click()
             expect(star).to_have_text('★')
             expect(admin.locator('#panel-4 [data-star="3:B1"]')).to_have_text('★')
+            expect(admin.locator('#starMessage')).to_contain_text('별표를 저장했습니다')
             self.assertEqual(call({'stats':True})['writes'], 1)
 
             viewer.reload()
