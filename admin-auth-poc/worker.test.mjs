@@ -10,7 +10,7 @@ const trustedOrigin = "https://bidradar.pages.dev";
 const env = Object.freeze({
   GOOGLE_CLIENT_ID: client, ADMIN_GOOGLE_SUBS: "owner-sub",
   ALLOWED_ORIGINS: "https://pumpit700.github.io,https://bidradar.pages.dev",
-  ENABLE_WRITE_PROXY: "false"
+  ENABLE_WRITE_PROXY: "false", GAS_EXPECTED_ORIGIN: "https://pumpit700.github.io"
 });
 beforeEach(() => clearKeyCacheForTests());
 
@@ -66,6 +66,7 @@ test("Google-signed owner credential receives administrator status",async()=>{
   assert.equal(res.data.authorized,true);
   assert.equal(res.data.email,"owner@example.com");
   assert.equal(res.data.sub,"owner-sub");
+  assert.ok(res.data.expiresAt>Math.floor(Date.now()/1000));
   assert.equal(res.response.headers.get("Cache-Control"),"no-store");
 });
 
@@ -124,7 +125,7 @@ test("enabled proxy signs only a fixed command with server-held HMAC key",async(
     const parsed=JSON.parse(init.body);
     const op=JSON.parse(parsed.message);
     assert.equal(op.id,"quote-link");
-    assert.equal(op.origin,trustedOrigin);
+    assert.equal(op.origin,"https://pumpit700.github.io");
     assert.ok(Math.abs(Date.now()/1000-op.time)<3);
     const expected=createHmac("sha256",secret).update(parsed.message).digest("base64");
     assert.equal(parsed.signature,expected);
@@ -157,4 +158,98 @@ test("unapproved routes (including keywords) cannot silently gain admin write ri
   const r=await check("/v1/proxy",{credential:credential(),route:"keywords",
     operation:{id:"1:keywords",active:true}},settings);
   assert.equal(r.status,400);
+});
+
+
+test("Google authorized-party and not-before claims are enforced",async()=>{
+  const now=Math.floor(Date.now()/1000);
+  const wrongParty=await check("/v1/identity",{credential:credential({azp:"another-client.apps.googleusercontent.com"})});
+  const future=await check("/v1/identity",{credential:credential({nbf:now+800})});
+  assert.equal(wrongParty.status,401);
+  assert.equal(future.status,401);
+});
+
+test("Worker never trusts a user-provided origin in server-to-server signatures",async()=>{
+  const settings={...env,ENABLE_WRITE_PROXY:"true",
+    HMAC_KEY:"random-unit-test-".repeat(5),
+    GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
+  const calls=[];
+  const upstream=async(url,init)=>{
+    const msg=JSON.parse(JSON.parse(init.body).message);
+    calls.push(msg);
+    return new Response(JSON.stringify({ok:true}),{status:200});
+  };
+  const r=await check("/v1/proxy",{credential:credential(),route:"quoteLink",
+    operation:{id:"quote-link"}},settings,{fetchUpstream:upstream});
+  assert.equal(r.status,200);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].origin,"https://pumpit700.github.io");
+  assert.equal(calls[0].id,"quote-link");
+  assert.equal(Object.hasOwn(calls[0],"credential"),false);
+});
+
+test("missing fixed GAS signing origin fails closed",async()=>{
+  const settings={...env,GAS_EXPECTED_ORIGIN:"",ENABLE_WRITE_PROXY:"true",
+    HMAC_KEY:"random-unit-test-".repeat(5),
+    GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
+  let calls=0;
+  const r=await check("/v1/proxy",{credential:credential(),route:"quoteLink",
+    operation:{id:"quote-link"}},settings,{fetchUpstream:async()=>{calls++;}});
+  assert.equal(r.status,503);
+  assert.equal(r.data.error,"gas_origin_not_configured");
+  assert.equal(calls,0);
+});
+
+test("administrator role does not allow bypass of operation restrictions",async()=>{
+  const settings={...env,ENABLE_WRITE_PROXY:"true",
+    HMAC_KEY:"random-unit-test-".repeat(5),
+    GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
+  let calls=0;
+  const upstream=async()=>{calls++;throw Error("must not execute");};
+  for(const [route,operation] of [
+    ["stars",{id:"3:R26BK01910001-000",active:true,status:"확인중",version:"v1"}],
+    ["stars",{id:"3:R26BK01910001-000",status:"서버삭제",version:"v1"}],
+    ["stars",{id:"3:foo\nbar",active:true,version:"v1"}],
+    ["stars",{id:"K:"+"a".repeat(64),active:true,version:"v1",plan:["x"]}],
+    ["g2bRefresh",{id:"1:manual-g2b",active:true,url:"https://attacker.invalid"}],
+    ["webNotes",{id:"1:web-notes",active:true,notesRevision:"v1",edits:[{kind:"hide",id:"3:R26BK01910001-000",value:"delete",title:"a"}]}],
+    ["webNotes",{id:"1:web-notes",active:true,notesRevision:"v1",edits:[{kind:"delete",id:"3:R26BK01910001-000",value:"1",title:"a"}]}],
+    ["keywords",{id:"1:keywords",active:true}]
+  ]){
+    const r=await check("/v1/proxy",{credential:credential(),route,operation},settings,{fetchUpstream:upstream});
+    assert.equal(r.status,400,route+" "+JSON.stringify(operation));
+  }
+  assert.equal(calls,0);
+});
+
+test("valid status update and KOICA edit use the existing GAS signing protocol",async()=>{
+  const settings={...env,ENABLE_WRITE_PROXY:"true",
+    HMAC_KEY:"random-unit-test-".repeat(5),
+    GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
+  const paths=[];
+  const upstream=async(url,init)=>{
+    paths.push(url);
+    const op=JSON.parse(JSON.parse(init.body).message);
+    assert.ok(["1:web-notes","3:R26BK01910001-000"].includes(op.id));
+    return new Response(JSON.stringify({ok:true}),{status:200});
+  };
+  const status=await check("/v1/proxy",{credential:credential(),route:"stars",
+    operation:{id:"3:R26BK01910001-000",version:"v1",status:"확인중"}},settings,{fetchUpstream:upstream});
+  const pmc=await check("/v1/proxy",{credential:credential(),route:"webNotes",
+    operation:{id:"1:web-notes",active:true,notesRevision:"v1",edits:[{kind:"pmc",id:"K:"+"a".repeat(64),title:"사업명",value:"수행기관"}]}},
+    settings,{fetchUpstream:upstream});
+  assert.equal(status.status,200);
+  assert.equal(pmc.status,200);
+  assert.ok(paths[0].endsWith("/exec"));
+  assert.ok(paths[1].endsWith("/exec?action=webNotes"));
+});
+
+test("Google verification cannot be bypassed by fake unsigned or HS256 JWT",async()=>{
+  const unsigned=credential().split(".");
+  const bad=unsigned[0]+"."+unsigned[1]+".";
+  const fake=await check("/v1/identity",{credential:bad});
+  assert.equal(fake.status,401);
+  const wrongHeader=Buffer.from(JSON.stringify({alg:"HS256",kid:jwk.kid})).toString("base64url");
+  const rogue=await check("/v1/identity",{credential:wrongHeader+"."+unsigned[1]+"."+unsigned[2]});
+  assert.equal(rogue.status,401);
 });
