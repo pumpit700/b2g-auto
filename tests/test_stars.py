@@ -499,18 +499,22 @@ class Stars(unittest.TestCase):
         endpoint = f'http://127.0.0.1:{server.server_port}'
         with patch.object(d,'STAR_API', endpoint):
             html=book.page()
+        site_app = Flask('google-admin-test-dashboard')
+        site_app.add_url_rule('/', view_func=lambda: html)
+        site_server = make_server('127.0.0.1', 0, site_app)
+        self.addCleanup(site_server.server_close)
+        self.addCleanup(site_server.shutdown)
+        threading.Thread(target=site_server.serve_forever, daemon=True).start()
 
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
-            site='http://127.0.0.1:8501/'
+            site=f'http://127.0.0.1:{site_server.server_port}/'
             viewer=browser.new_page(viewport={'width':900,'height':800})
-            viewer.route(site+'**', lambda r:r.fulfill(content_type='text/html',body=html))
             viewer.goto(site+'#g2b-2')
             expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_be_disabled()
             expect(viewer.locator('#starRole')).to_contain_text('보기 전용')
 
             admin=browser.new_page(viewport={'width':1440,'height':900})
-            admin.route(site+'**',lambda r:r.fulfill(content_type='text/html',body=html))
             install_mock_google_admin(admin,endpoint,secret)
             admin.goto(site+'#g2b-2')
             expect(admin.locator('#starRole')).to_contain_text('Google 관리자 인증 완료')
