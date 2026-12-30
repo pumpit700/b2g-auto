@@ -480,7 +480,7 @@ class Stars(unittest.TestCase):
         self.addCleanup(proc.terminate)
 
         def call(payload):
-            proc.stdin.write(json.dumps(payload) + '\\n')
+            proc.stdin.write(json.dumps(payload) + '\n')
             proc.stdin.flush()
             result = proc.stdout.readline()
             self.assertTrue(result, 'Apps Script test process unexpectedly terminated')
