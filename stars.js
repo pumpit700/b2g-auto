@@ -140,9 +140,19 @@
   const supportsProgress = () => Array.isArray(state?.statusOptions) && progressOptions.every(s=>state.statusOptions.includes(apiProgress(s)));
 
   const webNotes = typeof createWebNotes === 'function' ? createWebNotes({endpoint,signed,notify}) : null;
+  // The mobile menu is a registration/status entry, not an authorization grant.
+  function showAdminEntry() {
+    const footer=byId('adminMenuFooter');
+    if (!footer) return;
+    const mobile=document.documentElement.dataset.layout!=='pc' &&
+      (layoutIsMobile(1024) || window.matchMedia('(pointer: coarse)').matches);
+    footer.hidden=!(isAdmin() || mobile);
+  }
+  window.addEventListener('resize',showAdminEntry);
   function showAccess() {
     const admin = isAdmin();
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
+    showAdminEntry();
     quoteAccess(admin, !liveReady && !!device?.key && !connectionError);
     webNotes?.access(admin,state);
     const code = byId('starCode');

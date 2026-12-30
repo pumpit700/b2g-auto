@@ -2616,6 +2616,21 @@ html[data-favorites-state="error"] :is(#favMetric,#home-fav)::after { content:"�
 
 {THEME_CSS}
 {design_css}
+@media (max-width:1024px), (pointer:coarse) {{
+  html:not([data-layout="pc"]) #sidebar {{
+    bottom:auto; height:100vh; height:100dvh; max-height:100dvh;
+    padding-bottom:max(16px, env(safe-area-inset-bottom, 0px));
+    overflow-y:auto; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch;
+  }}
+  html:not([data-layout="pc"]) #adminMenuFooter {{
+    margin-top:6px; padding-top:6px; flex-shrink:0;
+  }}
+  html:not([data-layout="pc"]) #adminMenuFooter .nav-btn {{
+    margin:2px 0; padding:10px 12px;
+  }}
+  html:not([data-layout="pc"]) #adminMenuFooter .nav-btn,
+  html:not([data-layout="pc"]) #adminMenuFooter .nav-btn > span {{font-size:14px;}}
+}}
 .new-badge[hidden] {{ display:none!important; }}
 html[data-restoring-view] body {{opacity:0!important;}}
 </style>
@@ -2675,7 +2690,7 @@ function toggleLayout(){{
   <button class="nav-btn" data-view="calendar" onclick="openView('calendar', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18"/></svg><span>일정 캘린더</span></button>
   <button class="nav-btn" data-view="stats" onclick="openView('stats', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18 M7 16v-5 M12 16V6 M17 16v-8"/></svg><span>낙찰 통계</span></button>
   <button class="nav-btn" type="button" id="quoteMenu" data-view="quote" data-admin-only hidden><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z M8 7h8 M8 11h1 M12 11h1 M16 11h.1 M8 15h1 M12 15h1 M16 15h.1 M8 18h1 M12 18h1 M16 18h.1"/></svg><span>견적관리</span></button>
-  <div class="sidebar-footer" data-admin-only {"hidden" if live else ""}>
+  <div class="sidebar-footer" id="adminMenuFooter" data-admin-only {"hidden" if live else ""}>
     <button class="nav-btn" data-view="admin" onclick="openView('admin', this)"><svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4M5 5l3 3m8 8 3 3M19 5l-3 3M8 16l-3 3"/></svg><span>관리자 메뉴</span></button>
   </div>
 </nav>
