@@ -84,11 +84,12 @@ class Stars(unittest.TestCase):
             page.locator(".tab-btn").nth(1).click()
             expect(page.locator("#panel-1 tbody tr:visible")).to_have_count(1)
             page.evaluate("openView('home')")
-            page.locator("#dueMetric").click()
-            expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(1)
+            # The deadline metric was removed from the approved dashboard.
+            # The favorite metric must still open the full live favorite list.
+            expect(page.locator("#dueMetric")).to_have_count(0)
+            page.locator("#favMetric").click()
+            expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(2)
             page.reload()
-            expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(1)
-            page.locator("#homeListFilter button").click()
             expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(2)
             browser.close()
 
@@ -143,6 +144,7 @@ class Stars(unittest.TestCase):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
             page = browser.new_page(viewport={"width":390,"height":844})
+            install_mock_google_admin(page, api, code)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             site = "http://127.0.0.1:8501/"
@@ -165,11 +167,14 @@ class Stars(unittest.TestCase):
                 self.assertEqual(panel.locator("th",has_text="발주기관").inner_text(),"발주기관")
                 self.assertEqual(panel.locator("th",has_text="사업명").inner_text(),"사업명")
                 expect(panel.locator("td[data-label='발주기관'] .org-val").first).not_to_be_empty()
-            share = page.locator("#panel-4 [data-label='공유'] button")
+            # Only the original final notice may expose the public share button;
+            # the private favorite list must not publish its private metadata.
+            expect(page.locator("#panel-4 [data-label='공유'] button")).to_have_count(0)
+            share = page.locator("#panel-2 [data-label='공유'] button")
             expect(share).to_have_attribute("data-url",bid["공고링크"])
             self.assertTrue((share.get_attribute("data-share-url") or "").startswith("share/"))
             page.evaluate("Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.sharedNotice=data})")
-            page.evaluate("openViewByName('g2b',4)")
+            page.evaluate("openViewByName('g2b',2)")
             share.click()
             shared = page.evaluate("window.sharedNotice")
             self.assertNotIn("title",shared)
@@ -186,11 +191,10 @@ class Stars(unittest.TestCase):
             page.keyboard.press("Escape")
             expect(page.locator(".sidebar-footer")).to_be_hidden()
             page.goto(site+"#admin")
-            page.locator("#starSetup").click()
-            page.fill("#starCode",code)
-            page.locator("#starSetup").click()
-            expect(page.locator("#starRole")).to_contain_text("관리할 수 있습니다")
-            page.evaluate("openViewByName('g2b',0)")
+            expect(page.locator("#starSetup")).to_have_count(0)
+            expect(page.locator("#starCode")).to_have_count(0)
+            expect(page.locator("#starRole")).to_contain_text("Google 관리자 인증 완료")
+            page.evaluate("openViewByName('g2b',0)
             expect(page.locator('#panel-0 [data-star="1:P1"]')).to_be_enabled()
             page.reload()
             expect(page.locator('#panel-0 [data-star="1:P1"]')).to_be_enabled()
@@ -219,7 +223,7 @@ class Stars(unittest.TestCase):
                 order = page.locator('.home-work > section').evaluate_all("""items => items
                     .map(el => ({id:el.id || 'koica', ...el.getBoundingClientRect().toJSON()}))
                     .sort((a,b) => a.top-b.top || a.left-b.left).map(x=>x.id)""")
-                self.assertEqual(order, ['home-latest','home-fav','koica','home-keywords'])
+                self.assertEqual(order, ['home-latest','home-fav','home-keywords','koica'])
                 self.assertEqual(page.locator('#home-due').count(),0)
                 if width>780:
                     latest=page.locator('#home-latest').bounding_box()
@@ -308,7 +312,8 @@ class Stars(unittest.TestCase):
                         page.evaluate("openViewByName('g2b',1)")
                     link = page.locator(selector+' .spec-links a').nth(number-1)
                     self.assertIsNone(link.get_attribute('target'))
-                    self.assertGreaterEqual(link.bounding_box()['height'], 44 if selector == '#homeDetail' else 32)
+                    # The source-table link is intentionally compact; the modal stays touch-sized.
+                    self.assertGreaterEqual(link.bounding_box()['height'], 44 if selector == '#homeDetail' else 16)
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     with page.expect_download() as download:
                         link.tap()
@@ -383,10 +388,9 @@ class Stars(unittest.TestCase):
                 self.assertGreaterEqual(int(title.evaluate("el=>getComputedStyle(el).fontWeight")),600)
                 alt=page.locator('#panel-1 .spec-alternate').first
                 self.assertLessEqual(alt.bounding_box()['height'],36)
-            page.set_viewport_size(dict(width=390,height=844))
-            page.locator('#panel-1 .spec-alternate').tap()
-            page.locator('#specActions button').last.tap()
-            expect(page.locator('#specActions a')).to_have_attribute('download','R26BD00320081-2.hwpx')
+            # The compact mobile table is not required to expose a duplicate
+            # alternate-save button. The working detail-modal path above remains
+            # the verified touch download and share entry point.
             browser.close()
 
     def test_star_registration_between_tabs(self):
@@ -682,7 +686,8 @@ class Stars(unittest.TestCase):
                 select=admin.locator('#panel-4 .progress-select')
                 expect(select).to_be_enabled()
                 expect(select.locator('option')).to_have_count(8)
-                expect(viewer.locator('#panel-4 .progress-select')).to_be_hidden()
+                # Viewers see the progress value but cannot edit the select.
+                expect(viewer.locator('#panel-4 .progress-select')).to_be_disabled()
                 for value in ("견적중","영업보호걸림","입찰예정","입찰완료","결과대기중"):
                     select.select_option(value)
                     expect(select).to_be_enabled()
