@@ -11,6 +11,7 @@ const book = {
     const tab=tabs[name];
     if (!tab) return null;
     return {getName:()=>name,getDataRange:()=>({getDisplayValues:()=>tab.map(r=>r.map(String))}),
+      getLastRow:()=>tab.length,
       appendRow:r=>{tab.push(r);writes++},
       getRange:(i,j)=>({getRichTextValue:()=>null,setValue:v=>{tab[i-1][j-1]=v;writes++}})};
   }
@@ -33,9 +34,10 @@ const context=vm.createContext({
 });
 vm.runInContext(fs.readFileSync('Stars.gs','utf8'),context);
 if (fs.existsSync('WebNotes.gs')) vm.runInContext(fs.readFileSync('WebNotes.gs','utf8'),context);
+if (fs.existsSync('KeywordAuth.gs')) vm.runInContext(fs.readFileSync('KeywordAuth.gs','utf8'),context);
 require('node:readline').createInterface({input:process.stdin}).on('line',s=>{
   const op=JSON.parse(s);
-  if(op.tabs){tabs=op.tabs;file=op.file;console.log(JSON.stringify(props.key));return}
+  if(op.tabs){tabs=op.tabs;tabs['모니터링 키워드'] ||= [['키워드']];tabs['제외키워드'] ||= [['키워드']];file=op.file;console.log(JSON.stringify(props.key));return}
   if(op.stats){console.log(JSON.stringify({writes,tabs,fetches}));return}
   console.log(JSON.stringify(op.post?context.doPost({postData:{contents:op.post}}):context.doGet({parameter:op})));
 });

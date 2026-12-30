@@ -30,7 +30,7 @@ function webNotesVerify_(e, config) {
     let diff=0;for(let i=0;i<expected.length;i++) diff|=expected.charCodeAt(i)^signature.charCodeAt(i);
     if(diff) return null;
     const op=JSON.parse(message);
-    if(op.id!=='1:web-notes'||op.active!==true||op.origin!=='https://pumpit700.github.io'||!Number.isInteger(op.time)||Math.abs(Date.now()/1000-op.time)>90||typeof op.notesRevision!=='string'||!Array.isArray(op.edits)||!op.edits.length||op.edits.length>300) return null;
+    if(op.id!=='1:web-notes'||op.active!==true||op.origin!==GOOGLE_ADMIN_ORIGIN||!Number.isInteger(op.time)||Math.abs(Date.now()/1000-op.time)>90||typeof op.notesRevision!=='string'||!Array.isArray(op.edits)||!op.edits.length||op.edits.length>300) return null;
     const unique=new Set();
     for(const v of op.edits){
       if(!v||!['hide','pmc'].includes(v.kind)||!webNotesId_(v.id,v.kind)||typeof v.title!=='string'||v.title.length>400||typeof v.value!=='string'||v.value.length>200||v.kind==='hide'&&!['','1'].includes(v.value)||unique.has(v.kind+'|'+v.id))return null;

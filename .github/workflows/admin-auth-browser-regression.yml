@@ -1,0 +1,48 @@
+name: Google Admin Browser Regression (No Deploy)
+on:
+  push:
+    branches:
+      - feature/free-google-admin-auth-poc
+    paths:
+      - '.github/workflows/admin-auth-browser-regression.yml'
+      - 'tests/apps_script.cjs'
+      - 'tests/google_admin_mock.py'
+      - 'tests/test_stars.py'
+      - 'tests/test_long_watch.py'
+      - 'tests/test_web_notes_ui.py'
+      - 'Stars.gs'
+      - 'KeywordAuth.gs'
+      - 'WebNotes.gs'
+      - 'stars.js'
+      - 'web_notes.js'
+      - 'scan_g2b_sheet.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install test dependencies
+        run: |
+          pip install requests pandas gspread google-auth google-generativeai openpyxl holidays flask playwright
+          python -m playwright install --with-deps chromium
+      - name: Google-only administrator browser regression
+        env:
+          PYTHONPATH: tests
+        run: |
+          python -m unittest -v \
+            test_stars.Stars.test_star_registration_between_tabs \
+            test_stars.Stars.test_google_admin_star_write \
+            test_long_watch.Watch.test_real_generated_desktop_mobile_after_recent_rows_expired \
+            test_web_notes_ui.WebNotesUI.test_desktop_admin_and_viewer

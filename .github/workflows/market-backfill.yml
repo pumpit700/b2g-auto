@@ -69,6 +69,9 @@ jobs:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          GOOGLE_ADMIN_CLIENT_ID: ${{ vars.GOOGLE_ADMIN_CLIENT_ID }}
+          GOOGLE_ADMIN_WORKER_URL: ${{ vars.GOOGLE_ADMIN_WORKER_URL }}
+          GOOGLE_ADMIN_REQUIRED: '1'
         run: python scan_g2b_sheet.py
 
       - name: Check for dashboard changes

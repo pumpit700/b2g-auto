@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>관리자 Google 로그인 · 분리 테스트</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:18px;background:#f5f7fb;color:#233142;font:14px/1.55 system-ui,-apple-system,"Malgun Gothic",sans-serif}
+.card{width:min(100%,420px);background:white;border:1px solid #dfe6ed;border-radius:14px;box-shadow:0 10px 32px rgba(32,52,79,.08);padding:24px}
+.head{display:flex;align-items:center;gap:11px;padding-bottom:16px;border-bottom:1px solid #edf0f5}.shield{display:grid;place-items:center;width:38px;height:38px;background:#eaf3ff;color:#2563a6;border-radius:11px}.shield svg{width:20px}h1{font-size:18px;margin:0;line-height:1.3}p{margin:6px 0 0;color:#667789;font-size:13px}
+.content{padding:22px 0 12px}#googleButton{display:flex;justify-content:center;min-height:42px;margin:20px 0 14px}#status{font-size:13px;color:#516477;text-align:center;overflow-wrap:anywhere;min-height:36px}
+#status[data-status=error]{color:#b42318}#status[data-status=success]{color:#16803d}#status[data-status=warning]{color:#a05c0d}
+#identity{display:none;margin-top:14px;padding:12px 14px;border-radius:9px;background:#f5f8fb;font-size:13px;word-break:break-all}
+#adminSubRow[hidden]{display:none!important}
+#identity b{display:block;margin-bottom:4px}#logout{display:none;margin-top:14px;width:100%;padding:10px 12px;border:1px solid #ccd6e0;background:#fff;color:#334358;border-radius:8px;font:inherit;cursor:pointer}
+.footer{border-top:1px solid #edf0f5;padding-top:14px;color:#667789;font-size:12px}code{background:#f0f3f8;border-radius:4px;padding:1px 4px}
+</style>
+</head>
+<body>
+<main class="card">
+  <header class="head">
+    <span class="shield" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 5v6c0 5 3.5 8.5 8 11 4.5-2.5 8-6 8-11V5Z"/><path d="m9 12 2 2 4-4"/></svg></span>
+    <div><h1>관리자 Google 로그인</h1><p>공공조달·KOICA 공고 자동화 프로젝트</p></div>
+  </header>
+  <section class="content" aria-label="관리자 인증">
+    <p style="text-align:center">승인된 Google 계정만 관리자 기능을 사용할 수 있습니다.</p>
+    <div id="googleButton" aria-label="Google 로그인 버튼 표시 영역"></div>
+    <div id="status" role="status" aria-live="polite">설정 확인 중…</div>
+    <div id="identity"><b id="accountLabel"></b><span id="roleLabel"></span><div id="adminSubRow" hidden style="margin-top:10px;display:grid;gap:6px"><small>Google 계정 식별 ID (관리자 등록에 사용)</small><code id="adminSub" style="overflow-wrap:anywhere"></code><button type="button" id="copyAdminSub" style="width:100%;padding:8px;background:#fff;border:1px solid #ccd6e0;border-radius:7px;cursor:pointer">식별 ID 복사</button></div></div>
+    <button id="logout" type="button">로그아웃</button>
+  </section>
+  <footer class="footer">운영 환경과 분리된 Google 전용 로그인 시험 화면이야. 실제 시트 저장·삭제 기능과 연결하지 않아.</footer>
+</main>
+<script type="module">
+import {createAdminAuthClient} from "./admin-client.mjs";
+// Only public OAuth client identifier and Worker URL should be entered here.
+const CONFIG = Object.freeze({
+  GOOGLE_CLIENT_ID: "SET_GOOGLE_OAUTH_WEB_CLIENT_ID",
+  WORKER_URL: "https://SET_WORKER_NAME.SET_ACCOUNT.workers.dev"
+});
+const statusEl=document.getElementById("status");
+const identity=document.getElementById("identity");
+const logout=document.getElementById("logout");
+const label=document.getElementById("accountLabel");
+const role=document.getElementById("roleLabel");
+const subRow=document.getElementById("adminSubRow");
+const subField=document.getElementById("adminSub");
+document.getElementById("copyAdminSub").addEventListener("click",async()=>{
+  if(!subField.textContent)return;
+  try{await navigator.clipboard.writeText(subField.textContent);
+    report("계정 식별 ID를 복사했어. Cloudflare 관리자 승인 설정(ADMIN_GOOGLE_SUBS)에 붙여넣으세요.","success");}
+  catch(_){report("복사 권한이 제한되어 있어. 식별 ID를 직접 선택해서 복사해 주세요.","warning");}
+});
+const report=(message,level="")=>{statusEl.textContent=message;statusEl.dataset.status=level;};
+const configured=()=>CONFIG.GOOGLE_CLIENT_ID.endsWith(".apps.googleusercontent.com") &&
+ /^https:\/\/[A-Za-z0-9.-]+\.workers\.dev$/.test(CONFIG.WORKER_URL) &&
+ !CONFIG.GOOGLE_CLIENT_ID.includes("SET_") && !CONFIG.WORKER_URL.includes("SET_");
+if(!configured()){
+  report("시험 환경 미설정: Google OAuth 클라이언트와 무료 Worker 서버가 연결되기 전이야.","warning");
+}else{
+  const auth=createAdminAuthClient({workerUrl:CONFIG.WORKER_URL,onChange(snapshot){
+    if(snapshot.phase==="administrator"||snapshot.phase==="read_only"){
+      label.textContent=snapshot.email||"Google 계정";
+      role.textContent=snapshot.authorized?"관리자 승인":"일반 조회 전용 · 승인되지 않은 계정";
+      subField.textContent=snapshot.sub||"";
+      subRow.hidden=!snapshot.sub;
+      identity.style.display="block";
+      logout.style.display="block";
+      report(snapshot.authorized?"Google 관리자 인증 성공 (독립 테스트)":"계정 확인 완료 · 관리자 권한 없음",
+        snapshot.authorized?"success":"warning");
+    }else{
+      identity.style.display="none";
+      subRow.hidden=true;
+      subField.textContent="";
+      logout.style.display="none";
+    }
+  }});
+  async function handleCredential(credential){
+    report("Google 계정 인증정보 검증 중…");
+    try{await auth.authenticate(credential);}
+    catch(error){report(error.message==="auth_unavailable"?"인증 서버 연결 실패 · 기존 운영 권한은 유지됩니다.":"Google 로그인 검증 실패: "+error.message,"error");}
+  }
+  logout.addEventListener("click",()=>{
+    auth.logout();
+    window.google?.accounts?.id?.disableAutoSelect?.();
+    report("이 페이지의 관리자 로그인 상태를 해제했어.");
+  });
+  const script=document.createElement("script");
+  script.src="https://accounts.google.com/gsi/client";
+  script.async=true;
+  script.onload=()=>{
+    if(!window.google?.accounts?.id){report("Google 로그인 도구를 불러오지 못했어.","error");return;}
+    google.accounts.id.initialize({
+      client_id:CONFIG.GOOGLE_CLIENT_ID,
+      callback:response=>handleCredential(response.credential),
+      auto_select:false
+    });
+    google.accounts.id.renderButton(document.getElementById("googleButton"),
+      {type:"standard",theme:"outline",size:"large",shape:"rectangular",text:"signin_with",width:285,locale:"ko"});
+    report("Google 계정 선택 후 서버에서 관리자 권한을 확인합니다.");
+  };
+  script.onerror=()=>report("Google 로그인 도구를 불러오지 못했어.","error");
+  document.head.append(script);
+}
+</script>
+</body>
+</html>

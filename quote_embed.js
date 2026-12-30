@@ -1,5 +1,5 @@
 // Reuse the existing signed address lookup. Do not store private data or URL in GitHub.
-function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
+function installQuoteEmbed({isAdmin, endpoint, notify}) {
   const menu=document.getElementById('quoteMenu'), view=document.getElementById('view-quote');
   if(!menu||!view||window.top!==window)return ()=>{};
   const frame=document.getElementById('quoteFrame'), status=document.getElementById('quoteFrameStatus');
@@ -13,7 +13,7 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
   function reset(){
     lookup=null;++sequence;clearTimeout(timeout);loading=ready=attempted=false;address='';source=null;nonce='';
     frame.hidden=true;frame.style.visibility='hidden';frame.removeAttribute('src');fallback.hidden=true;fallback.removeAttribute('href');
-    retryButton.hidden=true;status.hidden=false;status.removeAttribute('aria-busy');status.textContent=mobile()?'모바일·태블릿은 이 브라우저를 관리자 기기로 등록한 뒤 사용할 수 있습니다.':'등록된 관리자 기기에서만 열 수 있습니다.';
+    retryButton.hidden=true;status.hidden=false;status.removeAttribute('aria-busy');status.textContent='Google 계정 로그인 후 견적관리 접근 권한을 확인할 수 있습니다.';
   }
   function error(message){
     loading=false;clearTimeout(timeout);retryButton.hidden=false;status.removeAttribute('aria-busy');status.hidden=false;status.textContent=message;
@@ -42,10 +42,10 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
   let lookup=null;
   async function resolveAddress(){
     try{
-      const options=await signed({id:'quote-link'});
-      const response=await fetch(endpoint+'?action=quoteLink',{...options,credentials:'omit',cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(30000)});
-      const data=await response.json();
-      if(!response.ok||!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
+      const googleAuth=window.g2bGoogleAdmin?.enabled ? window.g2bGoogleAdmin : null;
+      if(!googleAuth?.isAdmin())throw Error('Google 관리자 인증이 필요합니다.');
+      const data=await googleAuth.postRaw('quoteLink',{id:'quote-link'});
+      if(!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
       return data;
     }catch(failure){return {failure};}
   }
@@ -75,7 +75,7 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
     if(admin){connect();return;}
     if(attempted||lookup)reset();
     if(mobile()&&!checking){
-      status.textContent='관리자 메뉴에서 이 브라우저의 등록 상태를 확인하세요.';
+      status.textContent='Google 계정으로 관리자 로그인을 확인하세요.';
     }
     if(active()&&menu.hidden)openView('home');
   };

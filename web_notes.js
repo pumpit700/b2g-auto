@@ -9,7 +9,7 @@ async function fetchWebNotes(endpoint){
   return null;
 }
 // Hide/restore data is shared by every device; management controls and PMC editing stay PC-only.
-function createWebNotes({endpoint,signed,notify}) {
+function createWebNotes({endpoint,notify}) {
   const mq=matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)');
   const pc=()=>mq.matches&&document.documentElement.dataset.layout!=='mobile';
   const scopes={'#view-g2b':'g2b','#view-changes':'changes','#view-koica':'koica'};
@@ -82,7 +82,10 @@ function createWebNotes({endpoint,signed,notify}) {
   function save(edits){
     if(!pc()||!admin||!ready||!edits.length)return false;
     if(edits.length>300){notify('한 번에 최대 300건까지 선택하세요.',4000);return false;}
-    writeEpoch++;queue.push(edits);clear();projectEdits();
+    writeEpoch++;
+    // Split bulk edits so the signed Google Worker + Apps Script request stays within free limits.
+    for(let i=0;i<edits.length;i+=40)queue.push(edits.slice(i,i+40));
+    clear();projectEdits();
     if(!busy){
       busy=true;
       // The dashboard auto-reload also checks aria-busy before navigating.
@@ -97,10 +100,9 @@ function createWebNotes({endpoint,signed,notify}) {
     try{
       while(queue.length){
         if(!admin)throw Error();
-        const options=await signed({id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]});
-        const response=await fetch(endpoint+'?action=webNotes',{...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(20000)});
-        if(!response.ok)throw Error();
-        const data=await response.json();
+        const googleAuth=window.g2bGoogleAdmin?.enabled ? window.g2bGoogleAdmin : null;
+        if(!googleAuth?.isAdmin())throw Error('Google 관리자 인증이 필요합니다.');
+        const data=await googleAuth.postRaw('webNotes',{id:'1:web-notes',active:true,notesRevision:revision,edits:queue[0]});
         if(data.error){
           error=({422:'관심사업은 숨길 수 없습니다.',409:'다른 기기에서 변경했습니다.',403:'관리자 등록 상태를 확인하세요.'})[data.error]||'';
           throw Error();

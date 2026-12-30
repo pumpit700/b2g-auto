@@ -2,18 +2,16 @@
   const endpoint = dashboardApi;
   const byId = id => document.getElementById(id);
   const role = byId('starRole');
-  const setup = byId('starSetup');
   const retry = byId('starRetry');
-  let storage = 'loading', connectionError = '', readId = 0;
+  let connectionError = '';
   const status = document.createElement('div');
   status.id = 'starMessage';
   status.setAttribute('role', 'status');
   status.hidden = true;
   document.body.append(status);
-  let state, device, etag, timer, hideTimer, busy = false, failures = 0;
+  let state, etag, timer, hideTimer, busy = false, failures = 0;
   let pending = null, readController;
-  // Only display data is restored. Device approval and write revision always
-  // come from a fresh full server response, never from browser storage.
+  // Only public display data may be cached. Google account authorization is never stored locally.
   const snapshotKey = 'g2b-stars-confirmed-v1:' + endpoint;
   const snapshotFields = ['발굴 진행상태','사업분야','세부분류','업무구분','공고/등록번호','사업명','핵심키워드','발주/수요기관','담당자','예산/추정가격','등록일시','마감/발주시기','규격서링크1','규격서링크2','규격서링크3','발굴 등록일','원본시트','링크'];
   let liveReady = false, requestGeneration = 0, observedSnapshotToken = '', externalConfirmation = false;
@@ -108,30 +106,11 @@
     if (delay) hideTimer = setTimeout(() => status.hidden = true, delay);
   }
 
-  const encode = data => btoa(String.fromCharCode(...new Uint8Array(data)));
-  function keyStore(create) {
-    return new Promise((resolve, reject) => {
-      const open = indexedDB.open('g2b-star-device-v1', 1);
-      open.onupgradeneeded = () => open.result.createObjectStore('device');
-      open.onerror = () => reject(open.error);
-      open.onsuccess = () => {
-        const db = open.result;
-        const tx = db.transaction('device', create ? 'readwrite' : 'readonly');
-        const store = tx.objectStore('device');
-        const request = store.get('key');
-        let keys;
-        request.onsuccess = () => {
-          keys = create || request.result;
-          if (create) store.put(create, 'key');
-        };
-        tx.oncomplete = () => { db.close(); resolve(keys); };
-        tx.onabort = () => { db.close(); reject(tx.error); };
-      };
-    });
-  }
-
-  const isAdmin = () => Boolean(liveReady && device?.key && state?.device && device.fingerprint === state.device);
-  const quoteAccess=installQuoteEmbed({isAdmin,signed,endpoint,notify});
+  const googleAuth = window.g2bGoogleAdmin?.enabled ? window.g2bGoogleAdmin : null;
+  const isAdmin = () => Boolean(liveReady && googleAuth?.isAdmin());
+  // No registered-device or legacy administrator fallback.
+  window.addEventListener('g2b-google-admin-updated',() => {if(state)paint();else showAccess();});
+  const quoteAccess=installQuoteEmbed({isAdmin,endpoint,notify});
   const progressOptions = ["확인중","견적중","영업보호걸림","입찰예정","보류","포기","입찰완료","결과대기중"];
   const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
   const normalizeProgress = s => s === '영업보호 걸림' ? '영업보호걸림' : s === '투찰예정' ? '입찰예정' : String(s || '');
@@ -139,101 +118,32 @@
   const apiProgress = s => s === '입찰예정' && !state?.statusOptions?.includes(s) ? '투찰예정' : s;
   const supportsProgress = () => Array.isArray(state?.statusOptions) && progressOptions.every(s=>state.statusOptions.includes(apiProgress(s)));
 
-  const webNotes = typeof createWebNotes === 'function' ? createWebNotes({endpoint,signed,notify}) : null;
-  // The mobile menu is a registration/status entry, not an authorization grant.
+  const webNotes = typeof createWebNotes === 'function' ? createWebNotes({endpoint,notify}) : null;
+  // Google account authentication is required on every device; this is only a navigation entry.
   function showAdminEntry() {
     const footer=byId('adminMenuFooter');
     if (!footer) return;
     const mobile=document.documentElement.dataset.layout!=='pc' &&
       (layoutIsMobile(1024) || window.matchMedia('(pointer: coarse)').matches);
-    footer.hidden=!(isAdmin() || mobile);
+    footer.hidden=!(isAdmin() || mobile || googleAuth);
   }
   window.addEventListener('resize',showAdminEntry);
   function showAccess() {
     const admin = isAdmin();
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
     showAdminEntry();
-    quoteAccess(admin, !liveReady && !!device?.key && !connectionError);
+    quoteAccess(admin, Boolean(googleAuth && !liveReady && !connectionError));
     webNotes?.access(admin,state);
-    const code = byId('starCode');
-    setup.hidden = admin || !liveReady || storage !== 'ready';
-    if (setup.hidden) {
-      code.hidden = true;
-      code.value = '';
-      setup.textContent = '관리자 브라우저 등록';
-    }
-    if (connectionError) {
-      role.textContent = connectionError + (device?.key ? ' 이 브라우저에 등록 정보가 남아 있습니다.' : '');
-    } else if (!liveReady || storage === 'loading') {
-      role.textContent = '별표 연결과 이 브라우저의 등록 정보를 확인하고 있습니다…';
-    } else if (storage === 'failed') {
-      role.textContent = '이 브라우저의 저장소를 읽지 못했습니다. 일반 창에서 등록 상태를 다시 확인하세요.';
-    } else if (admin) {
-      role.textContent = '이 브라우저에서 별표를 관리할 수 있습니다.' + (supportsProgress() ? ' 발굴 진행상태도 변경할 수 있습니다.' : ' 진행상태 변경은 Apps Script 업데이트 후 가능합니다.');
-    } else if (device?.key) {
-      role.textContent = '보기 전용 · 저장된 등록 코드가 현재 코드와 다릅니다. 가장 최근에 발급한 코드로 등록하세요.';
-    } else {
-      role.textContent = '보기 전용 · 이 브라우저에 저장된 등록 정보가 없습니다. 등록했던 브라우저와 프로필을 확인하거나 기존 코드를 입력하세요.';
-    }
+    if(connectionError)role.textContent=connectionError;
+    else if(!liveReady)role.textContent='별표 서버 연결 확인 중 · Google 관리자 로그인은 별도로 인증합니다.';
+    else if(admin)role.textContent='Google 관리자 인증 완료 · 별표 및 진행상태 변경 가능.';
+    else role.textContent=googleAuth ?
+      '보기 전용 · Google 계정으로 로그인해야 관리자 기능을 사용할 수 있습니다.' :
+      '보기 전용 · Google 로그인 설정이 완료되지 않았습니다.';
   }
 
-  // Other tabs and restored pages can outlive a registration. Read the local
-  // non-exportable key again without sending the code or key to another tab.
-  async function readDevice() {
-    const current = ++readId;
-    const before = device;
-    try {
-      const saved = await keyStore();
-      if (current !== readId) return;
-      device = saved;
-      storage = 'ready';
-    } catch {
-      if (current !== readId) return;
-      storage = 'failed';
-      device = undefined;
-    }
-    if (state && (before?.fingerprint !== device?.fingerprint || !!before?.key !== !!device?.key)) paint();
-    else showAccess();
-  }
-  function checkAccess() {
-    readDevice();
-    sync();
-  }
+  function checkAccess() { sync(); }
   retry.onclick = checkAccess;
-  // Broadcast only a change notification. Each tab reads its own origin's key store.
-  const registrationEvent = 'g2b-star-registration-updated';
-  window.addEventListener('storage', event => {
-    if (event.key === registrationEvent) checkAccess();
-  });
-  setup.onclick = async () => {
-    const code = byId('starCode');
-    if (code.hidden) {
-      code.hidden = false;
-      code.focus();
-      setup.textContent = '등록 확인';
-      return;
-    }
-    try {
-      const bytes = new TextEncoder().encode(code.value.trim());
-      code.value = '';
-      const fingerprint = encode(await crypto.subtle.digest('SHA-256', bytes));
-      if (!liveReady || !state || fingerprint !== state.device) {
-        notify('등록 코드를 확인하세요. 발급 직후라면 잠시 후 다시 시도하세요.', 5000);
-        sync();
-        return;
-      }
-      const key = await crypto.subtle.importKey('raw', bytes, {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
-      const saved = await keyStore({key, fingerprint});
-      ++readId;
-      device = saved;
-      storage = 'ready';
-      paint();
-      try { localStorage.setItem(registrationEvent, String(Date.now())); } catch { /* recheck on focus */ }
-      notify('이 브라우저에 관리자 등록을 저장했습니다.', 3000);
-    } catch {
-      notify('이 브라우저에서는 기기 등록 정보를 저장할 수 없습니다.', 6000);
-    }
-  };
 
   let onlyInterested = false;
   function filterPlans(selected, ready) {
@@ -329,7 +239,11 @@
       const title = r['사업명'], org = r['발주/수요기관'], status = normalizeProgress(r['발굴 진행상태']);
       const stage = r['원본시트'].slice(3), no = r['공고/등록번호'].trim();
       const id = no && /^[123]\. /.test(r['원본시트']) ? r['원본시트'][0]+':'+no : '';
-      const watch = stageButtons.get(id) || '';
+      // Preserve server-confirmed long-term tracking even after the notice leaves
+      // the rolling five-day source tables. Never fabricate a stage locally.
+      const trackedWatch = typeof LONG_WATCH_MARKERS === 'object' && LONG_WATCH_MARKERS !== null &&
+        Object.prototype.hasOwnProperty.call(LONG_WATCH_MARKERS, id) ? LONG_WATCH_MARKERS[id] : '';
+      const watch = stageButtons.get(id) || trackedWatch || '';
       const star = '<button disabled type="button" class="home-star registered" data-star="'+escaped(id)+'">★</button>';
       const amount = Number(r['예산/추정가격'].replace(/[^0-9]/g,'')) || 0;
       const money = amount ? amount.toLocaleString('ko-KR')+'원' : '금액 미확인';
@@ -434,17 +348,7 @@
     if (byId('panel-4').classList.contains('active')) applyFilter(false);
   }
 
-  async function signed(change) {
-    const wireChange = change.status ? {...change, status:apiProgress(change.status)} : change;
-    const message = JSON.stringify({...wireChange, version:change.id==='quote-link'?state?.version:state.version,
-      origin:location.origin, time:Math.floor(Date.now()/1000)});
-    const bytes = await crypto.subtle.sign('HMAC', device.key,
-      new TextEncoder().encode(message));
-    return {method:'POST', headers:{'Content-Type':'text/plain'},
-      body:JSON.stringify({message, signature:encode(bytes)})};
-  }
-
-  // Keyword settings use the existing administrator signing key.
+  // All administrator writes must pass through the Google-authenticated Worker.
   const keywordButton = byId('keywordAdmin');
   if (keywordButton) {
     const dialog = document.createElement('dialog');
@@ -489,11 +393,13 @@
       word=word.trim(); if (!word||saving||!isAdmin()) return;
       saving=true; msg.textContent='저장 중…';
       try {
-        const options=await signed({id:'1:keywords',kind,word,active});
-        const res=await fetch(endpoint+'?action=keywords',{...options,credentials:'omit'});
-        const data=await res.json();
+        if(!googleAuth?.isAdmin())throw Error('Google 관리자 인증이 필요합니다.');
+        const data=await googleAuth.postRaw('keywords',{id:'1:keywords',kind,word,active,version:state.version});
+        if(data?.error === 'keywords_proxy_unverified')throw Error('Google 키워드 수정은 서버 연동 검증 전입니다.');
         if (!Array.isArray(data.watch)||!Array.isArray(data.exclude)) throw Error('저장 실패');
-        settings=data; applyExclusions(); renderSettings();
+        settings=data;
+        if(data.version && state)state.version=data.version;
+        applyExclusions(); renderSettings();
         msg.textContent='저장 완료 · 누락된 공고 복원 및 모니터링 결과는 다음 나라장터 갱신 후 반영됩니다.';
       } catch(e) {msg.textContent=e.message;} finally {saving=false;}
     }
@@ -570,9 +476,8 @@
       notify('나라장터 즉시 수집 요청 중…');
       try {
         const started = Math.floor(Date.now()/1000)*1000;
-        const options = await signed({id:'1:manual-g2b',active:true});
-        const response = await fetch(endpoint+'?action=g2bRefresh', {...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
-        const data = await response.json();
+        if(!googleAuth?.isAdmin())throw Error('Google 관리자 인증이 필요합니다.');
+        const data=await googleAuth.postRaw('g2bRefresh',{id:'1:manual-g2b',active:true,version:state.version});
         if (data.ok && data.status === 'queued') {
           notify('나라장터 요청 접수 · 게시 후 자동으로 화면이 바뀝니다.');
           const message = await followRun(data.runId, started);
@@ -581,7 +486,7 @@
         }
         if (data.error===409) sync();
         const reasons = {
-          403:'이 브라우저의 관리자 등록을 확인하세요.',
+          403:'Google 관리자 인증이 만료되었거나 접근이 거부되었습니다.',
           409:'관리자 정보가 바뀌었습니다. 동기화 후 다시 눌러주세요.',
           429:'이미 갱신을 요청했습니다. 잠시 뒤 다시 시도하세요.',
           503:'관리자 웹 앱 연결 또는 실행 권한을 확인하세요.',
@@ -625,13 +530,20 @@
         paint();
         notify(change.status ? '진행상태 저장 중…' : '별표 저장 중…');
       }
-      const options = change ? await signed(change) : {};
-      const url = change ? endpoint : endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
-      const response = await fetch(url, {...options, credentials:'omit', redirect:'follow', signal:controller.signal});
+      let data;
+      if(change){
+        if(!googleAuth?.isAdmin())throw Error('Google 관리자 인증이 필요합니다.');
+        const operation=change.status ? {...change,status:apiProgress(change.status),version:state?.version} :
+          {...change,version:state?.version};
+        data=await googleAuth.postRaw('stars',operation,{signal:controller.signal});
+      }else{
+        const url=endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
+        const response=await fetch(url,{credentials:'omit',redirect:'follow',signal:controller.signal});
+        if(!response.ok)throw Error('service');
+        data=await response.json().catch(()=>{throw Error('format');});
+      }
       if (generation !== requestGeneration) return;
       if (controller.signal.aborted) throw Error('aborted');
-      if (!response.ok) throw new Error();
-      const data = await response.json().catch(() => { throw Error('format'); });
       if (generation !== requestGeneration) return;
       if (controller.signal.aborted) throw Error('aborted');
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('format');
@@ -661,10 +573,10 @@
         if (!liveReady || !state || !etag || change) throw Error('format');
       } else {
         const display = displaySnapshot(data);
-        if (!display || ['version','device','tag'].some(key => typeof data[key] !== 'string' || !data[key] || data[key].length > 1000)) throw Error('format');
+        if (!display || ['version','tag'].some(key => typeof data[key] !== 'string' || !data[key] || data[key].length > 1000)) throw Error('format');
         if (!change && document.activeElement?.matches('.progress-select')) return;
         if(change?.status && typeof revealProgressGroup==='function') revealProgressGroup(change.status);
-        const next = project({...display, version:data.version, device:data.device, tag:data.tag});
+        const next = project({...display, version:data.version, tag:data.tag});
         saveConfirmedSnapshot(display);
         render(next);
         etag = data.tag;
@@ -728,7 +640,6 @@
     if (!button || pending) return;
     const reason = !isAdmin() || !state ? role.textContent : button.title;
     notify(reason, 5500);
-    if (!isAdmin()) readDevice();
   }, true);
   document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : checkAccess());
   window.addEventListener('pageshow', e => { if (e.persisted) checkAccess(); });

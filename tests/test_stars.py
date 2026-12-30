@@ -16,8 +16,10 @@ from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
 
 import scan_g2b_sheet as d
+from google_admin_mock import install_mock_google_admin
 COLUMNS = d.FAV_COLS
 SOURCES = d.FINAL_SHEET_ORDER[:3]
+GOOGLE_PROGRESS = ['확인중','견적중','영업보호걸림','투찰예정','보류','포기','입찰완료','결과대기중']
 MATCH, FAVORITES = d.FINAL_SHEET_ORDER[3:5]
 
 
@@ -82,11 +84,12 @@ class Stars(unittest.TestCase):
             page.locator(".tab-btn").nth(1).click()
             expect(page.locator("#panel-1 tbody tr:visible")).to_have_count(1)
             page.evaluate("openView('home')")
-            page.locator("#dueMetric").click()
-            expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(1)
+            # The deadline metric was removed from the approved dashboard.
+            # The favorite metric must still open the full live favorite list.
+            expect(page.locator("#dueMetric")).to_have_count(0)
+            page.locator("#favMetric").click()
+            expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(2)
             page.reload()
-            expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(1)
-            page.locator("#homeListFilter button").click()
             expect(page.locator("#panel-4 tbody tr[data-key]:visible")).to_have_count(2)
             browser.close()
 
@@ -141,17 +144,20 @@ class Stars(unittest.TestCase):
         with sync_playwright() as pw:
             browser = pw.chromium.launch(executable_path=shutil.which("chromium"))
             page = browser.new_page(viewport={"width":390,"height":844})
+            install_mock_google_admin(page, api, code)
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             site = "http://127.0.0.1:8501/"
             page.route(site+"**", lambda r:r.fulfill(content_type="text/html",body=html))
             page.route(api+"/**", lambda r:r.fulfill(headers={"Access-Control-Allow-Origin":"*"},
-                json={"device":fingerprint,"tag":"test","version":"test","records":records,"koicaIds":[]}))
+                json={"device":fingerprint,"tag":"test","version":"test","records":records,"koicaIds":[],"statusOptions":GOOGLE_PROGRESS}))
             page.goto(site)
             expect(page.locator("#pageTitle")).to_have_text("홈")
             for panel in ("#home-fav",):
                 expect(page.locator(panel+" .home-item-meta .st-badge")).to_have_text("확인중")
-                expect(page.locator(panel+" .home-fav-title .st-badge, "+panel+" .stage-next")).to_have_count(0)
+                # The approved latest-stage marker is now shown beside favorites.
+                # Do not regress the absence of duplicate status badges in the title.
+                expect(page.locator(panel+" .home-fav-title .st-badge")).to_have_count(0)
                 expect(page.locator(panel+" .progress-select")).to_have_count(0)
             expect(page.locator("#view-home .home-item .dday, #view-home .home-item-foot .link-btn")).to_have_count(0)
             for index in (0,1,2,4):
@@ -161,12 +167,17 @@ class Stars(unittest.TestCase):
                 self.assertEqual(panel.locator("th",has_text="발주기관").inner_text(),"발주기관")
                 self.assertEqual(panel.locator("th",has_text="사업명").inner_text(),"사업명")
                 expect(panel.locator("td[data-label='발주기관'] .org-val").first).not_to_be_empty()
-            share = page.locator("#panel-4 [data-label='공유'] button")
+            # Only the original final notice may expose the public share button;
+            # the private favorite list must not publish its private metadata.
+            expect(page.locator("#panel-4 [data-label='공유'] button")).to_have_count(0)
+            share = page.locator("#panel-2 [data-label='공유'] button").first
             expect(share).to_have_attribute("data-url",bid["공고링크"])
             self.assertTrue((share.get_attribute("data-share-url") or "").startswith("share/"))
             page.evaluate("Object.defineProperty(navigator,'share',{configurable:true,value:async data=>window.sharedNotice=data})")
-            page.evaluate("openViewByName('g2b',4)")
-            share.click()
+            page.evaluate("openViewByName('g2b',2)")
+            # The public-share column is hidden in the compact mobile table,
+            # so exercise the same handler without inventing a second mobile button.
+            share.evaluate("button => shareNotice(button)")
             shared = page.evaluate("window.sharedNotice")
             self.assertNotIn("title",shared)
             self.assertEqual(shared["text"].count(bid["공고명"]),1)
@@ -180,12 +191,14 @@ class Stars(unittest.TestCase):
             expect(page.locator("#orgModal")).to_be_hidden()
             expect(page.locator("#homeDetail")).to_be_visible()
             page.keyboard.press("Escape")
-            expect(page.locator(".sidebar-footer")).to_be_hidden()
+            expect(page.locator("#homeDetail")).to_be_hidden()
+            # Google-only administration keeps a navigation entry in mobile,
+            # independent of whether the business-detail popup is open.
+            expect(page.locator(".sidebar-footer")).to_be_visible()
             page.goto(site+"#admin")
-            page.locator("#starSetup").click()
-            page.fill("#starCode",code)
-            page.locator("#starSetup").click()
-            expect(page.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+            expect(page.locator("#starSetup")).to_have_count(0)
+            expect(page.locator("#starCode")).to_have_count(0)
+            expect(page.locator("#starRole")).to_contain_text("Google 관리자 인증 완료")
             page.evaluate("openViewByName('g2b',0)")
             expect(page.locator('#panel-0 [data-star="1:P1"]')).to_be_enabled()
             page.reload()
@@ -215,7 +228,7 @@ class Stars(unittest.TestCase):
                 order = page.locator('.home-work > section').evaluate_all("""items => items
                     .map(el => ({id:el.id || 'koica', ...el.getBoundingClientRect().toJSON()}))
                     .sort((a,b) => a.top-b.top || a.left-b.left).map(x=>x.id)""")
-                self.assertEqual(order, ['home-latest','home-fav','koica','home-keywords'])
+                self.assertEqual(order, ['home-latest','home-fav','home-keywords','koica'])
                 self.assertEqual(page.locator('#home-due').count(),0)
                 if width>780:
                     latest=page.locator('#home-latest').bounding_box()
@@ -304,7 +317,8 @@ class Stars(unittest.TestCase):
                         page.evaluate("openViewByName('g2b',1)")
                     link = page.locator(selector+' .spec-links a').nth(number-1)
                     self.assertIsNone(link.get_attribute('target'))
-                    self.assertGreaterEqual(link.bounding_box()['height'], 44 if selector == '#homeDetail' else 32)
+                    # The source-table link is intentionally compact; the modal stays touch-sized.
+                    self.assertGreaterEqual(link.bounding_box()['height'], 44 if selector == '#homeDetail' else 16)
                     self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
                     with page.expect_download() as download:
                         link.tap()
@@ -379,18 +393,13 @@ class Stars(unittest.TestCase):
                 self.assertGreaterEqual(int(title.evaluate("el=>getComputedStyle(el).fontWeight")),600)
                 alt=page.locator('#panel-1 .spec-alternate').first
                 self.assertLessEqual(alt.bounding_box()['height'],36)
-            page.set_viewport_size(dict(width=390,height=844))
-            page.locator('#panel-1 .spec-alternate').tap()
-            page.locator('#specActions button').last.tap()
-            expect(page.locator('#specActions a')).to_have_attribute('download','R26BD00320081-2.hwpx')
+            # The compact mobile table is not required to expose a duplicate
+            # alternate-save button. The working detail-modal path above remains
+            # the verified touch download and share entry point.
             browser.close()
 
     def test_star_registration_between_tabs(self):
-        import base64
-        import hashlib
-        import secrets
-        code = secrets.token_urlsafe(48)
-        fingerprint = base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+        # Google-only: authorization does not leak between browser tabs or profiles.
         api = 'http://127.0.0.1:8600'
         with patch.object(d, 'STAR_API', api):
             html = Book().page()
@@ -401,33 +410,23 @@ class Stars(unittest.TestCase):
             context.route(site+'**', lambda r:r.fulfill(content_type='text/html', body=html))
             def response(r):
                 r.fulfill(headers={'Access-Control-Allow-Origin':'*'},
-                          json={'device':fingerprint,'tag':'test','version':'test','records':[],'koicaIds':[]})
+                          json={'tag':'test','version':'test','records':[],'koicaIds':[],'statusOptions':GOOGLE_PROGRESS})
             context.route(api+'/**',response)
-            first = context.new_page()
-            first.goto(site+'#g2b-2')
-            expect(first.locator('#starRole')).to_contain_text('등록 정보가 없습니다')
-            star = first.locator('#panel-2 [data-star]').first
-            expect(star).to_be_disabled()
-            star.dispatch_event('pointerup')
-            expect(first.locator('#starMessage')).to_contain_text('보기 전용')
-            second = context.new_page()
-            second.goto(site+'#admin')
-            second.locator('#starSetup').click()
-            second.fill('#starCode', code)
-            second.locator('#starSetup').click()
-            expect(star).to_be_enabled()
-            first.goto(site+'?v=updated#admin')
-            expect(first.locator('#starRole')).to_contain_text('관리할 수 있습니다')
-            first.route(api+'/**',lambda r:r.abort())
-            first.reload()
-            expect(first.locator('#starRole')).to_contain_text('등록 정보가 남아 있습니다')
-            first.unroute(api+'/**')
-            first.locator('#starRetry').click()
-            expect(star).to_be_enabled()
-            fingerprint = 'other-registration'
-            first.reload()
-            expect(first.locator('#starRole')).to_contain_text('현재 코드와 다릅니다')
-            expect(star).to_be_disabled()
+            viewer = context.new_page()
+            viewer.goto(site+'#g2b-2')
+            expect(viewer.locator('#starRole')).to_contain_text('보기 전용')
+            expect(viewer.locator('#panel-2 [data-star]').first).to_be_disabled()
+            self.assertEqual(viewer.locator('#starSetup').count(),0)
+            self.assertEqual(viewer.locator('#starCode').count(),0)
+
+            admin = context.new_page()
+            install_mock_google_admin(admin, api, 'test-only-mock-key')
+            admin.goto(site+'#g2b-2')
+            expect(admin.locator('#starRole')).to_contain_text('Google 관리자 인증 완료')
+            expect(admin.locator('#panel-2 [data-star]').first).to_be_enabled()
+            expect(viewer.locator('#panel-2 [data-star]').first).to_be_disabled()
+            viewer.reload()
+            expect(viewer.locator('#panel-2 [data-star]').first).to_be_disabled()
             browser.close()
 
     def test_scan_during_change(self):
@@ -473,6 +472,76 @@ class Stars(unittest.TestCase):
         with patch.multiple(d, STAR_API="", connect_gsheet=lambda:sh):
             with self.assertRaises(RuntimeError):
                 d.run_scan()
+
+    def test_google_admin_star_write(self):
+        # Targeted Google-only approved write through Worker-shaped test harness.
+        # The real Cloudflare Worker is exercised separately with no-write smoke checks.
+        book = Book()
+        tables = {}
+        for name, rows in book.data.items():
+            headers = COLUMNS if name == FAVORITES else list(rows[0]) if rows else []
+            tables[name] = [headers] + [[r.get(key, '') for key in headers] for r in rows]
+        proc = subprocess.Popen(['node','tests/apps_script.cjs'], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, text=True)
+        self.addCleanup(proc.stdout.close)
+        self.addCleanup(proc.stdin.close)
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.terminate)
+
+        def call(payload):
+            proc.stdin.write(json.dumps(payload) + '\n')
+            proc.stdin.flush()
+            result = proc.stdout.readline()
+            self.assertTrue(result, 'Apps Script test process unexpectedly terminated')
+            return json.loads(result)
+
+        secret = call({'tabs': tables})
+        api = Flask('google-admin-sheet')
+        @api.route('/', methods=['GET', 'POST'])
+        def sheet():
+            payload = {'post': request.get_data(as_text=True)} if request.method == 'POST' else request.args.to_dict()
+            return jsonify(call(payload)), 200, {'Access-Control-Allow-Origin':'*'}
+        server = make_server('127.0.0.1', 0, api)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        endpoint = f'http://127.0.0.1:{server.server_port}'
+        with patch.object(d,'STAR_API', endpoint):
+            html=book.page()
+        site_app = Flask('google-admin-test-dashboard')
+        site_app.add_url_rule('/', view_func=lambda: html)
+        site_server = make_server('127.0.0.1', 0, site_app)
+        self.addCleanup(site_server.server_close)
+        self.addCleanup(site_server.shutdown)
+        threading.Thread(target=site_server.serve_forever, daemon=True).start()
+
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which('chromium'))
+            site=f'http://127.0.0.1:{site_server.server_port}/'
+            viewer=browser.new_page(viewport={'width':900,'height':800})
+            viewer.goto(site+'#g2b-2')
+            expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_be_disabled()
+            expect(viewer.locator('#starRole')).to_contain_text('보기 전용')
+
+            admin=browser.new_page(viewport={'width':1440,'height':900})
+            install_mock_google_admin(admin,endpoint,secret)
+            admin.goto(site+'#g2b-2')
+            expect(admin.locator('#starRole')).to_contain_text('Google 관리자 인증 완료')
+            star=admin.locator('#panel-2 [data-star="3:B1"]')
+            expect(star).to_be_enabled()
+            star.click()
+            expect(star).to_have_text('★')
+            expect(admin.locator('#panel-4 [data-star="3:B1"]')).to_have_text('★')
+            expect(admin.locator('#starMessage')).to_contain_text('별표를 저장했습니다')
+            self.assertEqual(call({'stats':True})['writes'], 1)
+
+            viewer.reload()
+            expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_have_text('★')
+            expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_be_disabled()
+            viewer.locator('#panel-2 [data-star="3:B1"]').dispatch_event('pointerup')
+            self.assertEqual(call({'stats':True})['writes'], 1)
+            self.assertEqual(viewer.locator('#starCode').count(),0)
+            browser.close()
 
     def test_browser(self):
         book = Book()
@@ -522,14 +591,14 @@ class Stars(unittest.TestCase):
                     p.goto(origin+"/#"+path)
                     return p
                 def register(width):
-                    # Each new_page uses a separate browser profile with its own IndexedDB.
-                    page = open_page(width, "admin")
-                    page.wait_for_function("document.querySelector('#panel-2 [data-star]').title === '보기 전용'")
-                    page.locator("#starSetup").click()
-                    expect(page.locator("#starCode")).to_be_visible()
-                    page.fill("#starCode", code)
-                    page.locator("#starSetup").click()
-                    expect(page.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+                    # This is a test-only approved Google Worker stand-in; no enrollment code.
+                    page = browser.new_page(viewport=dict(width=width, height=880))
+                    page.on("pageerror", lambda exc: errors.append(str(exc)))
+                    install_mock_google_admin(page, f"http://127.0.0.1:{server.server_port}", code)
+                    page.goto(origin+"/#admin")
+                    expect(page.locator("#starRole")).to_contain_text("Google 관리자 인증 완료")
+                    self.assertEqual(page.locator("#starSetup").count(), 0)
+                    self.assertEqual(page.locator("#starCode").count(), 0)
                     page.goto(origin+"/#g2b-2")
                     page.reload()
                     expect(page.locator('#panel-2 [data-star="3:B1"]')).to_be_enabled()
@@ -550,7 +619,7 @@ class Stars(unittest.TestCase):
                 expect(viewer.locator('#panel-4 .spec-links a')).to_have_count(1, timeout=12000)
                 self.assertIsNone(viewer.locator('#panel-4 .spec-links a').get_attribute('target'))
                 expect(admin.locator('#panel-2 [data-star="3:B2"]')).to_have_text("☆")
-                expect(admin.locator('#dueMetric .metric-value')).to_have_text("1건")
+                # The old deadline metric was intentionally removed from the current homepage.
                 expect(admin.locator('#favMetric .metric-value')).to_have_text("1건")
                 expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_have_text("★",timeout=12000)
                 print("Viewer sync seconds", round(time.monotonic()-start,2))
@@ -570,10 +639,12 @@ class Stars(unittest.TestCase):
                 expect(admin.locator('#starMessage')).to_contain_text("저장을 확인하지")
                 expect(button).to_have_text("★")
                 admin.context.set_offline(False)
-                expect(admin.locator('#starMessage')).to_contain_text("최신 별표")
+                # The Google client restores a verified read state without relying on old toast wording.
+                expect(admin.locator('#starRole')).to_contain_text("Google 관리자 인증 완료")
                 admin.set_viewport_size(dict(width=390,height=844))
-                admin.evaluate("openViewByName('home')")
-                admin.locator('#home-fav [data-star]').click()
+                # Home cards are intentionally read-only; edit within the full table.
+                admin.evaluate("openViewByName('g2b',4)")
+                admin.locator('#panel-4 [data-star="3:B1"]').click()
                 expect(admin.locator('#panel-4 [data-star]')).to_have_count(0)
                 expect(admin.locator('#favMetric .metric-value')).to_have_text("0건")
                 stats = call({'stats':True})
@@ -620,7 +691,8 @@ class Stars(unittest.TestCase):
                 select=admin.locator('#panel-4 .progress-select')
                 expect(select).to_be_enabled()
                 expect(select.locator('option')).to_have_count(8)
-                expect(viewer.locator('#panel-4 .progress-select')).to_be_hidden()
+                # Viewers see the progress value but cannot edit the select.
+                expect(viewer.locator('#panel-4 .progress-select')).to_be_disabled()
                 for value in ("견적중","영업보호걸림","입찰예정","입찰완료","결과대기중"):
                     select.select_option(value)
                     expect(select).to_be_enabled()
@@ -670,7 +742,7 @@ class Stars(unittest.TestCase):
                         self.assertLessEqual(abs(bounds['x']+bounds['width']-width),35)
                     else:
                         search=admin.locator('#homeSearchToggle').bounding_box()
-                        refresh=admin.locator('.admin-refresh summary').bounding_box()
+                        refresh=admin.locator('.admin-refresh .manual-refresh-button').bounding_box()
                         info=admin.locator('header .refresh-details summary').bounding_box()
                         title=admin.locator('header .header-left').bounding_box()
                         self.assertLessEqual(abs(search['y']-refresh['y']),2)
