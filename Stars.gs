@@ -224,10 +224,12 @@ function specResponse_(url) {
   } catch (_) { return json_({error:503}); }
 }
 function doGet(e) {
+  if (e.parameter && e.parameter.action === 'keywords') return g2bAdminKeywordRoute_(e, false);
   if (e.parameter && e.parameter.action === 'webNotes') return webNotesRoute_(e, false);
   return e.parameter.spec !== undefined ? specResponse_(e.parameter.spec) : serve_(e,false);
 }
 function doPost(e) {
+  if (e.parameter && e.parameter.action === 'keywords') return g2bAdminKeywordRoute_(e, true);
   if (e.parameter && e.parameter.action === 'quoteLink') return quoteLinkResponse_(e);
   const action = e.parameter && e.parameter.action;
   if (action === 'webNotes') return webNotesRoute_(e, true);
