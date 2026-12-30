@@ -180,11 +180,10 @@ async function proxyToAppsScript(env, origin, route, operation, fetcher) {
   const routes = {stars: "", webNotes: "?action=webNotes", quoteLink: "?action=quoteLink", g2bRefresh: "?action=g2bRefresh", keywords: "?action=keywords"};
   if (!Object.prototype.hasOwnProperty.call(routes, route))
     return {status: 400, body: {error: "unsupported_route"}};
-  // GAS currently pins its origin to the legacy GitHub Pages origin. The Google
-  // authenticator validates the browser origin separately; never use the client
-  // supplied origin for signing the Apps Script contract.
+  // Require the new Google-only server protocol, not the old registered-device origin.
+  // The browser Origin is verified independently and never enters the signed request.
   const serverOrigin = String(env.GAS_EXPECTED_ORIGIN || "");
-  if (serverOrigin !== "https://pumpit700.github.io")
+  if (serverOrigin !== "google-admin-worker-v1")
     return {status: 503, body: {error: "gas_origin_not_configured"}};
   const message = JSON.stringify({...operation, origin: serverOrigin, time: Math.floor(Date.now() / 1000)});
   const key = await crypto.subtle.importKey("raw", encoder.encode(String(env.HMAC_KEY)),
