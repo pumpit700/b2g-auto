@@ -6,6 +6,7 @@ const encoder = new TextEncoder();
 let publicKeys = null;
 let keysExpireAt = 0;
 let lastKidMissRefreshAt = 0;
+let importedSigningKeys = new Map();
 
 function toJson(body, status = 200, cors = {}) {
   return new Response(JSON.stringify(body), {
@@ -86,8 +87,16 @@ export async function verifyGoogleCredential(credential, env, options = {}) {
       (!key.alg || key.alg === "RS256") && (!key.use || key.use === "sig"));
   }
   if (!signingKey) throw Error("invalid_token");
-  const key = await crypto.subtle.importKey("jwk", signingKey,
-    {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, false, ["verify"]);
+  // Cache imported CryptoKeys inside the Worker isolate to stay within the
+  // strict Workers Free CPU budget without caching any user's identity token.
+  const cacheId=signingKey.kid+":"+signingKey.n+":"+signingKey.e;
+  let key=importedSigningKeys.get(cacheId);
+  if (!key) {
+    key=await crypto.subtle.importKey("jwk", signingKey,
+      {name: "RSASSA-PKCS1-v1_5", hash: "SHA-256"}, false, ["verify"]);
+    if(importedSigningKeys.size>=8)importedSigningKeys.clear();
+    importedSigningKeys.set(cacheId,key);
+  }
   const good = await crypto.subtle.verify(
     {name: "RSASSA-PKCS1-v1_5"}, key, decodeBase64Url(parts[2]),
     encoder.encode(parts[0] + "." + parts[1]));
@@ -183,7 +192,7 @@ async function proxyToAppsScript(env, origin, route, operation, fetcher) {
 export async function handleRequest(request, env, options = {}) {
   const path = new URL(request.url).pathname;
   if (path === "/health" && request.method === "GET")
-    return toJson({ok: true, service: "google-admin-auth-poc", writes: false});
+    return toJson({ok: true, service: "google-admin-auth-poc", writes: env.ENABLE_WRITE_PROXY==="true"});
   const origin = allowedOrigin(request, env);
   if (!origin) return toJson({error: "origin_denied"}, 403);
   const headers = corsHeaders(origin);
@@ -228,4 +237,4 @@ export default {
   fetch(request, env) { return handleRequest(request, env); }
 };
 
-export function clearKeyCacheForTests() { publicKeys = null; keysExpireAt = 0; lastKidMissRefreshAt = 0; }
+export function clearKeyCacheForTests() { publicKeys = null; keysExpireAt = 0; lastKidMissRefreshAt = 0; importedSigningKeys.clear(); }
