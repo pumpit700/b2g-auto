@@ -42,10 +42,16 @@ function installQuoteEmbed({isAdmin, signed, endpoint, notify}) {
   let lookup=null;
   async function resolveAddress(){
     try{
-      const options=await signed({id:'quote-link'});
-      const response=await fetch(endpoint+'?action=quoteLink',{...options,credentials:'omit',cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(30000)});
-      const data=await response.json();
-      if(!response.ok||!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
+      const googleAuth=window.g2bGoogleAdmin?.enabled ? window.g2bGoogleAdmin : null;
+      const data=googleAuth ?
+        await googleAuth.postRaw('quoteLink',{id:'quote-link'}) :
+        await (async()=>{
+          const options=await signed({id:'quote-link'});
+          const response=await fetch(endpoint+'?action=quoteLink',{...options,credentials:'omit',cache:'no-store',redirect:'follow',signal:AbortSignal.timeout(30000)});
+          if(!response.ok)throw Error('견적관리 서버 연결을 확인하세요.');
+          return response.json();
+        })();
+      if(!data.ok||typeof data.url!=='string'||!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(data.url))throw Error('견적관리 서버 연결 설정을 확인하세요.');
       return data;
     }catch(failure){return {failure};}
   }
