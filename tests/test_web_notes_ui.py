@@ -17,6 +17,7 @@ from playwright.sync_api import sync_playwright, expect
 import scan_g2b_sheet as d
 from koica_stage import plan_id
 from test_stars import Book, SOURCES, FAVORITES, COLUMNS
+from google_admin_mock import install_mock_google_admin
 
 
 class WebNotesUI(unittest.TestCase):
@@ -71,6 +72,7 @@ class WebNotesUI(unittest.TestCase):
                     self.assertEqual(body["signature"],expected)
                     op=json.loads(body["message"])
                     self.assertEqual(op["notesRevision"],str(revision[0]))
+                    self.assertEqual(op["origin"],"google-admin-worker-v1")
                     writes.append(op)
                     for edit in op["edits"]:
                         key=(edit["kind"],edit["id"])
@@ -87,20 +89,19 @@ class WebNotesUI(unittest.TestCase):
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
             errors=[]
-            def open_page(width,path,touch=False,clock=False):
+            def open_page(width,path,touch=False,clock=False,authorized=False):
                 page=browser.new_page(viewport={"width":width,"height":900},has_touch=touch,is_mobile=touch)
                 if clock: page.clock.install()
+                if authorized: install_mock_google_admin(page,endpoint,code)
                 page.on("pageerror",lambda e:errors.append(str(e)))
                 page.route(site+"**",lambda r:r.fulfill(content_type="text/html",body=html))
                 page.route(endpoint+"/**",service)
                 page.goto(site+"#"+path)
                 return page
-            admin=open_page(1791,"admin")
-            expect(admin.locator("#starSetup")).to_be_visible()
-            admin.locator("#starSetup").click()
-            admin.fill("#starCode",code)
-            admin.locator("#starSetup").click()
-            expect(admin.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+            admin=open_page(1791,"admin",authorized=True)
+            expect(admin.locator("#starRole")).to_contain_text("Google 관리자 인증 완료")
+            self.assertEqual(admin.locator("#starSetup").count(),0)
+            self.assertEqual(admin.locator("#starCode").count(),0)
             admin.evaluate("openViewByName('g2b',2)")
             actions=admin.locator("#view-g2b .web-hide-action")
             toggle=admin.locator("#view-g2b .web-hide-toggle")
