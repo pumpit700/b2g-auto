@@ -1,0 +1,24 @@
+name: Google Admin Auth POC Security Tests (No Deploy)
+
+on:
+  push:
+    branches:
+      - feature/free-google-admin-auth-poc
+    paths:
+      - 'admin-auth-poc/**'
+      - '.github/workflows/admin-auth-poc-test.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test JWT signatures, authorization and write isolation
+        run: node --test admin-auth-poc/worker.test.mjs
