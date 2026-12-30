@@ -2040,7 +2040,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     stats_html = build_awards_stats_html(df_aw_tmp)
     org_hist_json = json.dumps(org_history_map, ensure_ascii=False).replace("<", "\\u003c")
 
-    sheet_admin_btn = f'<a class="admin-btn primary" href="{html.escape(sheet_url)}" target="_blank" rel="noopener">관리자시트 열기</a>' if sheet_url else '<span class="muted">구글 시트 URL이 연결되지 않았습니다.</span>'
+    sheet_admin_btn = f'<a class="admin-btn primary" data-admin-only {"hidden" if live else ""} href="{html.escape(sheet_url)}" target="_blank" rel="noopener">관리자시트 열기</a>' if sheet_url else '<span class="muted">구글 시트 URL이 연결되지 않았습니다.</span>'
     g2b_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_scan.yml"
     koica_run_url = f"{GITHUB_REPO_URL}/actions/workflows/run_koica.yml"
 
@@ -2303,6 +2303,9 @@ html[data-favorites-state="error"] :is(#favMetric,#home-fav)::after { content:"�
   .admin-btn.primary {{ background: var(--primary); color: #fff !important; }}
   .admin-btn.green {{ background: var(--green); color: #fff !important; }}
   .admin-btn.amber {{ background: var(--orange); color: #fff !important; }}
+  #view-admin [data-admin-locked][hidden] {{ display:none!important; }}
+  #view-admin .admin-btn[data-admin-locked] {{ border:1px solid var(--border); background:var(--row-hover); color:var(--muted); cursor:not-allowed; opacity:0.85; }}
+  @media(max-width:640px) {{ #view-admin .admin-grid {{ grid-template-columns:minmax(0,1fr); padding:12px 14px; gap:12px; }} #view-admin .admin-card {{ padding:16px; }} }}
 
   .cal-layout {{ display: grid; grid-template-columns: 1fr 310px; gap: 16px; padding: 16px 22px 24px; min-height: calc(100vh - 96px); }}
   .cal-main-card, .cal-side-card {{ background: var(--card); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); display: flex; flex-direction: column; min-width: 0; }}
@@ -2794,11 +2797,11 @@ function toggleLayout(){{
   <section id="view-stats" class="view">{stats_html}</section>
   <section id="view-admin" class="view">
     {star_admin}
-    <div class="info-card" data-admin-only {"hidden" if live else ""}><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">본인 구글 / GitHub 계정 로그인 상태에서만 수정·실행 가능합니다. (Google 인증된 관리자만 발굴 진행상태 변경 가능.)</p></div>
-    <div class="admin-grid" data-admin-only {"hidden" if live else ""}>
-      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}<button type="button" class="admin-btn primary" id="keywordAdmin" data-admin-only hidden>키워드 관리</button></div>
-      <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a></div>
-      <div class="admin-card"><h3>3. 코이카 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn green" href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">코이카 강제 갱신</a></div>
+    <div class="info-card"><h2 style="margin-top:0;">관리자 메뉴</h2><p style="margin-bottom:0;">Google 관리자 인증 후 수정·실행할 수 있습니다. 외부 관리자 시트와 GitHub 실행 페이지는 해당 계정 권한도 필요합니다.</p></div>
+    <div class="admin-grid">
+      <div class="admin-card"><h3>1. 나라장터 관리자</h3><p>{"홈페이지에서 발굴 등록과 발굴 진행상태," if live else "시트에서 발굴 등록 체크박스, 발굴 진행상태,"} 모니터링/제외키워드를 관리합니다.</p>{sheet_admin_btn}<button type="button" class="admin-btn" data-admin-locked {"hidden" if not live else ""} disabled title="상단 Google 관리자 로그인 필요">관리자시트 열기</button><button type="button" class="admin-btn primary" id="keywordAdmin" data-admin-only hidden>키워드 관리</button><button type="button" class="admin-btn" data-admin-locked {"hidden" if not live else ""} disabled title="상단 Google 관리자 로그인 필요">키워드 관리</button></div>
+      <div class="admin-card"><h3>2. 나라장터 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn amber" data-admin-only {"hidden" if live else ""} href="{html.escape(g2b_run_url)}" target="_blank" rel="noopener">나라장터 강제 갱신</a><button type="button" class="admin-btn" data-admin-locked {"hidden" if not live else ""} disabled title="상단 Google 관리자 로그인 필요">나라장터 강제 갱신</button></div>
+      <div class="admin-card"><h3>3. 코이카 강제 갱신</h3><p>즉시 수동 실행합니다.</p><a class="admin-btn green" data-admin-only {"hidden" if live else ""} href="{html.escape(koica_run_url)}" target="_blank" rel="noopener">코이카 강제 갱신</a><button type="button" class="admin-btn" data-admin-locked {"hidden" if not live else ""} disabled title="상단 Google 관리자 로그인 필요">코이카 강제 갱신</button></div>
     </div>
   </section>
 </div>

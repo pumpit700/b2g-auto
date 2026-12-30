@@ -131,6 +131,7 @@
   function showAccess() {
     const admin = isAdmin();
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
+    document.querySelectorAll('#view-admin [data-admin-locked]').forEach(el => { el.hidden = admin; });
     showAdminEntry();
     quoteAccess(admin, Boolean(googleAuth && !liveReady && !connectionError));
     webNotes?.access(admin,state);

@@ -7,7 +7,7 @@ const src=fs.readFileSync(new URL("./dashboard-auth.js",import.meta.url),"utf8")
 const root=new URL("../",import.meta.url);
 const read=(name)=>fs.readFileSync(new URL(name,root),"utf8");
 
-function setupUI(){
+function setupUI(compact=false){
   const elements=new Map();
   class Element {
     constructor(tag){this.tagName=tag;this.events={};this.children=[];this.hidden=false;this.style={};}
@@ -19,10 +19,12 @@ function setupUI(){
     get id(){return this._id;}
   }
   const role=new Element("p");role.id="starRole";
+  const header=new Element("header");
   const document={
     head:new Element("head"),
     createElement:tag=>new Element(tag),
-    getElementById:id=>elements.get(id)
+    getElementById:id=>elements.get(id),
+    querySelector:selector=>selector==="header.home-header"?header:null
   };
   const events=[],pageEvents={};
   let callback;
@@ -34,6 +36,7 @@ function setupUI(){
   const window={
     __g2bGoogleAdminConfig:{clientId:"1234-test.apps.googleusercontent.com",workerUrl:"https://example.auth.workers.dev"},
     google:{accounts:{id:gis}},
+    matchMedia:()=>({matches:compact}),
     dispatchEvent(ev){events.push(ev);},
     addEventListener(name,handler){pageEvents[name]=handler;}
   };
@@ -51,7 +54,7 @@ function setupUI(){
     };
   };
   vm.runInNewContext(src,{window,document,google:window.google,createAdminAuthClient:makeClient,CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},setTimeout:()=>1,clearTimeout:()=>{},Date,console});
-  return {window,document,events,role,elements,gis,proxyCalls,callback:()=>callback,loggedIn:()=>state.authorized};
+  return {window,document,events,role,header,elements,gis,proxyCalls,callback:()=>callback,loggedIn:()=>state.authorized};
 }
 
 test("dashboard adapter renders official Google button only when configured",()=>{
@@ -133,4 +136,22 @@ test("Google-only branch has no device enrollment UI, secrets or server code iss
   assert.ok(!server.includes("function issueCode("),"GAS must not issue browser enrollment codes");
   assert.ok(!server.includes("브라우저 등록 코드 발급"),"GAS must not show old enrollment menu");
   assert.ok(stars.includes("const isAdmin = () => Boolean(liveReady && googleAuth?.isAdmin());"));
+});
+
+test("Google login appears in shared header; narrow screens use official compact button",()=>{
+  const wide=setupUI(),phone=setupUI(true);
+  for(const h of [wide,phone]){
+    assert.ok(h.header.children.includes(h.elements.get("g2bGoogleAdminBox")));
+    assert.equal(h.role.following,undefined);
+  }
+  assert.equal(wide.elements.get("g2bGoogleButton").googleConfig.shape,"pill");
+  assert.equal(phone.elements.get("g2bGoogleButton").googleConfig.type,"icon");
+});
+test("admin menu cards remain visible; only actions are protected",()=>{
+  const py=read("scan_g2b_sheet.py"),stars=read("stars.js");
+  const admin=py.split('<section id="view-admin" class="view">')[1].split('</section>')[0];
+  assert.ok(admin.includes('<div class="admin-grid">'));
+  assert.doesNotMatch(admin,/<div class="admin-grid" data-admin-only/);
+  assert.equal((admin.match(/data-admin-locked/g)||[]).length,4);
+  assert.match(stars,/querySelectorAll\('#view-admin \[data-admin-locked\]'\)/);
 });
