@@ -344,7 +344,8 @@
     if (byId('panel-4').classList.contains('active')) applyFilter(false);
   }
 
-  // All administrator writes must pass through the Google-authenticated Worker.\n  const keywordButton = byId('keywordAdmin');
+  // All administrator writes must pass through the Google-authenticated Worker.
+  const keywordButton = byId('keywordAdmin');
   if (keywordButton) {
     const dialog = document.createElement('dialog');
     dialog.style.cssText = 'width:min(520px,90vw);max-height:80vh;overflow:auto;border:1px solid #aaa;border-radius:12px;padding:20px;background:var(--card);color:var(--text)';
