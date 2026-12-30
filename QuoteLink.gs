@@ -1,4 +1,4 @@
-// Read-only private shortcut. Existing administrator registration key is reused.
+// Read-only private shortcut. Worker-held signing secret only; no registered browser credentials.
 // Never include QUOTE_WEBAPP_URL in the public GET response or source repository.
 function quoteLinkResponse_(e) {
   try {
@@ -15,7 +15,7 @@ function quoteLinkResponse_(e) {
     for(let i=0;i<mac.length;i++)mismatch|=signature.charCodeAt(i)^mac.charCodeAt(i);
     if(mismatch)return json_({error:403});
     const op=JSON.parse(message);
-    if(!op||op.id!=='quote-link'||op.origin!=='https://pumpit700.github.io'||
+    if(!op||op.id!=='quote-link'||op.origin!==GOOGLE_ADMIN_ORIGIN||
        !Number.isInteger(op.time)||Math.abs(Date.now()/1000-op.time)>90)return json_({error:403});
     const url=String(props.getProperty('QUOTE_WEBAPP_URL')||'').trim();
     if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url))return json_({error:'quote_not_configured'});
