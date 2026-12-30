@@ -19,6 +19,7 @@ import scan_g2b_sheet as d
 from google_admin_mock import install_mock_google_admin
 COLUMNS = d.FAV_COLS
 SOURCES = d.FINAL_SHEET_ORDER[:3]
+GOOGLE_PROGRESS = ['확인중','견적중','영업보호걸림','투찰예정','보류','포기','입찰완료','결과대기중']
 MATCH, FAVORITES = d.FINAL_SHEET_ORDER[3:5]
 
 
@@ -147,7 +148,7 @@ class Stars(unittest.TestCase):
             site = "http://127.0.0.1:8501/"
             page.route(site+"**", lambda r:r.fulfill(content_type="text/html",body=html))
             page.route(api+"/**", lambda r:r.fulfill(headers={"Access-Control-Allow-Origin":"*"},
-                json={"device":fingerprint,"tag":"test","version":"test","records":records,"koicaIds":[]}))
+                json={"device":fingerprint,"tag":"test","version":"test","records":records,"koicaIds":[],"statusOptions":GOOGLE_PROGRESS}))
             page.goto(site)
             expect(page.locator("#pageTitle")).to_have_text("홈")
             for panel in ("#home-fav",):
@@ -398,7 +399,7 @@ class Stars(unittest.TestCase):
             context.route(site+'**', lambda r:r.fulfill(content_type='text/html', body=html))
             def response(r):
                 r.fulfill(headers={'Access-Control-Allow-Origin':'*'},
-                          json={'tag':'test','version':'test','records':[],'koicaIds':[]})
+                          json={'tag':'test','version':'test','records':[],'koicaIds':[],'statusOptions':GOOGLE_PROGRESS})
             context.route(api+'/**',response)
             viewer = context.new_page()
             viewer.goto(site+'#g2b-2')
@@ -537,7 +538,7 @@ class Stars(unittest.TestCase):
                 expect(viewer.locator('#panel-4 .spec-links a')).to_have_count(1, timeout=12000)
                 self.assertIsNone(viewer.locator('#panel-4 .spec-links a').get_attribute('target'))
                 expect(admin.locator('#panel-2 [data-star="3:B2"]')).to_have_text("☆")
-                expect(admin.locator('#dueMetric .metric-value')).to_have_text("1건")
+                # The old deadline metric was intentionally removed from the current homepage.
                 expect(admin.locator('#favMetric .metric-value')).to_have_text("1건")
                 expect(viewer.locator('#panel-2 [data-star="3:B1"]')).to_have_text("★",timeout=12000)
                 print("Viewer sync seconds", round(time.monotonic()-start,2))
