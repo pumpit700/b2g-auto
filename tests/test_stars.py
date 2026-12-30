@@ -16,6 +16,7 @@ from playwright.sync_api import sync_playwright, expect
 from werkzeug.serving import make_server
 
 import scan_g2b_sheet as d
+from google_admin_mock import install_mock_google_admin
 COLUMNS = d.FAV_COLS
 SOURCES = d.FINAL_SHEET_ORDER[:3]
 MATCH, FAVORITES = d.FINAL_SHEET_ORDER[3:5]
@@ -386,11 +387,7 @@ class Stars(unittest.TestCase):
             browser.close()
 
     def test_star_registration_between_tabs(self):
-        import base64
-        import hashlib
-        import secrets
-        code = secrets.token_urlsafe(48)
-        fingerprint = base64.b64encode(hashlib.sha256(code.encode()).digest()).decode()
+        # Google-only: authorization does not leak between browser tabs or profiles.
         api = 'http://127.0.0.1:8600'
         with patch.object(d, 'STAR_API', api):
             html = Book().page()
@@ -401,33 +398,23 @@ class Stars(unittest.TestCase):
             context.route(site+'**', lambda r:r.fulfill(content_type='text/html', body=html))
             def response(r):
                 r.fulfill(headers={'Access-Control-Allow-Origin':'*'},
-                          json={'device':fingerprint,'tag':'test','version':'test','records':[],'koicaIds':[]})
+                          json={'tag':'test','version':'test','records':[],'koicaIds':[]})
             context.route(api+'/**',response)
-            first = context.new_page()
-            first.goto(site+'#g2b-2')
-            expect(first.locator('#starRole')).to_contain_text('등록 정보가 없습니다')
-            star = first.locator('#panel-2 [data-star]').first
-            expect(star).to_be_disabled()
-            star.dispatch_event('pointerup')
-            expect(first.locator('#starMessage')).to_contain_text('보기 전용')
-            second = context.new_page()
-            second.goto(site+'#admin')
-            second.locator('#starSetup').click()
-            second.fill('#starCode', code)
-            second.locator('#starSetup').click()
-            expect(star).to_be_enabled()
-            first.goto(site+'?v=updated#admin')
-            expect(first.locator('#starRole')).to_contain_text('관리할 수 있습니다')
-            first.route(api+'/**',lambda r:r.abort())
-            first.reload()
-            expect(first.locator('#starRole')).to_contain_text('등록 정보가 남아 있습니다')
-            first.unroute(api+'/**')
-            first.locator('#starRetry').click()
-            expect(star).to_be_enabled()
-            fingerprint = 'other-registration'
-            first.reload()
-            expect(first.locator('#starRole')).to_contain_text('현재 코드와 다릅니다')
-            expect(star).to_be_disabled()
+            viewer = context.new_page()
+            viewer.goto(site+'#g2b-2')
+            expect(viewer.locator('#starRole')).to_contain_text('보기 전용')
+            expect(viewer.locator('#panel-2 [data-star]').first).to_be_disabled()
+            self.assertEqual(viewer.locator('#starSetup').count(),0)
+            self.assertEqual(viewer.locator('#starCode').count(),0)
+
+            admin = context.new_page()
+            install_mock_google_admin(admin, api, 'test-only-mock-key')
+            admin.goto(site+'#g2b-2')
+            expect(admin.locator('#starRole')).to_contain_text('Google 관리자 인증 완료')
+            expect(admin.locator('#panel-2 [data-star]').first).to_be_enabled()
+            expect(viewer.locator('#panel-2 [data-star]').first).to_be_disabled()
+            viewer.reload()
+            expect(viewer.locator('#panel-2 [data-star]').first).to_be_disabled()
             browser.close()
 
     def test_scan_during_change(self):
@@ -522,14 +509,14 @@ class Stars(unittest.TestCase):
                     p.goto(origin+"/#"+path)
                     return p
                 def register(width):
-                    # Each new_page uses a separate browser profile with its own IndexedDB.
-                    page = open_page(width, "admin")
-                    page.wait_for_function("document.querySelector('#panel-2 [data-star]').title === '보기 전용'")
-                    page.locator("#starSetup").click()
-                    expect(page.locator("#starCode")).to_be_visible()
-                    page.fill("#starCode", code)
-                    page.locator("#starSetup").click()
-                    expect(page.locator("#starRole")).to_contain_text("관리할 수 있습니다")
+                    # This is a test-only approved Google Worker stand-in; no enrollment code.
+                    page = browser.new_page(viewport=dict(width=width, height=880))
+                    page.on("pageerror", lambda exc: errors.append(str(exc)))
+                    install_mock_google_admin(page, f"http://127.0.0.1:{server.server_port}", code)
+                    page.goto(origin+"/#admin")
+                    expect(page.locator("#starRole")).to_contain_text("Google 관리자 인증 완료")
+                    self.assertEqual(page.locator("#starSetup").count(), 0)
+                    self.assertEqual(page.locator("#starCode").count(), 0)
                     page.goto(origin+"/#g2b-2")
                     page.reload()
                     expect(page.locator('#panel-2 [data-star="3:B1"]')).to_be_enabled()
