@@ -1,13 +1,21 @@
 import test, {beforeEach} from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPairSync, createSign, createHmac} from "node:crypto";
-import {handleRequest, verifyGoogleCredential, clearKeyCacheForTests} from "./worker.mjs";
+import {AdminSession, handleRequest, verifyGoogleCredential, clearKeyCacheForTests} from "./worker.mjs";
 
 const {privateKey, publicKey} = generateKeyPairSync("rsa", {modulusLength: 2048});
 const jwk = {...publicKey.export({format: "jwk"}), kid: "unit-test-google-rsa-key", use: "sig", alg: "RS256"};
 const client = "123456789-test.apps.googleusercontent.com";
 const trustedOrigin = "https://bidradar.pages.dev";
+const session="s".repeat(72);
+const testSecret="GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
 const env = Object.freeze({
+  ADMIN_TOTP_SECRET:testSecret,
+  ADMIN_SESSIONS:{idFromName:id=>id,get:()=>({fetch:async(_,init)=>{
+    const body=JSON.parse(init.body);
+    return body.action==="identity"||body.session===session?Response.json({ok:true}):
+      Response.json({error:"session_expired"},{status:401});
+  }})},
   GOOGLE_CLIENT_ID: client, ADMIN_GOOGLE_SUBS: "owner-sub",
   ALLOWED_ORIGINS: "https://pumpit700.github.io,https://bidradar.pages.dev",
   ENABLE_WRITE_PROXY: "false", GAS_EXPECTED_ORIGIN: "google-admin-worker-v1"
@@ -59,12 +67,12 @@ test("CORS accepts only configured origins and preflight is non-mutating",async(
   assert.equal(denied.headers.get("Access-Control-Allow-Origin"),null);
 });
 
-test("Google-signed owner credential receives administrator status",async()=>{
+test("Google-only owner must complete a second factor",async()=>{
   const res=await check("/v1/identity",{credential:credential()});
   assert.equal(res.status,200);
   assert.equal(res.data.ok,true);
-  assert.equal(res.data.authorized,true);
-  assert.equal(res.data.email,"owner@example.com");
+  assert.equal(res.data.authorized,false);assert.equal(res.data.mfaRequired,true);
+  assert.equal(res.data.email,undefined);
   assert.equal(res.data.sub,"owner-sub");
   assert.ok(res.data.expiresAt>Math.floor(Date.now()/1000));
   assert.equal(res.response.headers.get("Cache-Control"),"no-store");
@@ -101,7 +109,7 @@ test("missing admin allow-list grants no privilege",async()=>{
 });
 
 test("production writes are disabled by default even for owner",async()=>{
-  const r=await check("/v1/proxy",{credential:credential(),route:"quoteLink",operation:{id:"quote-link"}});
+  const r=await check("/v1/proxy",{session,route:"quoteLink",operation:{id:"quote-link"}});
   assert.equal(r.status,503);assert.equal(r.data.error,"proxy_disabled");
 });
 
@@ -109,7 +117,7 @@ test("non-admin never reaches Apps Script proxy",async()=>{
   let called=0;
   const r=await check("/v1/proxy",{credential:credential({sub:"not-owner"}),route:"quoteLink",operation:{id:"quote-link"}},
     {...env,ENABLE_WRITE_PROXY:"true"}, {fetchUpstream:async()=>{called++;throw Error("should not run");}});
-  assert.equal(r.status,403);assert.equal(called,0);
+  assert.equal(r.status,401);assert.equal(called,0);
 });
 
 test("enabled proxy signs only a fixed command with server-held HMAC key",async()=>{
@@ -132,7 +140,7 @@ test("enabled proxy signs only a fixed command with server-held HMAC key",async(
     assert.ok(!init.body.includes("credential"));
     return new Response(JSON.stringify({ok:true,url:"test-only"}),{status:200});
   };
-  const r=await check("/v1/proxy",{credential:credential(),route:"quoteLink",operation:{id:"quote-link"}},
+  const r=await check("/v1/proxy",{session,route:"quoteLink",operation:{id:"quote-link"}},
     settings,{fetchUpstream:upstream});
   assert.equal(r.status,200);assert.equal(r.data.ok,true);assert.equal(called,1);
 });
@@ -145,7 +153,7 @@ test("browser cannot spoof operation origin or time",async()=>{
                           {id:"quote-link",time:123},
                           {id:"delete-all"},
                           {id:"1:manual-g2b",active:false}]){
-    const r=await check("/v1/proxy",{credential:credential(),route:"quoteLink",operation},settings,
+    const r=await check("/v1/proxy",{session,route:"quoteLink",operation},settings,
       {fetchUpstream:async()=>{throw Error("must not execute");}});
     assert.equal(r.status,400);
   }
@@ -155,7 +163,7 @@ test("unapproved routes (including keywords) cannot silently gain admin write ri
   const settings={...env,ENABLE_WRITE_PROXY:"true",
     HMAC_KEY:"random-unit-test-".repeat(5),
     GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
-  const r=await check("/v1/proxy",{credential:credential(),route:"keywords",
+  const r=await check("/v1/proxy",{session,route:"keywords",
     operation:{id:"1:keywords",active:true}},settings);
   assert.equal(r.status,503);
   assert.equal(r.data.error,"keywords_proxy_unverified");
@@ -180,7 +188,7 @@ test("Worker never trusts a user-provided origin in server-to-server signatures"
     calls.push(msg);
     return new Response(JSON.stringify({ok:true}),{status:200});
   };
-  const r=await check("/v1/proxy",{credential:credential(),route:"quoteLink",
+  const r=await check("/v1/proxy",{session,route:"quoteLink",
     operation:{id:"quote-link"}},settings,{fetchUpstream:upstream});
   assert.equal(r.status,200);
   assert.equal(calls.length,1);
@@ -194,7 +202,7 @@ test("missing fixed GAS signing origin fails closed",async()=>{
     HMAC_KEY:"random-unit-test-".repeat(5),
     GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
   let calls=0;
-  const r=await check("/v1/proxy",{credential:credential(),route:"quoteLink",
+  const r=await check("/v1/proxy",{session,route:"quoteLink",
     operation:{id:"quote-link"}},settings,{fetchUpstream:async()=>{calls++;}});
   assert.equal(r.status,503);
   assert.equal(r.data.error,"gas_origin_not_configured");
@@ -217,7 +225,7 @@ test("administrator role does not allow bypass of operation restrictions",async(
     ["webNotes",{id:"1:web-notes",active:true,notesRevision:"v1",edits:[{kind:"delete",id:"3:R26BK01910001-000",value:"1",title:"a"}]}],
     ["keywords",{id:"1:keywords",active:true}]
   ]){
-    const r=await check("/v1/proxy",{credential:credential(),route,operation},settings,{fetchUpstream:upstream});
+    const r=await check("/v1/proxy",{session,route,operation},settings,{fetchUpstream:upstream});
     assert.equal(r.status,route==="keywords"?503:400,route+" "+JSON.stringify(operation));
   }
   assert.equal(calls,0);
@@ -234,9 +242,9 @@ test("valid status update and KOICA edit use the existing GAS signing protocol",
     assert.ok(["1:web-notes","3:R26BK01910001-000"].includes(op.id));
     return new Response(JSON.stringify({ok:true}),{status:200});
   };
-  const status=await check("/v1/proxy",{credential:credential(),route:"stars",
+  const status=await check("/v1/proxy",{session,route:"stars",
     operation:{id:"3:R26BK01910001-000",version:"v1",status:"확인중"}},settings,{fetchUpstream:upstream});
-  const pmc=await check("/v1/proxy",{credential:credential(),route:"webNotes",
+  const pmc=await check("/v1/proxy",{session,route:"webNotes",
     operation:{id:"1:web-notes",active:true,notesRevision:"v1",edits:[{kind:"pmc",id:"K:"+"a".repeat(64),title:"사업명",value:"수행기관"}]}},
     settings,{fetchUpstream:upstream});
   assert.equal(status.status,200);
@@ -266,7 +274,7 @@ test("keyword writes are rejected by default, and malformed writes rejected even
     {id:"1:keywords",kind:"other",word:"example",active:true,version:"v1"},
     {id:"1:keywords",kind:"watch",word:"example",active:true,version:"v1",url:"https://bad.example"}
   ]){
-    const r=await check("/v1/proxy",{credential:credential(),route:"keywords",operation},settings,{fetchUpstream:upstream});
+    const r=await check("/v1/proxy",{session,route:"keywords",operation},settings,{fetchUpstream:upstream});
     assert.equal(r.status,400);
   }
   assert.equal(called,0);
@@ -292,7 +300,7 @@ test("approved Google administrator can update keywords only through the newly v
     assert.equal(mac,envelope.signature);
     return new Response(JSON.stringify({watch:["PACS"],exclude:[],version:"changed-version"}),{status:200});
   };
-  const r=await check("/v1/proxy",{credential:credential(),route:"keywords",
+  const r=await check("/v1/proxy",{session,route:"keywords",
     operation:{id:"1:keywords",kind:"watch",word:"PACS",active:true,version:"v1"}},
     settings,{fetchUpstream:upstream});
   assert.equal(r.status,200);assert.equal(r.data.version,"changed-version");
@@ -321,8 +329,100 @@ test("Google login setup page can verify same-origin tokens without opening CORS
   assert.equal(r.status,200);
   const data=await r.json();
   assert.equal(data.ok,true);
-  assert.equal(data.authorized,true);
+  assert.equal(data.authorized,false);assert.equal(data.mfaRequired,true);
   const other=await handleRequest(request("/v1/identity",{credential:credential()},
     "https://attacker.example"),env,options);
   assert.equal(other.status,403);
+});
+
+function testSession(){
+  let data;
+  const ctx={
+    blockConcurrencyWhile:fn=>fn(),
+    storage:{get:async()=>structuredClone(data),put:async(_,v)=>{data=structuredClone(v);}}
+  };
+  const obj=new AdminSession(ctx,env);
+  return {...env,ADMIN_SESSIONS:{idFromName:id=>id,get:()=>({
+    fetch:(u,opts)=>obj.fetch(new Request(u,opts))
+  })}};
+}
+function otp(){
+  const counter=Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));
+  const mac=createHmac("sha1","12345678901234567890").update(counter).digest();
+  return String((mac.readUInt32BE(mac[19]&15)&0x7fffffff)%1000000).padStart(6,"0");
+}
+
+test("public PC: Google alone, replayed code and revoked session cannot authorize",async()=>{
+  const server=testSession(), jwt=credential(), code=otp();
+  const call=(path,data)=>check("/v1/"+path,data,server);
+  assert.equal((await call("proxy",{credential:jwt})).status,401);
+  assert.equal((await call("verify",{credential:credential({sub:"other"}),code})).status,403);
+  const login=await call("verify",{credential:jwt,code});
+  assert.equal(login.status,200);
+  assert.equal(login.data.device,undefined);
+  const auth={session:login.data.session};
+  assert.equal((await call("activity",auth)).status,200);
+  assert.equal((await call("logout",auth)).status,200);
+  assert.equal((await call("proxy",auth)).status,401);
+  assert.equal((await call("verify",{credential:jwt,code})).status,401);
+  assert.equal((await call("identity",{credential:jwt})).data.mfaRequired,true);
+});
+
+test("personal PC: non-exportable key, challenge binding, replay, expiry and revocation",async t=>{
+  t.mock.timers.enable({apis:["Date"],now:Date.now()});
+  const server=testSession(), jwt=credential(), hour=3600000;
+  const pair=await crypto.subtle.generateKey({name:"ECDSA",namedCurve:"P-256"},false,["sign","verify"]);
+  const publicKey=Buffer.from(await crypto.subtle.exportKey("raw",pair.publicKey)).toString("base64");
+  const call=(path,data)=>check("/v1/"+path,data,server);
+  const register=async()=> (await call("verify",{credential:credential(),code:otp(),publicKey})).data;
+  const sign=async challenge=>Buffer.from(await crypto.subtle.sign({name:"ECDSA",hash:"SHA-256"},pair.privateKey,Buffer.from(challenge))).toString("base64");
+  const registered=await register(), device=registered.device;
+  assert.ok(device);
+  await call("logout",{session:registered.session});
+  const {challenge}=(await call("identity",{credential:jwt,device})).data;
+  const proof=await sign(challenge), signed={credential:jwt,device,proof};
+  assert.equal((await call("verify",{...signed,credential:credential({nonce:"another"})})).status,401);
+  const login=await call("verify",signed);
+  assert.equal(login.status,200);
+  assert.equal((await call("verify",signed)).status,401);
+  await call("logout",{session:login.data.session,forget:true});
+  assert.equal((await call("identity",{credential:jwt,device})).data.challenge,undefined);
+  t.mock.timers.tick(60000);
+  const next=await register();
+  t.mock.timers.tick(30*24*hour-60000);
+  const req={credential:credential(),device:next.device};
+  const fresh=(await call("identity",req)).data.challenge;
+  const reauth=await call("verify",{...req,proof:await sign(fresh)});
+  assert.equal(reauth.data.trustUntil,next.trustUntil);
+  t.mock.timers.tick(60000);
+  assert.equal((await call("identity",req)).data.challenge,undefined);
+  assert.equal((await call("verify",{...req,proof})).status,401);
+});
+
+test("server enforces origin, 2h idle timeout and 12h absolute cap independently of Google expiry",async t=>{
+  t.mock.timers.enable({apis:["Date"],now:Date.now()});
+  const server=testSession(),hour=3600000;
+  const auth=async()=>({session:(await check("/v1/verify",{credential:credential(),code:otp()},server)).data.session});
+  const first=await auth();
+  const elsewhere=await handleRequest(request("/v1/activity",first,"https://pumpit700.github.io"),server,options);
+  assert.equal(elsewhere.status,401);
+  t.mock.timers.tick(2*hour);
+  assert.equal((await check("/v1/proxy",first,server)).status,401);
+  const second=await auth();
+  for(let i=1;i<=12;i++){
+    t.mock.timers.tick(hour);
+    assert.equal((await check("/v1/activity",second,server)).status,i===12?401:200);
+  }
+});
+
+test("MFA unavailable fails closed and repeated incorrect codes are throttled",async()=>{
+  const server=testSession(),jwt=credential();
+  const attempt={credential:jwt,code:otp()};
+  assert.equal((await check("/v1/verify",attempt,{...server,ADMIN_TOTP_SECRET:""})).status,503);
+  for(let n=1;n<=5;n++){
+    const result=await check("/v1/verify",{...attempt,code:String(n).padStart(6,"0")},server);
+    assert.equal(result.status,n===5?429:401);
+  }
+  assert.equal((await check("/v1/verify",attempt,server)).status,429);
 });

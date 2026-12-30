@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths:
+      - admin-auth-poc/admin-client.mjs
+      - admin-auth-poc/dashboard-auth.js
       - quote_embed.js
       - scan_g2b_sheet.py
       - .github/workflows/ui-only.yml

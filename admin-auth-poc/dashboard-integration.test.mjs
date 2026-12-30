@@ -142,9 +142,9 @@ test("Google login appears in shared header; narrow screens use official compact
   const wide=setupUI(),phone=setupUI(true);
   for(const h of [wide,phone]){
     assert.ok(h.header.children.includes(h.elements.get("g2bGoogleAdminBox")));
-    assert.equal(h.role.following,undefined);
+    assert.equal(h.role.following,h.elements.get("g2bRemoveTrust"));
   }
-  assert.equal(wide.elements.get("g2bGoogleButton").googleConfig.shape,"pill");
+  assert.equal(wide.elements.get("g2bGoogleButton").googleConfig.type,"icon");
   assert.equal(phone.elements.get("g2bGoogleButton").googleConfig.type,"icon");
 });
 test("admin menu cards remain visible; only actions are protected",()=>{

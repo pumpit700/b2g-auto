@@ -1,4 +1,5 @@
-// Zero-billing administrator identity proof of concept. NOT connected to live Apps Script.
+import {digest} from "./admin-session.mjs";
+export {AdminSession} from "./admin-session.mjs";
 // Worker Free only; if the free tier is exhausted Cloudflare rejects new requests.
 // No Google token, email, or private key is written to GitHub or persistent storage.
 const JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
@@ -214,7 +215,7 @@ function setupPage(clientId){
     '<script src="https://accounts.google.com/gsi/client" async defer></script>',
     '<script>const CLIENT_ID='+publicClientId+';',
     'const status=document.getElementById("status"),result=document.getElementById("result"),copy=document.getElementById("copy");',
-    'async function signedIn(response){status.textContent="Google 인증정보를 검증 중입니다.";result.classList.remove("active");try{const r=await fetch("/v1/identity",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",body:JSON.stringify({credential:response.credential})});const data=await r.json();if(!r.ok||!data.ok)throw Error("인증 서버 오류");document.getElementById("email").textContent=data.email||"Google 계정";document.getElementById("role").textContent=data.authorized?"관리자 계정 승인됨":"계정 확인 완료 · 관리자 승인 ID 미등록";document.getElementById("sub").textContent=data.sub||"";result.classList.add("active");status.textContent="서명·유효기간 검증 완료.";}catch(_){status.textContent="Google 로그인 검증에 실패했습니다. 계정과 Worker 설정을 확인하세요.";}}',
+    'async function signedIn(response){status.textContent="Google 인증정보를 검증 중입니다.";result.classList.remove("active");try{const r=await fetch("/v1/identity",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",body:JSON.stringify({credential:response.credential})});const data=await r.json();if(!r.ok||!data.ok)throw Error("인증 서버 오류");document.getElementById("email").textContent=data.email||"Google 계정";document.getElementById("role").textContent=data.mfaRequired?"등록된 계정 · 홈페이지에서 인증 앱 확인 필요":"계정 확인 완료 · 관리자 승인 ID 미등록";document.getElementById("sub").textContent=data.sub||"";result.classList.add("active");status.textContent="서명·유효기간 검증 완료.";}catch(_){status.textContent="Google 로그인 검증에 실패했습니다. 계정과 Worker 설정을 확인하세요.";}}',
     'copy.addEventListener("click",async()=>{const sub=document.getElementById("sub").textContent;if(!sub)return;try{await navigator.clipboard.writeText(sub);status.textContent="식별 ID가 복사되었습니다. Cloudflare 관리자 승인 설정에 붙여넣으세요.";}catch(_){status.textContent="복사가 차단되었습니다. 식별 ID를 직접 선택해 복사하세요.";}});',
     'window.addEventListener("load",()=>{if(!CLIENT_ID||!CLIENT_ID.endsWith(".apps.googleusercontent.com")){status.textContent="Google OAuth Client ID 미설정 상태입니다.";return;}const load=()=>{if(!window.google?.accounts?.id){status.textContent="Google 로그인 서비스에 연결할 수 없습니다.";return;}google.accounts.id.initialize({client_id:CLIENT_ID,callback:signedIn,auto_select:false,ux_mode:"popup"});google.accounts.id.renderButton(document.getElementById("login"),{theme:"outline",size:"large",text:"signin_with",width:285,locale:"ko"});status.textContent="Google 계정으로 로그인하세요.";};if(window.google?.accounts?.id)load();else{let c=0;const check=setInterval(()=>{if(window.google?.accounts?.id){clearInterval(check);load();}else if(++c>40){clearInterval(check);status.textContent="Google 로그인 스크립트 로딩 실패";}},100);}});',
     '</script></body></html>'
@@ -227,13 +228,13 @@ export async function handleRequest(request, env, options = {}) {
   if (path === "/setup" && request.method === "GET")
     return setupPage(env.GOOGLE_CLIENT_ID);
   if (path === "/health" && request.method === "GET")
-    return toJson({ok: true, service: "google-admin-auth-poc", writes: env.ENABLE_WRITE_PROXY==="true"});
+    return toJson({ok: true, service: "google-admin-auth-poc", mfa:true, writes: env.ENABLE_WRITE_PROXY==="true"});
   const origin = allowedOrigin(request, env);
   if (!origin) return toJson({error: "origin_denied"}, 403);
   const headers = corsHeaders(origin);
   if (request.method === "OPTIONS")
     return new Response(null, {status: 204, headers});
-  if (request.method !== "POST" || !["/v1/identity", "/v1/proxy"].includes(path))
+  if (request.method !== "POST" || !["/v1/identity", "/v1/verify", "/v1/logout", "/v1/activity", "/v1/proxy"].includes(path))
     return toJson({error: "not_found"}, 404, headers);
   if (!String(request.headers.get("Content-Type") || "").startsWith("application/json"))
     return toJson({error: "content_type"}, 415, headers);
@@ -247,18 +248,44 @@ export async function handleRequest(request, env, options = {}) {
   } catch (_) { return toJson({error: "invalid_json"}, 400, headers); }
   if (!data || typeof data !== "object" || Array.isArray(data))
     return toJson({error: "invalid_json"}, 400, headers);
+  const action=path.slice(4);
+  const login=action==="identity" || action==="verify";
+  const admins=String(env.ADMIN_GOOGLE_SUBS || "").split(",").map(s=>s.trim()).filter(Boolean);
   let identity;
-  try {
-    identity = await verifyGoogleCredential(data.credential, env, options);
-  } catch (error) {
-    const unavailable = ["not_configured", "google_keys_unavailable"].includes(error.message);
-    return toJson({error: unavailable ? "auth_unavailable" : "invalid_google_token"},
-      unavailable ? 503 : 401, headers);
+  if (login) {
+    try {
+      identity=await verifyGoogleCredential(data.credential, env, options);
+    } catch(error) {
+      const unavailable=["not_configured","google_keys_unavailable"].includes(error.message);
+      return toJson({error:unavailable?"auth_unavailable":"invalid_google_token"},unavailable?503:401,headers);
+    }
+    if (!isAllowedAdmin(identity.sub,env)) {
+      return action==="identity" ?
+        toJson({ok:true,authorized:false,sub:identity.sub,expiresAt:identity.expiresAt},200,headers) :
+        toJson({error:"not_admin"},403,headers);
+    }
+  } else if (typeof data.session!=="string" || data.session.length!==72) {
+    return toJson({error:data.credential?"invalid_google_token":"session_required"},401,headers);
   }
-  const authorized = isAllowedAdmin(identity.sub, env);
-  if (path === "/v1/identity")
-    return toJson({ok: true, authorized, email: identity.email, sub: identity.sub, expiresAt: identity.expiresAt}, 200, headers);
-  if (!authorized) return toJson({error: "not_admin"}, 403, headers);
+  if (!env.ADMIN_SESSIONS || !/^[A-Z2-7]{32}$/.test(env.ADMIN_TOTP_SECRET || "") || admins.length!==1)
+    return toJson({error:"mfa_unavailable"},503,headers);
+  try {
+    const id=env.ADMIN_SESSIONS.idFromName(admins[0]);
+    const response=await env.ADMIN_SESSIONS.get(id).fetch("https://session.internal/",{
+      method:"POST",body:JSON.stringify({action,origin,session:data.session,code:data.code,
+        device:data.device,publicKey:data.publicKey,proof:data.proof,forget:data.forget===true,
+        binding:login?await digest(data.credential):undefined})
+    });
+    const checked=await response.json();
+    if (!response.ok || checked.ok!==true)
+      return toJson({error:checked.error || "session_expired"},response.ok?401:response.status,headers);
+    if (action==="identity")
+      return toJson({ok:true,authorized:false,mfaRequired:true,sub:identity.sub,
+        expiresAt:identity.expiresAt,challenge:checked.challenge},200,headers);
+    if (action!=="proxy") return toJson(checked,200,headers);
+  } catch {
+    return toJson({error:"mfa_unavailable"},503,headers);
+  }
   try {
     const result = await proxyToAppsScript(env, origin, data.route, data.operation,
       options.fetchUpstream || fetch);
