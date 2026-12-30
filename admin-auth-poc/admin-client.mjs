@@ -62,6 +62,8 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     const copied=token; // Captured only in local call stack, never persisted.
     const payload=await request("/v1/proxy",{credential:copied,route,operation});
     if(current().phase==="signed_out")throw Error("administrator_signed_out");
+    if(!payload || payload.error !== undefined || payload.ok === false)
+      throw Error("server_rejected:" + String(payload?.error ?? "unknown"));
     return payload;
   }
   return Object.freeze({
