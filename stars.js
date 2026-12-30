@@ -119,7 +119,7 @@
   const supportsProgress = () => Array.isArray(state?.statusOptions) && progressOptions.every(s=>state.statusOptions.includes(apiProgress(s)));
 
   const webNotes = typeof createWebNotes === 'function' ? createWebNotes({endpoint,notify}) : null;
-  // The mobile menu is a registration/status entry, not an authorization grant.
+  // Google account authentication is required on every device; this is only a navigation entry.
   function showAdminEntry() {
     const footer=byId('adminMenuFooter');
     if (!footer) return;
@@ -479,7 +479,7 @@
         }
         if (data.error===409) sync();
         const reasons = {
-          403:'이 브라우저의 관리자 등록을 확인하세요.',
+          403:'Google 관리자 인증이 만료되었거나 접근이 거부되었습니다.',
           409:'관리자 정보가 바뀌었습니다. 동기화 후 다시 눌러주세요.',
           429:'이미 갱신을 요청했습니다. 잠시 뒤 다시 시도하세요.',
           503:'관리자 웹 앱 연결 또는 실행 권한을 확인하세요.',
