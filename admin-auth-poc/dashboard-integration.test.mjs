@@ -116,3 +116,21 @@ test("unverified keyword route remains server-side disabled in Worker Free",()=>
   assert.match(worker,/ENABLE_WRITE_PROXY !== "true"/);
   assert.match(worker,/GAS_EXPECTED_ORIGIN/);
 });
+
+
+test("Google-only branch has no device enrollment UI, secrets or server code issuer",()=>{
+  const stars=read("stars.js"),notes=read("web_notes.js"),quote=read("quote_embed.js"),
+    generator=read("scan_g2b_sheet.py"),server=read("Stars.gs");
+  for(const [name,source] of [["stars",stars],["notes",notes],["quote",quote]]){
+    for(const token of ["g2b-star-device-v1","keyStore(","readDevice(","starSetup","starCode",
+      "crypto.subtle.sign('HMAC'","signed(","등록 코드","관리자 브라우저 등록"]){
+      assert.ok(!source.includes(token),name+": unexpected old device credential "+token);
+    }
+  }
+  for(const token of ['id="starSetup"','id="starCode"']){
+    assert.ok(!generator.includes(token),"generator should not render "+token);
+  }
+  assert.ok(!server.includes("function issueCode("),"GAS must not issue browser enrollment codes");
+  assert.ok(!server.includes("브라우저 등록 코드 발급"),"GAS must not show old enrollment menu");
+  assert.ok(stars.includes("const isAdmin = () => Boolean(liveReady && googleAuth?.isAdmin());"));
+});
