@@ -110,3 +110,14 @@ test("identity response without expiry is not trusted",async()=>{
   await assert.rejects(admin.authenticate(credibleToken),/server_invalid_reply/);
   assert.equal(admin.snapshot().authorized,false);
 });
+
+
+test("Apps Script error response (HTTP 200) is never reported as saved",async()=>{
+  const {admin,calls}=harness([
+    {code:200,body:{ok:true,authorized:true,email:"owner@example.com",expiresAt:Math.floor(Date.now()/1000)+3600}},
+    {code:200,body:{error:409}}
+  ]);
+  await admin.authenticate(credibleToken);
+  await assert.rejects(admin.post("stars",{id:"3:R26BK01910001-000",active:true,version:"old"}),/server_rejected:409/);
+  assert.equal(calls.length,2);
+});
