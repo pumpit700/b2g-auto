@@ -2064,6 +2064,14 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     design_css += '\n' + Path(__file__).with_name('sheet_width.css').read_text(encoding='utf-8')
     design_css += '\n' + Path(__file__).with_name('web_notes.css').read_text(encoding='utf-8')
     sheet_width_js = Path(__file__).with_name('sheet_width.js').read_text(encoding='utf-8')
+    # 나라장터 검색 바로가기: 외부 사이트만 열며 Sheets/API 상태를 수정하지 않음.
+    design_css += """
+.g2b-search-shortcut{position:fixed;right:16px;bottom:76px;z-index:79;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:8px 13px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:8px;box-shadow:0 3px 12px rgba(0,0,0,.13);font-size:13px;font-weight:600;line-height:1.3;text-decoration:none;white-space:nowrap}
+.g2b-search-shortcut:hover{background:var(--seg-bg);color:var(--primary);text-decoration:none}
+.g2b-search-shortcut:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+@media(max-width:780px){.g2b-search-shortcut{right:12px;bottom:74px;min-height:40px;padding:8px 11px;font-size:12px}}
+"""
+
     favorites_boot_attr = ' data-favorites-state="loading" data-notes-loading' if live else ''
     if live:
         design_css += """
@@ -2777,6 +2785,8 @@ function toggleLayout(){{
     </div>
   </section>
 </div>
+
+<a class="g2b-search-shortcut" href="https://www.g2b.go.kr/" target="_blank" rel="noopener noreferrer" title="나라장터 검색ON에서 복사한 사업명을 붙여넣으세요" aria-label="나라장터 검색 새 창 열기">⌕ 나라장터 검색 ↗</a>
 
 <button type="button" id="scrollTopBtn" class="scroll-top-btn" onclick="window.scrollTo({{top:0, behavior:'smooth'}})" title="맨 위로 이동">↑</button>
 
