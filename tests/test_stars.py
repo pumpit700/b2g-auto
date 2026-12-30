@@ -194,7 +194,7 @@ class Stars(unittest.TestCase):
             expect(page.locator("#starSetup")).to_have_count(0)
             expect(page.locator("#starCode")).to_have_count(0)
             expect(page.locator("#starRole")).to_contain_text("Google 관리자 인증 완료")
-            page.evaluate("openViewByName('g2b',0)
+            page.evaluate("openViewByName('g2b',0)")
             expect(page.locator('#panel-0 [data-star="1:P1"]')).to_be_enabled()
             page.reload()
             expect(page.locator('#panel-0 [data-star="1:P1"]')).to_be_enabled()
