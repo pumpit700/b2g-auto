@@ -625,12 +625,12 @@ class Stars(unittest.TestCase):
                 expect(admin.locator('#starMessage')).to_contain_text("저장을 확인하지")
                 expect(button).to_have_text("★")
                 admin.context.set_offline(False)
-                # The new Google-only client reports successful read state in the role,
-            # rather than relying on the retired 'latest star' toast wording.
-            expect(admin.locator('#starRole')).to_contain_text("Google 관리자 인증 완료")
+                # The Google client restores a verified read state without relying on old toast wording.
+                expect(admin.locator('#starRole')).to_contain_text("Google 관리자 인증 완료")
                 admin.set_viewport_size(dict(width=390,height=844))
-                admin.evaluate("openViewByName('home')")
-                admin.locator('#home-fav [data-star]').click()
+                # Home cards are intentionally read-only; edit within the full table.
+                admin.evaluate("openViewByName('g2b',4)")
+                admin.locator('#panel-4 [data-star="3:B1"]').click()
                 expect(admin.locator('#panel-4 [data-star]')).to_have_count(0)
                 expect(admin.locator('#favMetric .metric-value')).to_have_text("0건")
                 stats = call({'stats':True})
