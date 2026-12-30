@@ -5,6 +5,7 @@ const MATCH = '4. 키워드 매칭 공고';
 const PROGRESS = ["확인중","견적중","영업보호걸림","투찰예정","보류","포기","입찰완료","결과대기중"];
 const HEAD = ['발굴 등록','발굴 진행상태','사업분야','세부분류','업무구분','공고/등록번호','사업명','핵심키워드','발주/수요기관','담당자','예산/추정가격','등록일시','마감/발주시기','규격서링크1','규격서링크2','규격서링크3','발굴 등록일','원본시트','링크'];
 
+const GOOGLE_ADMIN_ORIGIN = 'google-admin-worker-v1';
 // Google-only admin authentication: no per-browser registration code issuance.
 // A server-held HMAC secret will be provisioned through secure Script Properties
 // during the separately approved cutover. Existing server signatures are not browser credentials.
@@ -59,7 +60,7 @@ function state_(rows, config, koicaRows) {
     return out;
   });
   const koicaIds = koicaRows.filter(r=>r.active).map(r=>r.id);
-  return {records, koicaIds, statusOptions:PROGRESS, version:config.revision, device:hash_(config.key),
+  return {records, koicaIds, statusOptions:PROGRESS, version:config.revision,
     tag:hash_(JSON.stringify([config.revision,records,koicaIds]))};
 }
 function lookup_(book, id) {
@@ -92,7 +93,7 @@ function verify_(body, config) {
     for (let i=0;i<mac.length;i++) mismatch |= signature.charCodeAt(i) ^ mac.charCodeAt(i);
     if (mismatch) return null;
     const op = JSON.parse(message);
-    if (typeof op.id !== 'string' ||
+    if (typeof op.id !== 'string' || op.origin !== GOOGLE_ADMIN_ORIGIN ||
         !Number.isInteger(op.time) || Math.abs(Date.now()/1000-op.time)>90) return null;
     if (Object.prototype.hasOwnProperty.call(op,'status')) {
       if (!/^[123]:.{1,148}$/.test(op.id) || !PROGRESS.includes(op.status) ||
@@ -238,7 +239,7 @@ function doPost(e) {
     const config = properties.getProperties();
     const op = verify_(e.postData && e.postData.contents, config);
     const expected = action === 'g2bRefresh' ? '1:manual-g2b' : '1:manual-refresh';
-    if (!op || op.id !== expected || op.active !== true || op.origin !== 'https://pumpit700.github.io')
+    if (!op || op.id !== expected || op.active !== true || op.origin !== GOOGLE_ADMIN_ORIGIN)
       return json_({error:403});
     return requestG2b_(op, config, properties);
   } catch (_) { return json_({error:503}); }
