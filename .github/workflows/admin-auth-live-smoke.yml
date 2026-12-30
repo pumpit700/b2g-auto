@@ -17,6 +17,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
+      - name: Verify GitHub Actions public Google configuration is present
+        env:
+          GOOGLE_ADMIN_CLIENT_ID: ${{ vars.GOOGLE_ADMIN_CLIENT_ID }}
+          GOOGLE_ADMIN_WORKER_URL: ${{ vars.GOOGLE_ADMIN_WORKER_URL }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          client = os.environ.get("GOOGLE_ADMIN_CLIENT_ID", "").strip()
+          worker = os.environ.get("GOOGLE_ADMIN_WORKER_URL", "").strip().rstrip("/")
+          assert re.fullmatch(r"[A-Za-z0-9-]+[.]apps[.]googleusercontent[.]com", client), (
+              "GitHub GOOGLE_ADMIN_CLIENT_ID is missing or invalid"
+          )
+          assert worker == "https://g2b-admin-auth-poc.pumpit700.workers.dev", (
+              "GitHub GOOGLE_ADMIN_WORKER_URL is missing or does not match the configured Worker"
+          )
+          print("PASS: scheduled dashboard workflows have the required public Google configuration")
+          PY
       - name: Confirm real Cloudflare Worker is live and refuses unauthenticated writes
         shell: bash
         run: |
