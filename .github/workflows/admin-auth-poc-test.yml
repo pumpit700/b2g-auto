@@ -28,3 +28,14 @@ jobs:
         run: node --test admin-auth-poc/worker.test.mjs admin-auth-poc/admin-client.test.mjs admin-auth-poc/dashboard-integration.test.mjs
       - name: Check generated dashboard Python syntax
         run: python3 -m py_compile scan_g2b_sheet.py
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install offline dashboard test dependencies
+        run: python -m pip install --disable-pip-version-check requests pandas gspread google-auth openpyxl holidays
+      - name: Build legacy and Google-admin dashboards from empty local fixtures (no deploy)
+        env:
+          UI_ONLY: '1'
+          SKIP_API: '1'
+          G2B_SKIP_API: '1'
+        run: python admin-auth-poc/smoke_generator.py
