@@ -5,14 +5,14 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
   if(typeof workerUrl!=="string"||!/^https:\/\/[a-zA-Z0-9.-]+(?:\/)?$/.test(workerUrl))
     throw Error("Valid HTTPS Worker URL required");
   const root=workerUrl.replace(/\/$/,"");
-  let token="", state={phase:"signed_out",authorized:false,email:"",expiresAt:0},generation=0;
+  let token="", state={phase:"signed_out",authorized:false,email:"",sub:"",expiresAt:0},generation=0;
   let controller=null;
   const current=()=>{const active=state.authorized && state.expiresAt*1000>now()+30000;return {...state,phase:state.phase==='administrator'&&!active?'expired':state.phase,authorized:active};};
   function notify(){onChange(current());}
   function forget(phase="signed_out"){
     generation++;
     if(controller){controller.abort();controller=null;}
-    token="";state={phase,authorized:false,email:"",expiresAt:0};notify();
+    token="";state={phase,authorized:false,email:"",sub:"",expiresAt:0};notify();
   }
   async function request(path,body,signal) {
     const response=await fetchImpl(root+path,{
@@ -46,7 +46,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
         throw Error("server_invalid_reply");
       token=credential;
       state={phase:verified.authorized?"administrator":"read_only",authorized:verified.authorized===true,
-        email:typeof verified.email==="string"?verified.email:"",expiresAt:verified.expiresAt};
+        email:typeof verified.email==="string"?verified.email:"",sub:typeof verified.sub==="string"?verified.sub:"",expiresAt:verified.expiresAt};
       controller=null;notify();
       return current();
     }catch(e){
