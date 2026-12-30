@@ -271,3 +271,30 @@ test("keyword writes are rejected by default, and malformed writes rejected even
   }
   assert.equal(called,0);
 });
+
+
+test("approved Google administrator can update keywords only through the newly verified route",async()=>{
+  const settings={...env,ENABLE_WRITE_PROXY:"true",ENABLE_KEYWORDS_PROXY:"true",
+    HMAC_KEY:"integration-key-".repeat(5),
+    GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
+  let calls=0;
+  const upstream=async(url,request)=>{
+    calls++;
+    assert.ok(url.endsWith("/exec?action=keywords"));
+    const envelope=JSON.parse(request.body);
+    const cmd=JSON.parse(envelope.message);
+    assert.equal(cmd.origin,"google-admin-worker-v1");
+    assert.equal(cmd.id,"1:keywords");
+    assert.equal(cmd.kind,"watch");
+    assert.equal(cmd.word,"PACS");
+    assert.equal(cmd.active,true);
+    const mac=createHmac("sha256",settings.HMAC_KEY).update(envelope.message).digest("base64");
+    assert.equal(mac,envelope.signature);
+    return new Response(JSON.stringify({watch:["PACS"],exclude:[],version:"changed-version"}),{status:200});
+  };
+  const r=await check("/v1/proxy",{credential:credential(),route:"keywords",
+    operation:{id:"1:keywords",kind:"watch",word:"PACS",active:true,version:"v1"}},
+    settings,{fetchUpstream:upstream});
+  assert.equal(r.status,200);assert.equal(r.data.version,"changed-version");
+  assert.equal(calls,1);
+});
