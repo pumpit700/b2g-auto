@@ -1,9 +1,12 @@
-"""Offline smoke build for both default (legacy) and opt-in Google admin dashboard.
+"""Offline smoke build for Google-only read-only and authenticated dashboard modes.
 Does not connect to a spreadsheet, deploy or use any credentials.
 """
 import os
+import sys
 from pathlib import Path
 import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 os.environ["UI_ONLY"] = "1"
 os.environ["SKIP_API"] = "1"
@@ -34,11 +37,12 @@ def build():
 
 os.environ.pop("GOOGLE_ADMIN_CLIENT_ID", None)
 os.environ.pop("GOOGLE_ADMIN_WORKER_URL", None)
-legacy = build()
-assert "window.__g2bGoogleAdminConfig =" not in legacy
-assert "function createAdminAuthClient" not in legacy
-assert "g2b-star-device-v1" in legacy
-print("Legacy-mode dashboard still generates without Google auth config.")
+readonly = build()
+assert "window.__g2bGoogleAdminConfig =" not in readonly
+assert "function createAdminAuthClient" not in readonly
+assert "g2b-star-device-v1" not in readonly
+assert "starSetup" not in readonly and "starCode" not in readonly
+print("Google-only read-only dashboard generates without browser registration.")
 
 os.environ["GOOGLE_ADMIN_CLIENT_ID"] = "12345-review.apps.googleusercontent.com"
 os.environ["GOOGLE_ADMIN_WORKER_URL"] = "https://auth-review.workers.dev"
@@ -52,6 +56,10 @@ assert "googleAuth.postRaw('webNotes'" in new
 assert "googleAuth.postRaw('quoteLink'" in new
 assert "googleAuth.postRaw('g2bRefresh'" in new
 assert "googleAuth.postRaw('keywords'" in new
-assert "g2b-star-device-v1" in new, "Legacy recovery code must remain until approved"
+assert "g2b-star-device-v1" not in new, "Old browser device registration must not exist"
+assert "starSetup" not in new and "starCode" not in new
+assert "signed(change)" not in new
+assert "crypto.subtle.sign(\'HMAC\'" not in new
+assert "Google 계정" in new
 assert "admin-auth-poc" not in new or "admin-client.mjs" not in new, "Single HTML should inline authentication"
 print("Review-mode dashboard generates all Google admin routes with safe public placeholders.")
