@@ -8,6 +8,7 @@ on:
       - 'tests/apps_script.cjs'
       - 'tests/google_admin_mock.py'
       - 'tests/test_stars.py'
+      - 'tests/test_long_watch.py'
       - 'tests/test_web_notes_ui.py'
       - 'Stars.gs'
       - 'KeywordAuth.gs'
@@ -43,4 +44,5 @@ jobs:
           python -m unittest -v \
             test_stars.Stars.test_star_registration_between_tabs \
             test_stars.Stars.test_google_admin_star_write \
+            test_long_watch.Watch.test_real_generated_desktop_mobile_after_recent_rows_expired \
             test_web_notes_ui.WebNotesUI.test_desktop_admin_and_viewer
