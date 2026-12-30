@@ -30,58 +30,63 @@
   </section>
   <footer class="footer">기존 브라우저 등록 코드와 운영 데이터는 변경하지 않는 독립 테스트 화면이야. 승인 전까지 실제 저장·삭제 기능과 연결하지 않아.</footer>
 </main>
-<script>
-// Public OAuth client ID and public Worker URL only. Never paste a private key here.
+<script type="module">
+import {createAdminAuthClient} from "./admin-client.mjs";
+// Only public OAuth client identifier and Worker URL should be entered here.
 const CONFIG = Object.freeze({
   GOOGLE_CLIENT_ID: "SET_GOOGLE_OAUTH_WEB_CLIENT_ID",
   WORKER_URL: "https://SET_WORKER_NAME.SET_ACCOUNT.workers.dev"
 });
-let credential = null; // In-memory only. Never store Google tokens in localStorage.
-const statusEl=document.getElementById('status');
-const identity=document.getElementById('identity');
-const logout=document.getElementById('logout');
-function report(message,level=''){statusEl.textContent=message;statusEl.dataset.status=level;}
-function configured(){
-  return CONFIG.GOOGLE_CLIENT_ID.endsWith('.apps.googleusercontent.com') &&
-    /^https:\/\/[A-Za-z0-9.-]+\.workers\.dev$/.test(CONFIG.WORKER_URL) &&
-    !CONFIG.WORKER_URL.includes('SET_');
-}
-async function onGoogleCredential(response){
-  credential = response.credential;
-  identity.style.display='none';logout.style.display='none';
-  report('Google 인증정보를 서버에서 검증 중…');
-  try{
-    const result=await fetch(CONFIG.WORKER_URL+'/v1/identity',{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      credentials:'omit',referrerPolicy:'no-referrer',cache:'no-store',
-      body:JSON.stringify({credential})
-    });
-    const body=await result.json();
-    if(!result.ok||!body.ok)throw Error('인증 검증 실패: '+(body.error||result.status));
-    document.getElementById('accountLabel').textContent=body.email||'Google 계정';
-    document.getElementById('roleLabel').textContent=body.authorized?'관리자 승인':'일반 조회 전용 · 승인되지 않은 계정';
-    identity.style.display='block';logout.style.display='block';
-    report(body.authorized?'Google 관리자 인증 성공 (테스트 전용)':'Google 계정 확인 완료 · 관리자 권한 없음',
-      body.authorized?'success':'warning');
-  }catch(e){credential=null;report(e.message||'로그인 서버 연결 실패','error');}
-}
-logout.addEventListener('click',()=>{
-  credential=null;identity.style.display='none';logout.style.display='none';
-  if(window.google?.accounts?.id)google.accounts.id.disableAutoSelect();
-  report('로그아웃했어. Google 계정을 선택해서 다시 로그인할 수 있어.');
-});
+const statusEl=document.getElementById("status");
+const identity=document.getElementById("identity");
+const logout=document.getElementById("logout");
+const label=document.getElementById("accountLabel");
+const role=document.getElementById("roleLabel");
+const report=(message,level="")=>{statusEl.textContent=message;statusEl.dataset.status=level;};
+const configured=()=>CONFIG.GOOGLE_CLIENT_ID.endsWith(".apps.googleusercontent.com") &&
+ /^https:\/\/[A-Za-z0-9.-]+\.workers\.dev$/.test(CONFIG.WORKER_URL) &&
+ !CONFIG.GOOGLE_CLIENT_ID.includes("SET_") && !CONFIG.WORKER_URL.includes("SET_");
 if(!configured()){
-  report('테스트 준비 단계: Google OAuth 클라이언트 ID와 Worker URL이 아직 연결되지 않았어.','warning');
+  report("시험 환경 미설정: Google OAuth 클라이언트와 무료 Worker 서버가 연결되기 전이야.","warning");
 }else{
-  const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.async=true;
+  const auth=createAdminAuthClient({workerUrl:CONFIG.WORKER_URL,onChange(snapshot){
+    if(snapshot.phase==="administrator"||snapshot.phase==="read_only"){
+      label.textContent=snapshot.email||"Google 계정";
+      role.textContent=snapshot.authorized?"관리자 승인":"일반 조회 전용 · 승인되지 않은 계정";
+      identity.style.display="block";
+      logout.style.display="block";
+      report(snapshot.authorized?"Google 관리자 인증 성공 (독립 테스트)":"계정 확인 완료 · 관리자 권한 없음",
+        snapshot.authorized?"success":"warning");
+    }else{
+      identity.style.display="none";
+      logout.style.display="none";
+    }
+  }});
+  async function handleCredential(credential){
+    report("Google 계정 인증정보 검증 중…");
+    try{await auth.authenticate(credential);}
+    catch(error){report(error.message==="auth_unavailable"?"인증 서버 연결 실패 · 기존 운영 권한은 유지됩니다.":"Google 로그인 검증 실패: "+error.message,"error");}
+  }
+  logout.addEventListener("click",()=>{
+    auth.logout();
+    window.google?.accounts?.id?.disableAutoSelect?.();
+    report("이 페이지의 관리자 로그인 상태를 해제했어.");
+  });
+  const script=document.createElement("script");
+  script.src="https://accounts.google.com/gsi/client";
+  script.async=true;
   script.onload=()=>{
-    if(!window.google?.accounts?.id){report('Google 로그인 라이브러리를 불러오지 못했어.','error');return;}
-    google.accounts.id.initialize({client_id:CONFIG.GOOGLE_CLIENT_ID,callback:onGoogleCredential,auto_select:false});
-    google.accounts.id.renderButton(document.getElementById('googleButton'),
-      {type:'standard',theme:'outline',size:'large',shape:'rectangular',text:'signin_with',width:285,locale:'ko'});
-    report('Google 계정을 선택하면 서버가 관리자 권한을 확인해.');
+    if(!window.google?.accounts?.id){report("Google 로그인 도구를 불러오지 못했어.","error");return;}
+    google.accounts.id.initialize({
+      client_id:CONFIG.GOOGLE_CLIENT_ID,
+      callback:response=>handleCredential(response.credential),
+      auto_select:false
+    });
+    google.accounts.id.renderButton(document.getElementById("googleButton"),
+      {type:"standard",theme:"outline",size:"large",shape:"rectangular",text:"signin_with",width:285,locale:"ko"});
+    report("Google 계정 선택 후 서버에서 관리자 권한을 확인합니다.");
   };
-  script.onerror=()=>report('Google 로그인 라이브러리를 불러오지 못했어.','error');
+  script.onerror=()=>report("Google 로그인 도구를 불러오지 못했어.","error");
   document.head.append(script);
 }
 </script>
