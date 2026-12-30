@@ -392,7 +392,9 @@
         const data=await googleAuth.postRaw('keywords',{id:'1:keywords',kind,word,active,version:state.version});
         if(data?.error === 'keywords_proxy_unverified')throw Error('Google 키워드 수정은 서버 연동 검증 전입니다.');
         if (!Array.isArray(data.watch)||!Array.isArray(data.exclude)) throw Error('저장 실패');
-        settings=data; applyExclusions(); renderSettings();
+        settings=data;
+        if(data.version && state)state.version=data.version;
+        applyExclusions(); renderSettings();
         msg.textContent='저장 완료 · 누락된 공고 복원 및 모니터링 결과는 다음 나라장터 갱신 후 반영됩니다.';
       } catch(e) {msg.textContent=e.message;} finally {saving=false;}
     }
