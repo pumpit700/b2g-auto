@@ -48,3 +48,10 @@ test("scheduled G2B, KOICA and UI-only rebuilds all preserve Google administrato
     assert.ok(workflow.includes("GOOGLE_ADMIN_REQUIRED: '1'"),name);
   }
 });
+
+test("keyword administrator button is initialized, not swallowed by a JavaScript comment",()=>{
+  const stars=fs.readFileSync("stars.js","utf8");
+  assert.ok(stars.includes("\n  const keywordButton = byId('keywordAdmin');"));
+  assert.equal(stars.includes("Worker.\\n  const keywordButton"),false);
+  assert.ok(html.includes("const keywordButton = byId('keywordAdmin');"));
+});
