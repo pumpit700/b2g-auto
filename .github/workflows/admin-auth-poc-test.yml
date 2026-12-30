@@ -21,4 +21,4 @@ jobs:
         with:
           node-version: '22'
       - name: Test JWT signatures, authorization and write isolation
-        run: node --test admin-auth-poc/worker.test.mjs
+        run: node --test admin-auth-poc/worker.test.mjs admin-auth-poc/admin-client.test.mjs
