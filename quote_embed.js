@@ -75,7 +75,7 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
     if(admin){connect();return;}
     if(attempted||lookup)reset();
     if(mobile()&&!checking){
-      status.textContent='관리자 메뉴에서 이 브라우저의 등록 상태를 확인하세요.';
+      status.textContent='Google 계정으로 관리자 로그인을 확인하세요.';
     }
     if(active()&&menu.hidden)openView('home');
   };
