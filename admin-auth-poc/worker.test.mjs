@@ -15,7 +15,7 @@ const env = Object.freeze({
 beforeEach(() => clearKeyCacheForTests());
 
 function b64url(value) {
-  const bytes=typeof value==="string"?Buffer.from(value):Buffer.from(JSON.stringify(value));
+  const bytes=Buffer.isBuffer(value)?value:typeof value==="string"?Buffer.from(value):Buffer.from(JSON.stringify(value));
   return bytes.toString("base64url");
 }
 function credential(overrides={}) {
