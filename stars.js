@@ -239,7 +239,11 @@
       const title = r['사업명'], org = r['발주/수요기관'], status = normalizeProgress(r['발굴 진행상태']);
       const stage = r['원본시트'].slice(3), no = r['공고/등록번호'].trim();
       const id = no && /^[123]\. /.test(r['원본시트']) ? r['원본시트'][0]+':'+no : '';
-      const watch = stageButtons.get(id) || '';
+      // Preserve server-confirmed long-term tracking even after the notice leaves
+      // the rolling five-day source tables. Never fabricate a stage locally.
+      const trackedWatch = typeof LONG_WATCH_MARKERS === 'object' && LONG_WATCH_MARKERS !== null &&
+        Object.prototype.hasOwnProperty.call(LONG_WATCH_MARKERS, id) ? LONG_WATCH_MARKERS[id] : '';
+      const watch = stageButtons.get(id) || trackedWatch || '';
       const star = '<button disabled type="button" class="home-star registered" data-star="'+escaped(id)+'">★</button>';
       const amount = Number(r['예산/추정가격'].replace(/[^0-9]/g,'')) || 0;
       const money = amount ? amount.toLocaleString('ko-KR')+'원' : '금액 미확인';
