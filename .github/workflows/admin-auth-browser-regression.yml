@@ -42,6 +42,5 @@ jobs:
         run: |
           python -m unittest -v \
             test_stars.Stars.test_star_registration_between_tabs \
-            test_stars.Stars.test_browser \
-            test_stars.Stars.test_handoff_live_stage_and_admin \
+            test_stars.Stars.test_google_admin_star_write \
             test_web_notes_ui.WebNotesUI.test_desktop_admin_and_viewer
