@@ -2049,6 +2049,8 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     admin_worker_url = os.environ.get("GOOGLE_ADMIN_WORKER_URL", "").strip()
     if bool(admin_client_id) != bool(admin_worker_url):
         raise ValueError("Google 관리자 인증: 클라이언트 ID와 Worker URL을 모두 지정하세요.")
+    if os.environ.get("GOOGLE_ADMIN_REQUIRED") == "1" and not (admin_client_id and admin_worker_url):
+        raise ValueError("Google 관리자 인증 설정 누락: 자동 갱신 시 관리자 로그인 없는 홈페이지가 게시되지 않도록 중단합니다.")
     if admin_client_id:
         if not re.fullmatch(r"[A-Za-z0-9-]+[.]apps[.]googleusercontent[.]com", admin_client_id):
             raise ValueError("Google 관리자 인증: OAuth 웹 클라이언트 ID 형식 오류.")
