@@ -130,7 +130,10 @@
     });
   }
 
-  const isAdmin = () => Boolean(liveReady && device?.key && state?.device && device.fingerprint === state.device);
+  const googleAuth = window.g2bGoogleAdmin?.enabled ? window.g2bGoogleAdmin : null;
+  const isAdmin = () => googleAuth ? Boolean(liveReady && googleAuth.isAdmin()) : Boolean(liveReady && device?.key && state?.device && device.fingerprint === state.device);
+  // In the review branch, account authorization never depends on old browser registration.
+  window.addEventListener('g2b-google-admin-updated',() => {if(state)paint();else showAccess();});
   const quoteAccess=installQuoteEmbed({isAdmin,signed,endpoint,notify});
   const progressOptions = ["확인중","견적중","영업보호걸림","입찰예정","보류","포기","입찰완료","결과대기중"];
   const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
@@ -146,7 +149,7 @@
     if (!footer) return;
     const mobile=document.documentElement.dataset.layout!=='pc' &&
       (layoutIsMobile(1024) || window.matchMedia('(pointer: coarse)').matches);
-    footer.hidden=!(isAdmin() || mobile);
+    footer.hidden=!(isAdmin() || mobile || googleAuth);
   }
   window.addEventListener('resize',showAdminEntry);
   function showAccess() {
@@ -156,7 +159,15 @@
     quoteAccess(admin, !liveReady && !!device?.key && !connectionError);
     webNotes?.access(admin,state);
     const code = byId('starCode');
-    setup.hidden = admin || !liveReady || storage !== 'ready';
+    setup.hidden = Boolean(googleAuth) || admin || !liveReady || storage !== 'ready';
+    if(googleAuth){
+      code.hidden=true;
+      code.value='';
+      role.textContent = googleAuth.isAdmin() ?
+        (liveReady ? 'Google 관리자 인증 완료 · 수정 기능을 사용할 수 있습니다.' : 'Google 관리자 인증 완료 · 공고 서버 연결 확인 중…') :
+        'Google 계정으로 로그인하면 관리자 기능을 사용할 수 있습니다.';
+      return;
+    }
     if (setup.hidden) {
       code.hidden = true;
       code.value = '';
@@ -196,7 +207,7 @@
     else showAccess();
   }
   function checkAccess() {
-    readDevice();
+    if(!googleAuth)readDevice();
     sync();
   }
   retry.onclick = checkAccess;
@@ -435,6 +446,7 @@
   }
 
   async function signed(change) {
+    if(googleAuth)throw Error('Google 인증 요청은 별도 서버 경로를 사용해야 합니다.');
     const wireChange = change.status ? {...change, status:apiProgress(change.status)} : change;
     const message = JSON.stringify({...wireChange, version:change.id==='quote-link'?state?.version:state.version,
       origin:location.origin, time:Math.floor(Date.now()/1000)});
@@ -489,9 +501,14 @@
       word=word.trim(); if (!word||saving||!isAdmin()) return;
       saving=true; msg.textContent='저장 중…';
       try {
-        const options=await signed({id:'1:keywords',kind,word,active});
-        const res=await fetch(endpoint+'?action=keywords',{...options,credentials:'omit'});
-        const data=await res.json();
+        const data=googleAuth ?
+          await googleAuth.postRaw('keywords',{id:'1:keywords',kind,word,active,version:state.version}) :
+          await (async()=>{
+            const options=await signed({id:'1:keywords',kind,word,active});
+            const res=await fetch(endpoint+'?action=keywords',{...options,credentials:'omit'});
+            return res.json();
+          })();
+        if(data?.error === 'keywords_proxy_unverified')throw Error('Google 키워드 수정은 서버 연동 검증 전입니다.');
         if (!Array.isArray(data.watch)||!Array.isArray(data.exclude)) throw Error('저장 실패');
         settings=data; applyExclusions(); renderSettings();
         msg.textContent='저장 완료 · 누락된 공고 복원 및 모니터링 결과는 다음 나라장터 갱신 후 반영됩니다.';
@@ -570,9 +587,13 @@
       notify('나라장터 즉시 수집 요청 중…');
       try {
         const started = Math.floor(Date.now()/1000)*1000;
-        const options = await signed({id:'1:manual-g2b',active:true});
-        const response = await fetch(endpoint+'?action=g2bRefresh', {...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
-        const data = await response.json();
+        const data=googleAuth ?
+          await googleAuth.postRaw('g2bRefresh',{id:'1:manual-g2b',active:true,version:state.version}) :
+          await (async()=>{
+            const options=await signed({id:'1:manual-g2b',active:true});
+            const response=await fetch(endpoint+'?action=g2bRefresh',{...options,credentials:'omit',redirect:'follow',signal:AbortSignal.timeout(45000)});
+            return response.json();
+          })();
         if (data.ok && data.status === 'queued') {
           notify('나라장터 요청 접수 · 게시 후 자동으로 화면이 바뀝니다.');
           const message = await followRun(data.runId, started);
@@ -625,13 +646,20 @@
         paint();
         notify(change.status ? '진행상태 저장 중…' : '별표 저장 중…');
       }
-      const options = change ? await signed(change) : {};
-      const url = change ? endpoint : endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
-      const response = await fetch(url, {...options, credentials:'omit', redirect:'follow', signal:controller.signal});
+      let data;
+      if(change && googleAuth){
+        const operation=change.status ? {...change,status:apiProgress(change.status),version:state?.version} :
+          {...change,version:state?.version};
+        data=await googleAuth.postRaw('stars',operation,{signal:controller.signal});
+      }else{
+        const options=change ? await signed(change) : {};
+        const url=change ? endpoint : endpoint+'?tag='+encodeURIComponent(etag||'')+'&t='+Date.now();
+        const response=await fetch(url,{...options,credentials:'omit',redirect:'follow',signal:controller.signal});
+        if(!response.ok)throw Error('service');
+        data=await response.json().catch(()=>{throw Error('format');});
+      }
       if (generation !== requestGeneration) return;
       if (controller.signal.aborted) throw Error('aborted');
-      if (!response.ok) throw new Error();
-      const data = await response.json().catch(() => { throw Error('format'); });
       if (generation !== requestGeneration) return;
       if (controller.signal.aborted) throw Error('aborted');
       if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('format');
@@ -728,7 +756,7 @@
     if (!button || pending) return;
     const reason = !isAdmin() || !state ? role.textContent : button.title;
     notify(reason, 5500);
-    if (!isAdmin()) readDevice();
+    if (!isAdmin() && !googleAuth) readDevice();
   }, true);
   document.addEventListener('visibilitychange', () => document.hidden ? clearTimeout(timer) : checkAccess());
   window.addEventListener('pageshow', e => { if (e.persisted) checkAccess(); });
