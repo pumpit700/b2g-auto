@@ -39,3 +39,5 @@ jobs:
           SKIP_API: '1'
           G2B_SKIP_API: '1'
         run: python admin-auth-poc/smoke_generator.py
+      - name: Validate generated dashboard inline JavaScript and Google-only flow
+        run: node --test admin-auth-poc/generated-dashboard.test.mjs
