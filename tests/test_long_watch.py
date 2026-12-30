@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright, expect
 
 import long_watch as lw
 import scan_g2b_sheet as d
-from test_stars import Book, SOURCES, FAVORITES, COLUMNS
+from test_stars import Book, SOURCES, FAVORITES, COLUMNS, GOOGLE_PROGRESS
 
 P1="R26DD20986836"
 P2="R26DD20986835"
@@ -109,7 +109,8 @@ class Watch(unittest.TestCase):
             elif "action=keywords" in url:
                 result={"watch":[],"exclude":[]}
             else:
-                result={"device":"test","tag":"test","version":"test","records":self.favorites,"koicaIds":[]}
+                result={"tag":"test","version":"test","records":self.favorites,
+                        "koicaIds":[],"statusOptions":GOOGLE_PROGRESS}
             route.fulfill(headers={"Access-Control-Allow-Origin":"*"},json=result)
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
