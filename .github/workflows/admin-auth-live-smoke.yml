@@ -1,0 +1,82 @@
+name: Google Admin Live Smoke (No Writes)
+on:
+  push:
+    branches:
+      - feature/free-google-admin-auth-poc
+    paths:
+      - '.github/workflows/admin-auth-live-smoke.yml'
+      - 'admin-auth-poc/**'
+      - 'test_web_notes_server.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Confirm real Cloudflare Worker is live and refuses unauthenticated writes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import urllib.request
+          import urllib.error
+
+          base = "https://g2b-admin-auth-poc.pumpit700.workers.dev"
+          origin = "https://bidradar365.pages.dev"
+
+          def call(path, method="GET", body=None, headers=None):
+              request = urllib.request.Request(
+                  base + path,
+                  data=body,
+                  headers=headers or {},
+                  method=method,
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      return response.status, response.headers, response.read()
+              except urllib.error.HTTPError as error:
+                  return error.code, error.headers, error.read()
+
+          status, _, body = call("/health")
+          if status != 200:
+              raise AssertionError(f"Worker health HTTP {status}")
+          health = json.loads(body)
+          assert health.get("ok") is True, health
+          assert health.get("service") == "google-admin-auth-poc", health
+          assert health.get("writes") is True, (
+              "Worker is reachable but ENABLE_WRITE_PROXY is not active"
+          )
+          print("PASS: real Worker responds and write gate is configured")
+
+          status, _, html = call("/setup")
+          assert status == 200 and b"Google" in html
+          print("PASS: Google login setup page is served")
+
+          status, headers, _ = call(
+              "/v1/identity", method="OPTIONS",
+              headers={"Origin": origin,
+                       "Access-Control-Request-Method": "POST",
+                       "Access-Control-Request-Headers": "content-type"},
+          )
+          assert status == 204, f"browser CORS preflight returned {status}"
+          assert headers.get("Access-Control-Allow-Origin") == origin
+          print("PASS: actual dashboard browser origin is allowed")
+
+          payload = json.dumps({"credential": "not-a-valid-google-token",
+                                "route": "stars",
+                                "operation": {"id": "1:read-only-check"}}).encode()
+          headers = {"Content-Type": "application/json", "Origin": origin}
+          status, _, body = call("/v1/proxy", method="POST", body=payload, headers=headers)
+          assert status == 401, f"invalid Google token returned {status}: {body[:200]!r}"
+          assert json.loads(body).get("error") == "invalid_google_token"
+          print("PASS: invalid Google token is rejected without any sheet write")
+
+          headers["Origin"] = "https://unauthorized-origin.example"
+          status, _, body = call("/v1/proxy", method="POST", body=payload, headers=headers)
+          assert status == 403, f"unapproved origin returned {status}: {body[:200]!r}"
+          print("PASS: unknown web origin is rejected without any sheet write")
+          PY
