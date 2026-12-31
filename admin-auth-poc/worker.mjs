@@ -228,7 +228,7 @@ function setupPage(clientId){
 // token-only mode until the free D1 binding and schema are installed.
 const SESSION_COOKIE = "__Host-g2b_session";
 const SESSION_LIFETIME = 8 * 60 * 60;
-const REMEMBER_LIFETIME = 7 * 24 * 60 * 60;
+const REMEMBER_LIFETIME = 14 * 24 * 60 * 60;
 const SESSION_PATHS = ["/v1/session/status", "/v1/session/login", "/v1/session/logout"];
 
 function sessionId(request) {

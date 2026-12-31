@@ -564,7 +564,7 @@ class Stars(unittest.TestCase):
             b.textContent='Google';b.onclick=()=>this.cb({credential:'x'.repeat(200)});el.append(b);},
           disableAutoSelect(){}}}};"""
         cookie_name="__Host-g2b_session"
-        expiry=int(time.time())+604800
+        expiry=int(time.time())+1209600
         with sync_playwright() as pw:
             browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
             for width in (390,834,1440):
@@ -580,7 +580,7 @@ class Stars(unittest.TestCase):
                         self.assertTrue(data["remember"])
                         active["value"]=True
                         has_cookie=True
-                        headers["Set-Cookie"]=cookie_name+"="+("a"*64)+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=604800"
+                        headers["Set-Cookie"]=cookie_name+"="+("a"*64)+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=1209600"
                     elif path=="v1/session/logout":
                         active["value"]=False
                         headers["Set-Cookie"]=cookie_name+"=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"

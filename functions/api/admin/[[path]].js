@@ -33,7 +33,7 @@ export async function onRequest({request}) {
     const cookie=upstream.headers.get("Set-Cookie")||"";
     // Reissue the Worker's opaque cookie as a first-party, host-only cookie.
     // Only the precise expected cookie attributes are accepted.
-    const m=cookie.match(/^__Host-g2b_session=([a-f0-9]{64}|); Path=\/; Secure; HttpOnly; SameSite=None; Partitioned(?:; Max-Age=(0|604800))?$/);
+    const m=cookie.match(/^__Host-g2b_session=([a-f0-9]{64}|); Path=\/; Secure; HttpOnly; SameSite=None; Partitioned(?:; Max-Age=(0|1209600))?$/);
     if(m)out.set("Set-Cookie",NAME+"="+m[1]+"; Path=/; Secure; HttpOnly; SameSite=Strict"+(m[2]===undefined?"":"; Max-Age="+m[2]));
     return new Response(upstream.body,{status:upstream.status,headers:out});
   } catch (_) {

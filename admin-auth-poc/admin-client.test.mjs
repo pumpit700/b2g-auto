@@ -124,7 +124,7 @@ test("Apps Script error response (HTTP 200) is never reported as saved",async()=
 
 
 test("session restoration after reload uses cookies only; logout revokes across new instances",async()=>{
-  const expiry=Math.floor(Date.now()/1000)+604800;
+  const expiry=Math.floor(Date.now()/1000)+1209600;
   let logged=false;const calls=[];
   const sessionFetch=async(url,opts)=>{
     const path=new URL(url).pathname,body=JSON.parse(opts.body);

@@ -373,7 +373,7 @@ test("remembered session survives fresh requests, authorizes existing proxy, and
   assert.equal(login.status,200);
   assert.equal(login.data.authorized,true);
   assert.equal(login.data.persistent,true);
-  assert.match(login.cookie,/^__Host-g2b_session=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age=604800$/);
+  assert.match(login.cookie,/^__Host-g2b_session=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age=1209600$/);
   assert.equal(login.headers.get("Access-Control-Allow-Credentials"),"true");
   const cookie=login.cookie.split(";")[0],raw=cookie.split("=")[1];
   assert.equal(rows.size,1);

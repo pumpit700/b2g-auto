@@ -24,6 +24,9 @@ header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout)[hidden]{d
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):hover{background:var(--row-hover)}
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.65}
+#mobileGoogleLoginDialog h3{margin-bottom:18px}
+#mobileGoogleLoginDialog #mobileGoogleLoginMessage:empty{display:none}
+#mobileGoogleLoginDialog #mobileGoogleOfficialButton{margin:0 0 16px}
 #mobileGoogleRememberRow{display:flex;align-items:center;gap:7px;margin:8px 0 14px;color:var(--text-sub);font-size:13px;line-height:1.4;cursor:pointer}
 #mobileGoogleRememberRow[hidden]{display:none!important}
 #mobileGoogleRemember{width:16px;height:16px;accent-color:var(--primary)}
@@ -34,7 +37,7 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   if(header&&document.body?.append){
     loginDialog=document.createElement('dialog');loginDialog.id='mobileGoogleLoginDialog';
     loginDialog.setAttribute('aria-labelledby','mobileGoogleLoginTitle');
-    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><p>Google 계정으로 로그인해 주세요.</p><label id="mobileGoogleRememberRow" hidden><input type="checkbox" id="mobileGoogleRemember"> 이 브라우저에서 7일간 로그인 유지</label><div id="mobileGoogleOfficialButton"></div><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
+    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><div id="mobileGoogleOfficialButton"></div><label id="mobileGoogleRememberRow" hidden><input type="checkbox" id="mobileGoogleRemember"> 개인 기기에서 14일간 로그인 유지</label><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
     document.body.append(loginDialog);
     dialogGoogle=loginDialog.querySelector('#mobileGoogleOfficialButton');
     dialogStatus=loginDialog.querySelector('#mobileGoogleLoginMessage');
@@ -49,7 +52,7 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   }
   function renderDialogGoogle(){
     if(!loginDialog?.open||!dialogGoogle||!gisReady||dialogRendered)return;
-    google.accounts.id.renderButton(dialogGoogle,{type:'icon',size:'large',theme:'outline',shape:'square',locale:'ko'});
+    google.accounts.id.renderButton(dialogGoogle,{type:'standard',text:'signin_with',logo_alignment:'left',width:Math.min(284,dialogGoogle.clientWidth||284),size:'large',theme:'outline',shape:'rectangular',locale:'ko'});
     dialogRendered=true;
   }
   // Cloudflare Pages uses a first-party cookie endpoint; GitHub Pages can use CHIPS.

@@ -73,6 +73,9 @@ test("dashboard adapter renders official Google control only inside the opened l
   assert.equal(dialog.open,true);
   assert.equal(official.googleButtonRendered,true);
   assert.equal(official.googleConfig.locale,"ko");
+  assert.equal(official.googleConfig.type,"standard");
+  assert.equal(official.googleConfig.text,"signin_with");
+  assert.equal(official.googleConfig.logo_alignment,"left");
   assert.equal(h.elements.get("g2bGoogleLoginStatus")["aria-live"],"polite");
   assert.equal(h.window.g2bGoogleAdmin.isAdmin(),false);
   assert.ok(h.events.some(e=>e.type==="g2b-google-admin-updated"));
