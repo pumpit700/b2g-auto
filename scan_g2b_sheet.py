@@ -2097,6 +2097,12 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 .dashboard-home .market-periods button.active{font-weight:700;font-size:calc(12px - 1pt)}
 @media(max-width:1024px){#view-home .dashboard-home{padding-top:12px}}
 """
+    design_css += """
+/* Approved header centering: keep existing font sizes, button geometry and spacing. */
+html body header:has(#g2bInstantSearchTrigger) .header-left{align-items:center!important}
+html body header:has(#g2bInstantSearchTrigger) .header-left :is(.menu-toggle,#pageTitle,#g2bInstantSearchTrigger){align-self:center!important;margin-block:0!important}
+html body header:has(#g2bInstantSearchTrigger) .header-left #pageTitle{position:relative;top:-1px;line-height:var(--portal-height,32px)!important}
+"""
     sheet_width_js = Path(__file__).with_name('sheet_width.js').read_text(encoding='utf-8')
     favorites_boot_attr = ' data-favorites-state="loading" data-notes-loading' if live else ''
     if live:
