@@ -567,7 +567,10 @@ class Stars(unittest.TestCase):
                 expect(portal.locator("img")).to_be_visible()
                 expect(page.locator("#g2bOfficialSearchPop")).to_have_count(0)
                 self.assertAlmostEqual(portal.bounding_box()["height"],page.locator("#pageTitle").bounding_box()["height"],delta=1)
-                self.assertEqual(portal.evaluate("el=>getComputedStyle(el).fontSize"),page.locator("#pageTitle").evaluate("el=>getComputedStyle(el).fontSize"))
+                self.assertGreater(float(page.locator("#pageTitle").evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")),float(portal.evaluate("el=>parseFloat(getComputedStyle(el).fontSize)")))
+                self.assertEqual(portal.bounding_box()["height"],30 if page.viewport_size["width"]<=640 else 32)
+                self.assertTrue(portal.locator("img").get_attribute("src").startswith("data:image/svg+xml,"))
+                self.assertTrue(portal.locator("img").evaluate("el=>el.complete && el.naturalWidth>0"))
                 bounds=page.locator("header").bounding_box()
                 self.assertLessEqual(bounds["height"],65)
                 controls=[page.locator(s).bounding_box() for s in ("header .header-left","header .refresh-details summary")]
