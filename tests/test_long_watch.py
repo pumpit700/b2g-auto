@@ -123,7 +123,7 @@ class Watch(unittest.TestCase):
                 page.goto(site+"#g2b-4")
                 a=page.locator('#panel-4 tr[data-key="NO:'+P1+'"]')
                 b=page.locator('#panel-4 tr[data-key="NO:'+P2+'"]')
-                expect(a.locator(".long-watch")).to_have_text("본규격 게시")
+                expect(a.locator(".long-watch")).to_have_text("본규격 게시 →")
                 expect(b.locator(".long-watch")).to_have_text("후속 미조회")
                 expect(a.locator(".progress-read")).to_have_text("견적중")
                 expect(a.locator('[data-star]')).to_have_attribute("data-star","1:"+P1)
