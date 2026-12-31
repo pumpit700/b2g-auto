@@ -24,20 +24,25 @@ header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout)[hidden]{d
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):hover{background:var(--row-hover)}
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.65}
+#mobileGoogleRememberRow{display:flex;align-items:center;gap:7px;margin:8px 0 14px;color:var(--text-sub);font-size:13px;line-height:1.4;cursor:pointer}
+#mobileGoogleRememberRow[hidden]{display:none!important}
+#mobileGoogleRemember{width:16px;height:16px;accent-color:var(--primary)}
 `;
   document.head.append(css);
   let timer=null,authBusy=false,gisReady=false;
-  let loginDialog=null,dialogGoogle=null,dialogStatus=null,dialogRendered=false,dialogLoadFailed=false;
+  let loginDialog=null,dialogGoogle=null,dialogStatus=null,rememberBox=null,rememberRow=null,dialogRendered=false,dialogLoadFailed=false;
   if(header&&document.body?.append){
     loginDialog=document.createElement('dialog');loginDialog.id='mobileGoogleLoginDialog';
     loginDialog.setAttribute('aria-labelledby','mobileGoogleLoginTitle');
-    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><p>Google 계정으로 로그인해 주세요.</p><div id="mobileGoogleOfficialButton"></div><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
+    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><p>Google 계정으로 로그인해 주세요.</p><div id="mobileGoogleOfficialButton"></div><label id="mobileGoogleRememberRow" hidden><input type="checkbox" id="mobileGoogleRemember"> 이 브라우저에서 7일간 로그인 유지</label><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
     document.body.append(loginDialog);
     dialogGoogle=loginDialog.querySelector('#mobileGoogleOfficialButton');
     dialogStatus=loginDialog.querySelector('#mobileGoogleLoginMessage');
+    rememberBox=loginDialog.querySelector('#mobileGoogleRemember');
+    rememberRow=loginDialog.querySelector('#mobileGoogleRememberRow');
     loginDialog.querySelector('.mobile-google-close').addEventListener('click',()=>loginDialog.close());
     mobileLogin.addEventListener('click',()=>{
-      if(!loginDialog.open)loginDialog.showModal();
+      if(!loginDialog.open){if(rememberBox)rememberBox.checked=false;loginDialog.showModal();}
       dialogStatus.textContent=dialogLoadFailed?'Google 로그인 연결에 실패했습니다. 페이지를 다시 열어 주세요.':gisReady?'':'Google 로그인 연결 중…';
       renderDialogGoogle();
     });
@@ -47,11 +52,12 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
     google.accounts.id.renderButton(dialogGoogle,{type:'icon',size:'large',theme:'outline',shape:'square',locale:'ko'});
     dialogRendered=true;
   }
-  const client=createAdminAuthClient({workerUrl:config.workerUrl,onChange:()=>update()});
+  const client=createAdminAuthClient({workerUrl:config.workerUrl,enableSessions:true,onChange:()=>update()});
   const display=()=>client.snapshot();
   function update(){
     const state=display();
     box.setAttribute('data-phase',state.phase);
+    if(rememberRow)rememberRow.hidden=state.sessionSupported!==true;
     logout.hidden=!state.authorized && state.phase!=='read_only';
     mobileLogin.hidden=state.authorized||state.phase==='read_only';
     mobileLogin.disabled=state.phase==='checking';
@@ -82,22 +88,50 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   });
   window.g2bGoogleAdmin=adapter;
   const channel=window.BroadcastChannel?new window.BroadcastChannel('g2b-admin-logout'):null;
-  function signOut(broadcast=true){
-    client.logout();
+  // Only a non-secret pending-logout flag is stored. Never save credentials.
+  const pendingKey='g2b-admin-server-logout-pending';
+  const pendingLogout=()=>{try{return window.localStorage?.getItem(pendingKey)==='1';}catch(_){return false;}};
+  function setPending(value){try{if(value)window.localStorage?.setItem(pendingKey,'1');else window.localStorage?.removeItem(pendingKey);}catch(_){}}
+  function clearUI(){
     if(loginDialog?.open)loginDialog.close();
+    if(rememberBox)rememberBox.checked=false;
     window.google?.accounts?.id?.disableAutoSelect?.();
-    if(broadcast)channel?.postMessage('logout');
   }
-  if(channel)channel.onmessage=e=>{if(e.data==='logout')signOut(false);};
+  async function signOut(){
+    const revoke=display().sessionSupported===true||pendingLogout();
+    if(revoke)setPending(true);
+    const result=client.logout({force:revoke});
+    clearUI();
+    channel?.postMessage('logout');
+    try{await result;if(revoke)setPending(false);}
+    catch(_){window.alert?.('관리자 화면은 종료했지만 서버 로그아웃을 확인하지 못했습니다. 공용 PC에서는 사이트 데이터도 삭제해 주세요.');}
+  }
+  function receiveLogout(){client.clearLocal?.();clearUI();}
+  if(channel)channel.onmessage=e=>{if(e.data==='logout')receiveLogout();};
+  window.addEventListener('storage',e=>{if(e.key===pendingKey&&e.newValue==='1')receiveLogout();});
   logout.addEventListener('click',()=>signOut());
-  window.addEventListener('pagehide',()=>signOut(false));
+  async function restoreSession(){
+    if(pendingLogout()){
+      try{await client.logout({force:true});setPending(false);}
+      catch(_){return;}
+    }
+    await client.restore?.();
+  }
+  // Closing a page is not an explicit logout. Reload always revalidates with the Worker.
+  window.addEventListener('pageshow',e=>{if(e.persisted)restoreSession();});
   function startGIS(){
     if(window.google?.accounts?.id){
       google.accounts.id.initialize({
         client_id:config.clientId,
         callback:async response=>{
           if(authBusy)return;authBusy=true;
-          try{await client.authenticate(response.credential);}
+          try{
+            const remember=rememberBox?.checked===true;
+            const result=await client.authenticate(response.credential,{remember});
+            if(result?.sessionMode)setPending(false);
+            if(result?.warning==='session_cookie_unavailable'&&remember)
+              window.alert?.('이 브라우저에서 로그인 유지용 쿠키를 사용할 수 없어 이번 접속에서만 로그인됩니다.');
+          }
           catch(err){note.textContent='Google 인증 확인 실패: '+(err?.message||'연결 오류');if(dialogStatus)dialogStatus.textContent=note.textContent;}
           finally{authBusy=false;}
         },
@@ -118,7 +152,12 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
     document.head.append(script);
   }
   update();
-  window.addEventListener('focus',update);
+  restoreSession();
+  window.addEventListener('focus',()=>{
+    update();
+    // Cross-tab logout is checked again on focus, without disturbing token-only sessions.
+    if(pendingLogout()||display().sessionMode)restoreSession();
+  });
 
   if(header&&window.ResizeObserver&&typeof window.syncHeaderOffset==='function'){
     const headerObserver=new window.ResizeObserver(()=>window.syncHeaderOffset());
