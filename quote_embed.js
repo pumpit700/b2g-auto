@@ -90,6 +90,7 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
 }
 
 // Open the actual official KONEPS portal, not cached dashboard search results.
+// The small vector mark follows the user-provided screenshot and government blue/red colors; it is not a downloaded official logo file.
 ;(function installOfficialKonepsSearch(){
   'use strict';
   if(document.getElementById('g2bInstantSearchTrigger'))return;
@@ -102,6 +103,6 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
   trigger.rel='noopener noreferrer';
   trigger.title='나라장터 공식 홈페이지 바로가기';
   trigger.setAttribute('aria-label','나라장터 공식 홈페이지 새 탭에서 열기');
-  trigger.innerHTML='<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAYFBMVEUAAAAINGRxbXH4+fyqK1cbL2wVRHEwW41SaZdma6uprOqrbqXSaZCxq7clcHVbh7NzKjJ4JnFgm6qiXnCeSmys7v9XcJ5ti7GmcZKuzvHvZqLjlLEzTm85bqCIM1WwaJDp6H1+AAAAIHRSTlMA+wUH+A/z8/QIEwfyEgTmBAMQDOQHYKWjYRFolQ6Z43p382kAAAEkSURBVHjaXVLZYsMgDBO43IHcV9s0//+Xs9N0zaaHBFsSNgbgA62bVqeMP6BogLHrQEj3S17LR7SLLFp9cawT4DEM+84B7h99QO0Vbm9UnHh7uhFeKWCocJD7g5LkAwGS1/1dtqjY80DPq0JwyiOd5R7VTcqwIXJeTQma9X0PYmYQy5Znr6xBYZERS8KtWnIPo5/WOoONgkE3TZFbGl5tI90q5UCBFxucr0NG9WoadhzESmM0luH4VNx3c2zFTA3M/BcY2aqFCUIwU3Nz1h7E/mpalCznPnESWHRCpLVWF1gvM876GIm7EA55AckUI9YL4zjmy5SZ0Ejrbxk3dyJ9D248ZuZr7/2TD17OG/1inkURkC75WAw/iJFQ/onlHoPZQvnGP1PvDKaMDMNRAAAAAElFTkSuQmCC" alt="" width="17" height="17"><span>나라장터</span>';
+  trigger.innerHTML='<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2211%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20fill%3D%22%23E4032E%22%20d%3D%22M3.8%205.9C7.9.6%2016.1-.1%2020.4%205.4c4.3%205.4%202.1%2012.7-3.4%2016.2%203.2-3.1%204.1-8.2%201.3-12.3C15.5%205%209.3%203.6%203.8%205.9Z%22%2F%3E%3Cpath%20fill%3D%22%23003764%22%20d%3D%22M13.8%201.8C7.9.5%201.5%205.3%201%2011.6.5%2017.6%205.3%2022.8%2011.6%2022.9c4.3.1%208.2-3.1%208.2-7.5%200-3.2-2.2-5.5-5-5.1-2.2.3-3.4%202.6-5.8%202.6-3.2%200-4.8-2.9-3.9-5.6%201-3.1%204.4-5.3%208.7-5.5Z%22%2F%3E%3C%2Fsvg%3E" alt="" width="17" height="17"><span>나라장터</span>';
   host.append(trigger);
 })();
