@@ -145,7 +145,7 @@ function createWebNotes({endpoint,notify}) {
   window.addEventListener('pageshow',e=>{if(e.persisted)read(true);});
   window.addEventListener('online',()=>read(true));
   setInterval(()=>read(),30000);
-  if(restoreCache())refreshRows();
+  // Wait for the live hide-list revision before revealing affected rows.
   read(true,typeof firstNotesRead==='undefined'?null:firstNotesRead);
   return {access(a,s){const changed=admin!==a,ids=JSON.stringify([s?.ids,s?.koicaIds]),before=JSON.stringify([starState?.ids,starState?.koicaIds]);admin=a;starState=s;if(changed){clear();if(!admin)modes.clear();}updatePmc();if(changed||ids!==before)refreshFilters();paint();read();}};
 }
@@ -3538,7 +3538,9 @@ function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.now(), 
   const root=workerUrl.replace(/\/$/,"");
   if(sessionUrl && !/^https:\/\/[a-zA-Z0-9.-]+\/api\/admin$/.test(sessionUrl))
     throw Error("Valid HTTPS session endpoint required");
-  const tab=enableSessions?crypto.randomUUID():undefined;
+  // The tab binding is retained across refresh; authorization still requires the
+  // HttpOnly cookie and live server verification. No token or admin flag is saved.
+  const tab=enableSessions?(()=>{const key="g2b-admin-tab-binding-v1";const fresh=crypto.randomUUID();try{const store=globalThis.sessionStorage;const saved=store?.getItem(key);if(/^[a-f0-9-]{36}$/.test(saved||""))return saved;store?.setItem(key,fresh);}catch(_){}return fresh;})():undefined;
   const sessionRoot=sessionUrl||root;
   let token="", state={phase:"signed_out",authorized:false,email:"",sub:"",expiresAt:0},generation=0;
   let controller=null, sessionSupported=false, sessionMode=false, persistent=false, warning="";
@@ -3582,8 +3584,8 @@ function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.now(), 
     controller=null;notify();return current();
   }
   function restore(){
-    if(!enableSessions||state.phase==="checking"||(current().authorized&&!sessionMode))return Promise.resolve(current());
     if(restorePending)return restorePending;
+    if(!enableSessions||state.phase==="checking"||(current().authorized&&!sessionMode))return Promise.resolve(current());
     if(logoutPending)return logoutPending.then(current, current);
     const active=current().authorized&&sessionMode;
     // A focus recheck must not momentarily drop existing authorization or
@@ -3604,7 +3606,7 @@ function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.now(), 
         if(active&&reply.sub!==state.sub){forget("failed");return current();}
         return accept(reply,"",true);
       }catch(_){
-        if(generation===id&&!active){sessionSupported=false;forget();}
+        if(generation===id&&!active){sessionSupported=false;forget("unavailable");}
         return current();
       }finally{clearTimeout(timeout);}
     })();
@@ -4110,15 +4112,10 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
   function restoreConfirmedSnapshot(saved) {
     liveReady = false;
     etag = undefined;
-    if (saved) {
-      observedSnapshotToken = saved.token;
-      render(project(saved.display));
-      paint();
-      favoritesView('cached');
-    } else {
-      if (state) paint();
-      favoritesView(state ? 'cached' : 'loading');
-    }
+    if (saved) observedSnapshotToken = saved.token;
+    favoritesView('loading');
+    if (state) paint();
+    else showAccess();
   }
   window.addEventListener('storage', event => {
     if (event.key !== snapshotKey && event.key !== null) return;
@@ -4654,8 +4651,7 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
       externalConfirmation = false;
       if (state) paint();
       else showAccess();
-      favoritesView(liveReady ? 'live' : state ? 'cached' : connectionError ? 'error' : 'loading',
-        !liveReady && state && connectionError ? '최근 저장된 목록 · 서버 연결을 다시 확인 중' : '');
+      favoritesView(liveReady ? 'live' : connectionError ? 'error' : 'loading');
       schedule(refresh ? 50 : Math.min(60000, 5000 * 2 ** Math.min(failures,4)));
     }
   }
