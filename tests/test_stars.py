@@ -95,6 +95,56 @@ class Stars(unittest.TestCase):
             browser.close()
 
 
+    def test_approved_favorite_display_and_exact_fit(self):
+        book=Book()
+        now=dt.datetime.now(d.KST)
+        no="R26DD20988880"
+        row={k:"" for k in COLUMNS}
+        row.update({"원본시트":SOURCES[0],"업무구분":"물품","공고/등록번호":no,
+                    "사업명":"장기 추적 시험","담당자":"표시하지 않을 담당자",
+                    "발굴 진행상태":"확인중","등록일시":now.strftime("%Y-%m-%d %H:%M")})
+        book.data[FAVORITES]=[row]
+        key=d.watch_key(row)
+        self.assertTrue(key)
+        state={"long_watch":{key:{"error":"request_failed"}}}
+        self.assertEqual(d.long_watch_marker(row,state),"")
+        state["long_watch"][key]["stages"]={"confirmed":{"stage":"본규격",
+            "number":"R26BK12345678-000","title":"확인된 공고"}}
+        badge=d.long_watch_marker(row,state)
+        self.assertIn("본규격 게시",badge)
+        self.assertNotIn("재조회",badge)
+        book.data[SOURCES[0]]=[{"발주계획번호":no,"사업명":"장기 추적 시험",
+             "담당자":"원본 담당자 유지","업무구분":"물품",
+             "진행일자":now.strftime("%Y-%m-%d %H:%M")}]
+        with patch.object(d,"STAR_API",""):
+            html=book.page()
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
+            page=browser.new_page(viewport={"width":1920,"height":900})
+            page.route("https://ui-fit.example.test/**",lambda r:r.fulfill(content_type="text/html",body=html))
+            page.goto("https://ui-fit.example.test/")
+            page.evaluate("openViewByName('g2b',4)")
+            expect(page.locator('#panel-4 th[data-field="담당자"]')).to_have_count(0)
+            expect(page.locator('#panel-4 td[data-field="담당자"]')).to_have_count(0)
+            expect(page.locator('#panel-0 th[data-field="담당자"]')).to_have_count(1)
+            fit=page.locator("#panel-4 [data-width-fit]")
+            expect(fit).to_be_visible()
+            fit.click()
+            geometry=page.locator("#panel-4 .table-wrap").evaluate("""w=>({available:w.clientWidth,table:w.querySelector('table').getBoundingClientRect().width})""")
+            self.assertGreaterEqual(geometry["table"],geometry["available"]-2)
+            prefs=page.evaluate("""()=>Object.keys(localStorage).filter(k=>k.startsWith('sheet-total-width-v2:panel-4:')).map(k=>JSON.parse(localStorage[k]))""")
+            self.assertTrue(any(p.get("fit") is True for p in prefs))
+            page.reload()
+            expect(fit).to_be_visible()
+            self.assertGreaterEqual(page.locator("#panel-4 .table-wrap").evaluate("w=>w.querySelector('table').getBoundingClientRect().width-w.clientWidth"),-2)
+            other=browser.new_context(viewport={"width":1440,"height":900})
+            other_page=other.new_page()
+            other_page.route("https://ui-fit.example.test/**",lambda r:r.fulfill(content_type="text/html",body=html))
+            other_page.goto("https://ui-fit.example.test/")
+            self.assertFalse(other_page.evaluate("""()=>Object.keys(localStorage).some(k=>k.startsWith('sheet-total-width-v2:panel-4:'))"""))
+            other.close()
+            browser.close()
+
     def test_public_share_preview(self):
         from share_preview import build_share_page
         from html.parser import HTMLParser
