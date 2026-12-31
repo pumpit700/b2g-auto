@@ -110,7 +110,9 @@
   const isAdmin = () => Boolean(liveReady && googleAuth?.isAdmin());
   // No registered-device or legacy administrator fallback.
   window.addEventListener('g2b-google-admin-updated',() => {if(state)paint();else showAccess();});
-  const quoteAccess=installQuoteEmbed({isAdmin,endpoint,notify});
+  // Quote access is authenticated by the Worker, independent of public favorites reads.
+  const quoteAdmin=()=>Boolean(googleAuth?.isAdmin());
+  const quoteAccess=installQuoteEmbed({isAdmin:quoteAdmin,endpoint,notify});
   const progressOptions = ["확인중","견적중","영업보호걸림","입찰예정","보류","포기","입찰완료","결과대기중"];
   const progressClass = {"확인중":"progress-check","견적중":"progress-quote","영업보호걸림":"progress-lock","입찰예정":"progress-bid","보류":"progress-hold","포기":"progress-drop","입찰완료":"progress-done","결과대기중":"progress-wait"};
   const normalizeProgress = s => s === '영업보호 걸림' ? '영업보호걸림' : s === '투찰예정' ? '입찰예정' : String(s || '');
@@ -133,7 +135,7 @@
     document.querySelectorAll('[data-admin-only]').forEach(el => { el.hidden = !admin; });
     document.querySelectorAll('#view-admin [data-admin-locked]').forEach(el => { el.hidden = admin; });
     showAdminEntry();
-    quoteAccess(admin, Boolean(googleAuth && !liveReady && !connectionError));
+    quoteAccess(quoteAdmin(), Boolean(googleAuth?.snapshot?.().phase==='checking'));
     webNotes?.access(admin,state);
     if(connectionError)role.textContent=connectionError;
     else if(!liveReady)role.textContent='별표 서버 연결 확인 중 · Google 관리자 로그인은 별도로 인증합니다.';

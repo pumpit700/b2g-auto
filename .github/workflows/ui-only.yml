@@ -7,6 +7,8 @@ on:
       - admin-auth-poc/admin-client.mjs
       - admin-auth-poc/dashboard-auth.js
       - quote_embed.js
+      - stars.js
+      - admin-auth-poc/quote-embed.test.mjs
       - scan_g2b_sheet.py
       - .github/workflows/ui-only.yml
   workflow_dispatch:
@@ -48,6 +50,26 @@ jobs:
           pip install --upgrade pip
           pip install requests pandas gspread google-auth google-generativeai openpyxl holidays
 
+      - name: Verify quote access stays independent of favorites connection
+        run: node --test admin-auth-poc/quote-embed.test.mjs
+      - name: Read-only favorites connection check
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, urllib.request, urllib.error, time
+          url=pathlib.Path('stars_url.txt').read_text().strip()
+          try:
+              with urllib.request.urlopen(url+'?tag=&t='+str(int(time.time()*1000)),timeout=20) as res:
+                  raw=res.read()
+                  try: data=json.loads(raw)
+                  except ValueError:
+                      print("Favorites public endpoint: HTTP",res.status,"non-JSON",res.headers.get('Content-Type'))
+                  else:
+                      print("Favorites public endpoint: HTTP",res.status,"error present",bool(data.get('error')),"records list",isinstance(data.get('records'),list),"version/tag valid",all(isinstance(data.get(k),str) and bool(data[k]) for k in ('version','tag')))
+          except urllib.error.HTTPError as e:
+              print("Favorites public endpoint: HTTP",e.code)
+          except Exception as e:
+              print("Favorites public endpoint:",type(e).__name__)
+          PY
       - name: Rebuild dashboard from existing sheet/cache
         env:
           SKIP_API: '1'
