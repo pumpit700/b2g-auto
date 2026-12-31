@@ -52,6 +52,14 @@ def _primary(state):
     return primary if isinstance(primary, dict) else {}
 
 
+def transport_failure(state):
+    """Retry on a different runner only for pure connection failures."""
+    errors = _health(state).get('errors')
+    return (state.get('complete') is False and any(_primary(state).get(k) is False for k in STAGES)
+            and isinstance(errors, dict) and bool(errors)
+            and all(key.split(':', 1)[0] == 'request_failed' for key in errors))
+
+
 def outage_retry_after(state):
     """Only a recent, documented failure of all three primary feeds is cooled down."""
     primary = _primary(state)
@@ -60,7 +68,7 @@ def outage_retry_after(state):
     if not _health(state).get('errors'):
         return None
     attempted = _stamp(state.get('last_attempt'))
-    return attempted + dt.timedelta(minutes=15) if attempted else None
+    return attempted + dt.timedelta(minutes=2 if transport_failure(state) else 15) if attempted else None
 
 
 def scan_skip_reason(now, state, source, scheduled_due):
@@ -69,7 +77,7 @@ def scan_skip_reason(now, state, source, scheduled_due):
     after = outage_retry_after(state)
     attempted = _stamp(state.get('last_attempt'))
     if after and attempted and attempted <= now < after:
-        return '핵심 API 전체 실패 후 15분 이내 · 중복 수집 생략'
+        return '핵심 API 전체 실패 후 ' + after.strftime('%H:%M:%S') + '까지 중복 수집 생략'
     return ''
 
 

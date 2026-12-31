@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from g2b_refresh_state import scan_skip_reason, outage_retry_after, public_refresh_details, run_metadata, run_failure
+from g2b_refresh_state import scan_skip_reason, outage_retry_after, public_refresh_details, run_metadata, run_failure, transport_failure
 
 KST = dt.timezone(dt.timedelta(hours=9))
 NOW = dt.datetime(2026, 12, 29, 20, 44, 17, tzinfo=KST)
@@ -23,6 +23,20 @@ class RefreshStateTests(unittest.TestCase):
         self.assertFalse(scan_skip_reason(NOW + dt.timedelta(minutes=15), state, 'scheduled', True))
         self.assertFalse(scan_skip_reason(NOW + dt.timedelta(minutes=29), state, 'scheduled', True))
         self.assertFalse(scan_skip_reason(NOW - dt.timedelta(seconds=1), state, 'manual', True))
+
+    def test_delayed_morning_connection_failure_does_not_block_next_slot(self):
+        state = failure()
+        state['last_attempt'] = '2026-12-31T08:39:40+09:00'
+        state['api_health']['errors'] = {'request_failed:http=0:code=-': 16}
+        self.assertTrue(transport_failure(state))
+        for minute, skip in ((40, True), (43, False)):
+            now = dt.datetime(2026, 12, 31, 8, minute, tzinfo=KST)
+            self.assertEqual(bool(scan_skip_reason(now, state, 'unclassified', True)), skip)
+        state['api_health']['primary_complete']['plan'] = True
+        self.assertTrue(transport_failure(state))
+        state['api_health']['errors']['daily_quota:http=200:code=22'] = 1
+        self.assertFalse(transport_failure(state))
+        self.assertFalse(transport_failure(failure()))
 
     def test_partial_no_cooldown(self):
         state = failure()
