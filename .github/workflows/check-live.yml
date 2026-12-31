@@ -20,9 +20,9 @@ jobs:
                   with u.urlopen(req,timeout=25) as r:
                       if 'application/json' in r.headers.get('Content-Type',''):
                           d=json.load(r)
-                          print(url,r.status,{k:d.get(k) for k in ['sessionBinding','sessionSupported','authorized','writes'] if k in d})
+                          print(url,r.status,{k:d.get(k) for k in ['passwordRequired','passwordConfigured','sessionBinding','sessionSupported','authorized','writes'] if k in d})
                       else:
                           h=r.read().decode()
-                          print(url,r.status,'14 days:', '14일간 로그인 유지' in h, 'standard button:',"logo_alignment:'left'" in h)
+                          print(url,r.status,'14 days:', '14일간 로그인 유지' in h, 'password prompt:', '관리자 전용 비밀번호' in h)
               except Exception as e: print(url,getattr(e,'code',type(e).__name__))
           PY
