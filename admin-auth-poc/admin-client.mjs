@@ -6,7 +6,9 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
   const root=workerUrl.replace(/\/$/,"");
   if(sessionUrl && !/^https:\/\/[a-zA-Z0-9.-]+\/api\/admin$/.test(sessionUrl))
     throw Error("Valid HTTPS session endpoint required");
-  const tab=enableSessions?crypto.randomUUID():undefined;
+  // The tab binding is retained across refresh; authorization still requires the
+  // HttpOnly cookie and live server verification. No token or admin flag is saved.
+  const tab=enableSessions?(()=>{const key="g2b-admin-tab-binding-v1";const fresh=crypto.randomUUID();try{const store=globalThis.sessionStorage;const saved=store?.getItem(key);if(/^[a-f0-9-]{36}$/.test(saved||""))return saved;store?.setItem(key,fresh);}catch(_){}return fresh;})():undefined;
   const sessionRoot=sessionUrl||root;
   let token="", state={phase:"signed_out",authorized:false,email:"",sub:"",expiresAt:0},generation=0;
   let controller=null, sessionSupported=false, sessionMode=false, persistent=false, warning="";
@@ -50,8 +52,8 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     controller=null;notify();return current();
   }
   function restore(){
-    if(!enableSessions||state.phase==="checking"||(current().authorized&&!sessionMode))return Promise.resolve(current());
     if(restorePending)return restorePending;
+    if(!enableSessions||state.phase==="checking"||(current().authorized&&!sessionMode))return Promise.resolve(current());
     if(logoutPending)return logoutPending.then(current, current);
     const active=current().authorized&&sessionMode;
     // A focus recheck must not momentarily drop existing authorization or
@@ -72,7 +74,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
         if(active&&reply.sub!==state.sub){forget("failed");return current();}
         return accept(reply,"",true);
       }catch(_){
-        if(generation===id&&!active){sessionSupported=false;forget();}
+        if(generation===id&&!active){sessionSupported=false;forget("unavailable");}
         return current();
       }finally{clearTimeout(timeout);}
     })();
