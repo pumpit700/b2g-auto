@@ -552,6 +552,76 @@ class Stars(unittest.TestCase):
             expect(login).to_be_visible()
             browser.close()
 
+    def test_admin_session_retained_on_reload_and_new_tab(self):
+        # Real generated page/adapter and browser cookies, simulated Google and Worker.
+        origin="https://bidradar365.pages.dev"
+        worker="https://header-auth.workers.dev"
+        with patch.dict(os.environ, {"GOOGLE_ADMIN_CLIENT_ID":"12345-review.apps.googleusercontent.com",
+                                     "GOOGLE_ADMIN_WORKER_URL":worker}), patch.object(d,"STAR_API","https://header-sheet.example.test/"):
+            html=Book().page()
+        gis="""window.google={accounts:{id:{initialize(o){this.cb=o.callback;},
+          renderButton(el,o){const b=document.createElement('button');b.type='button';
+            b.textContent='Google';b.onclick=()=>this.cb({credential:'x'.repeat(200)});el.append(b);},
+          disableAutoSelect(){}}}};"""
+        cookie_name="__Host-g2b_session"
+        expiry=int(time.time())+1209600
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch(executable_path=shutil.which("chromium"))
+            for width in (390,834,1440):
+                context=browser.new_context(viewport={"width":width,"height":900},has_touch=width<1025)
+                active={"value":False}
+                def session(route):
+                    path=route.request.url.split("/api/admin/")[-1]
+                    headers={"Cache-Control":"no-store"}
+                    reply={"ok":True,"sessionSupported":True,"authorized":False}
+                    has_cookie=(cookie_name+"="+("a"*64)) in route.request.all_headers().get("cookie","")
+                    if path=="v1/session/login":
+                        data=route.request.post_data_json
+                        self.assertTrue(data["remember"])
+                        if not data.get("code"):
+                            route.fulfill(status=401,json={"error":"code_required"})
+                            return
+                        self.assertEqual(data["code"], "123456")
+                        active["value"]=True
+                        has_cookie=True
+                        headers["Set-Cookie"]=cookie_name+"="+("a"*64)+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=1209600"
+                    elif path=="v1/session/logout":
+                        active["value"]=False
+                        headers["Set-Cookie"]=cookie_name+"=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"
+                    elif path!="v1/session/status":
+                        route.fulfill(status=404,json={"error":"not_found"});return
+                    if active["value"] and has_cookie:
+                        reply.update(authorized=True,sub="test-owner",persistent=True,expiresAt=expiry)
+                    route.fulfill(json=reply,headers=headers)
+                context.route(origin+"/**",lambda r:r.fulfill(content_type="text/html",body=html))
+                context.route(origin+"/api/admin/**",session)
+                context.route("https://accounts.google.com/gsi/client",lambda r:r.fulfill(content_type="application/javascript",body=gis))
+                context.route("https://header-sheet.example.test/**",lambda r:r.fulfill(json={},headers={"Access-Control-Allow-Origin":"*"}))
+                page=context.new_page()
+                page.goto(origin+"/")
+                page.locator("#g2bMobileLogin").click()
+                expect(page.locator("#mobileGoogleRemember")).to_be_visible()
+                expect(page.locator("#mobileGoogleRemember")).not_to_be_checked()
+                page.locator("#mobileGoogleRemember").check()
+                page.locator("#mobileGoogleOfficialButton button").click()
+                page.locator("#g2bCode").fill("123456")
+                page.locator("#g2bCodeForm button").click()
+                expect(page.locator("#g2bGoogleLogout")).to_be_visible()
+                self.assertTrue(any(c["name"]==cookie_name and c["httpOnly"] for c in context.cookies()))
+                page.reload()
+                expect(page.locator("#g2bGoogleLogout")).to_be_visible()
+                page.close()
+                page=context.new_page()
+                page.goto(origin+"/")
+                expect(page.locator("#g2bGoogleLogout")).to_be_visible()
+                page.locator("#g2bGoogleLogout").click()
+                expect(page.locator("#g2bMobileLogin")).to_be_visible()
+                page.reload()
+                expect(page.locator("#g2bMobileLogin")).to_be_enabled()
+                expect(page.locator("#g2bGoogleLogout")).to_be_hidden()
+                context.close()
+            browser.close()
+
     def test_google_admin_star_write(self):
         # Targeted Google-only approved write through Worker-shaped test harness.
         # The real Cloudflare Worker is exercised separately with no-write smoke checks.

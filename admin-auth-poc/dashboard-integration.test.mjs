@@ -58,7 +58,7 @@ function setupUI(compact=false){
     };
   };
   vm.runInNewContext(src,{window,document,google:window.google,createAdminAuthClient:makeClient,CustomEvent:class{constructor(type,opts){this.type=type;this.detail=opts.detail;}},setTimeout:()=>1,clearTimeout:()=>{},Date,console});
-  return {window,document,events,role,header,elements,gis,proxyCalls,callback:()=>callback,loggedIn:()=>state.authorized};
+  return {window,document,events,role,header,elements,gis,proxyCalls,pageEvents,callback:()=>callback,loggedIn:()=>state.authorized};
 }
 
 test("dashboard adapter renders official Google control only inside the opened login dialog",()=>{
@@ -73,6 +73,9 @@ test("dashboard adapter renders official Google control only inside the opened l
   assert.equal(dialog.open,true);
   assert.equal(official.googleButtonRendered,true);
   assert.equal(official.googleConfig.locale,"ko");
+  assert.equal(official.googleConfig.type,"standard");
+  assert.equal(official.googleConfig.text,"signin_with");
+  assert.equal(official.googleConfig.logo_alignment,"left");
   assert.equal(h.elements.get("g2bGoogleLoginStatus")["aria-live"],"polite");
   assert.equal(h.window.g2bGoogleAdmin.isAdmin(),false);
   assert.ok(h.events.some(e=>e.type==="g2b-google-admin-updated"));
@@ -170,4 +173,14 @@ test("admin menu cards remain visible; only actions are protected",()=>{
   assert.doesNotMatch(admin,/<div class="admin-grid" data-admin-only/);
   assert.equal((admin.match(/data-admin-locked/g)||[]).length,4);
   assert.match(stars,/querySelectorAll\('#view-admin \[data-admin-locked\]'\)/);
+});
+
+
+test("page navigation is not a server logout; pageshow can revalidate",async()=>{
+  const h=setupUI();
+  await h.callback()({credential:"mock-signed-token"});
+  assert.equal(h.window.g2bGoogleAdmin.isAdmin(),true);
+  assert.equal(typeof h.pageEvents.pageshow,"function");
+  h.pageEvents.pagehide?.({});
+  assert.notEqual(h.gis.disabled,true);
 });
