@@ -1256,13 +1256,10 @@ def long_watch_marker(row, state):
     pres = [r for r in records if r["stage"]=="사전규격"]
     stage = "본규격" if bids else "사전규격" if pres else row.get("원본시트","")[3:]
     current = bids or pres
-    label = stage+" 게시" if current else "후속 미조회" if track.get("checked_at") else "추적 대기"
-    if len(current)>1:
-        label = stage+" "+str(len(current))+"건"
-    if track.get("error") and not current:
-        label = "조회 확인 필요"
-    if track.get("error") and current:
-        label += " · 재조회"
+    # Keep tracking and its diagnostic details, but only show verified publication badges.
+    if not current:
+        return ""
+    label = stage+" 게시 →"
     fields = [["원본 공고/등록번호",key[2:]],["발주기관",row.get("발주/수요기관","")],
               ["발주예정월",track.get("order_month") or (row.get("마감/발주시기","") if key.startswith("1:") else "")],
               ["최근 정상 조회",track.get("checked_at","").replace("T"," ")[:16] or "아직 없음"],
@@ -1883,7 +1880,7 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
         if idx < 3:
             tab_buttons.append(f'<button class="tab-btn {active}" onclick="openTab({idx})">{html.escape(tab_name.split(". ", 1)[-1])} <span class="cnt">{len(df)}</span></button>')
 
-        headers = [c for c in df.columns if c not in HIDE_COLS and not (tab_name == "6. 낙찰결과" and c == "기초/추정금액")]
+        headers = [c for c in df.columns if c not in HIDE_COLS and not (tab_name == "6. 낙찰결과" and c == "기초/추정금액") and not (tab_name == "5. 발굴대상 사업" and c == "담당자")]
         if any(k in df.columns for k in ("규격서링크1", "규격서링크2", "규격서링크3")) and "규격서첨부" not in headers:
             headers.append("규격서첨부")
         if tab_name in SHARE_TABS:
@@ -2810,7 +2807,6 @@ function toggleLayout(){{
     </form>
     <div class="header-right">
         <details class="refresh-details"><summary><span class="refresh-status"><i id="refreshDot" class="refresh-dot"></i><span id="refreshLabel">갱신 정보</span><span id="refreshLabelCompact" class="refresh-label-compact" aria-hidden="true">갱신 정보</span> ▾</span><span class="refresh-times"><span>나라장터 {g2b_label}</span><span>KOICA {koica_label}</span></span><span class="refresh-times refresh-times-short" aria-hidden="true">{g2b_short} · {koica_short}</span></summary><div class="refresh-pop"><strong>최근 갱신 결과 (KST)</strong><div class="refresh-schedule"><b>나라장터</b><span id="g2bRefreshStatus">—</span><span class="refresh-pop-last">{g2b_label}</span><span id="g2bAttemptDetails" hidden></span><span id="g2bStageDetails" hidden></span><span id="g2bApiReason" hidden></span><a id="g2bRunLink" target="_blank" rel="noopener noreferrer" hidden></a><span id="g2bRetryAfter" hidden></span><b>다음 나라장터 수집 예정</b><span id="nextRefresh">—</span><b>KOICA</b><span id="koicaRefreshStatus">—</span><span class="refresh-pop-last">{koica_label}</span><span id="nextKoicaRefresh">—</span></div><strong>운영시간 및 갱신주기 (KST)</strong><div class="refresh-schedule"><b>나라장터 평일 (공휴일 제외)</b><span>08:13~23:43 · 30분마다</span><b>주말</b><span>09:05 / 17:05 · 하루 2회</span><b>월~금요일이 공휴일인 경우</b><span>09:13 / 09:43 / 17:13 / 17:43 · 하루 4회</span><b>KOICA</b><span>매일 09:07 · 실패 시 09:37</span></div></div></details>
-        <div class="admin-refresh" data-admin-only {"hidden" if live else ""}></div>
     </div>
   </header>
 
@@ -3217,7 +3213,8 @@ function toggleLayout(){{
   document.querySelectorAll('.table-wrap td .org-val,.table-wrap td.card-title .read-target').forEach(el => el.title ||= el.textContent.trim());
   function positionHomeSearch() {{
     const form = document.getElementById('homeHeaderSearch');
-    if (compactHeaderSearch()) document.getElementById('homeSearchToggle').after(form);
+    // The external portal is the single header shortcut. Keep internal search on the home page.
+    if (compactHeaderSearch() && !document.querySelector('header[data-google-admin-header]')) document.getElementById('homeSearchToggle').after(form);
     else document.querySelector('.home-summary').before(form);
   }}
   mobileSearch.addEventListener('change', positionHomeSearch);

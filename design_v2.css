@@ -966,3 +966,34 @@ body:has(#view-quote.active) .main>header .refresh-details,body:has(#view-quote.
 
 #quoteRetry{margin:0 0 16px 20px;border:1px solid var(--border);background:var(--card);color:var(--primary);font:inherit;font-size:13px;padding:8px 12px;border-radius:8px;cursor:pointer}
 #quoteFrameStatus[aria-busy="true"]::after{content:"";display:block;margin-top:18px;border-radius:8px;height:174px;background:repeating-linear-gradient(var(--seg-bg) 0 30px,transparent 30px 48px)}
+
+/* Approved header shortcut, equal menu title typography and confirmed stage colors. */
+header:has(#g2bInstantSearchTrigger) .header-left{--portal-height:32px;--portal-font:12px;--portal-padding:8px;gap:8px}
+header:has(#g2bInstantSearchTrigger) .header-left #pageTitle,
+header .header-left #g2bInstantSearchTrigger{box-sizing:border-box;display:inline-flex!important;align-items:center;justify-content:center;height:var(--portal-height,32px)!important;min-height:var(--portal-height,32px)!important;padding:0 var(--portal-padding,8px)!important;border-radius:6px!important;font-size:var(--portal-font,12px)!important;font-weight:650!important;line-height:1.25!important;white-space:nowrap;text-decoration:none}
+header:has(#g2bInstantSearchTrigger) .header-left #pageTitle{display:block!important;line-height:var(--portal-height,32px)!important;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;max-width:none!important;margin:0!important}
+header .header-left #g2bInstantSearchTrigger{flex:none;gap:4px;border:1px solid var(--border);color:var(--text);background:var(--card);cursor:pointer}
+header .header-left #g2bInstantSearchTrigger img{width:17px;height:17px;object-fit:contain;flex:none}
+header .header-left #g2bInstantSearchTrigger:hover{border-color:var(--primary);color:var(--primary)}
+header[data-google-admin-header] #homeSearchToggle{display:none!important}
+#view-home #homeHeaderSearch{display:flex;align-items:center;width:min(325px,calc(100% - 24px));margin:12px 12px 0 auto;border:1px solid var(--border);background:var(--card);border-radius:6px}
+#view-home #homeHeaderSearch input{min-width:0;flex:1 1 auto}
+#view-home #homeHeaderSearch button{flex:none}
+#home-fav .stage-next.stage-1,#panel-4 .stage-next.stage-1{background:#DCFCE7!important;color:#166534!important;border-color:#86EFAC!important}
+#home-fav .stage-next.stage-2,#panel-4 .stage-next.stage-2{background:#FCE7F3!important;color:#BE185D!important;border-color:#F9A8D4!important}
+#panel-4 table.card-table th[data-field="담당자"]{width:auto}
+@media(max-width:1024px),(pointer:coarse){
+  header[data-google-admin-header]:has(#g2bInstantSearchTrigger)>.header-left{--portal-height:32px;--portal-font:12px;--portal-padding:6px;gap:5px!important;flex:1 1 auto!important;min-width:0}
+  header[data-google-admin-header]:has(#g2bInstantSearchTrigger)>.header-right{flex:0 0 auto!important}
+}
+@media(max-width:640px){
+  header[data-google-admin-header]:has(#g2bInstantSearchTrigger)>.header-left{--portal-height:30px;--portal-font:11px;--portal-padding:4px;gap:3px!important}
+  header[data-google-admin-header] .header-left #g2bInstantSearchTrigger img{width:15px;height:15px}
+  header[data-google-admin-header]:has(#g2bInstantSearchTrigger) .header-left #pageTitle{padding-inline:1px!important}
+  header[data-google-admin-header]:has(#g2bInstantSearchTrigger) .header-right{gap:3px!important}
+}
+@media(max-width:360px){
+  header[data-google-admin-header]:has(#g2bInstantSearchTrigger)>.header-left{--portal-height:30px;--portal-font:10px;--portal-padding:3px;gap:2px!important}
+  header[data-google-admin-header] .header-left #g2bInstantSearchTrigger img{width:14px;height:14px}
+  header[data-google-admin-header] .refresh-times-short{font-size:9px!important}
+}
