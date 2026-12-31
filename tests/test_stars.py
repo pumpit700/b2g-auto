@@ -491,10 +491,13 @@ class Stars(unittest.TestCase):
                 page.route(origin+"/**",lambda r:r.fulfill(content_type="text/html",body=html))
                 page.route("https://accounts.google.com/gsi/client",lambda r:r.fulfill(content_type="application/javascript",body=gis))
                 page.route("https://header-sheet.example.test/**",lambda r:r.fulfill(json={},headers={"Access-Control-Allow-Origin":"*"}))
+                active={"value":False}
                 def identity(r):
-                    headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type","Access-Control-Allow-Methods":"POST,OPTIONS"}
-                    if r.request.method=="OPTIONS":r.fulfill(status=204,headers=headers)
-                    else:r.fulfill(json={"ok":True,"authorized":True,"email":"owner@example.test","sub":"test-owner","expiresAt":int(time.time())+3600},headers=headers)
+                    headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Credentials":"true","Access-Control-Allow-Headers":"content-type","Access-Control-Allow-Methods":"POST,OPTIONS"}
+                    if r.request.method=="OPTIONS":r.fulfill(status=204,headers=headers);return
+                    if r.request.url.endswith("/login"):active["value"]=True
+                    if r.request.url.endswith("/logout"):active["value"]=False
+                    r.fulfill(json={"ok":True,"passwordRequired":True,"sessionSupported":True,"authorized":active["value"],"sub":"test-owner","expiresAt":int(time.time())+3600},headers=headers)
                 page.route(worker+"/**",identity)
                 page.goto(origin+"/")
             def check_row(page, signed_in):
@@ -573,15 +576,15 @@ class Stars(unittest.TestCase):
                 def session(route):
                     path=route.request.url.split("/api/admin/")[-1]
                     headers={"Cache-Control":"no-store"}
-                    reply={"ok":True,"sessionSupported":True,"authorized":False}
+                    reply={"ok":True,"passwordRequired":True,"sessionSupported":True,"authorized":False}
                     has_cookie=(cookie_name+"="+("a"*64)) in route.request.all_headers().get("cookie","")
                     if path=="v1/session/login":
                         data=route.request.post_data_json
                         self.assertTrue(data["remember"])
-                        if not data.get("code"):
-                            route.fulfill(status=401,json={"error":"code_required"})
+                        if not data.get("password"):
+                            route.fulfill(status=401,json={"error":"password_required"})
                             return
-                        self.assertEqual(data["code"], "123456")
+                        self.assertEqual(data["password"], "test-only-password")
                         active["value"]=True
                         has_cookie=True
                         headers["Set-Cookie"]=cookie_name+"="+("a"*64)+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=1209600"
@@ -604,8 +607,9 @@ class Stars(unittest.TestCase):
                 expect(page.locator("#mobileGoogleRemember")).not_to_be_checked()
                 page.locator("#mobileGoogleRemember").check()
                 page.locator("#mobileGoogleOfficialButton button").click()
-                page.locator("#g2bCode").fill("123456")
-                page.locator("#g2bCodeForm button").click()
+                expect(page.locator("#g2bPassword")).to_have_attribute("type","password")
+                page.locator("#g2bPassword").fill("test-only-password")
+                page.locator("#g2bPasswordForm button").click()
                 expect(page.locator("#g2bGoogleLogout")).to_be_visible()
                 self.assertTrue(any(c["name"]==cookie_name and c["httpOnly"] for c in context.cookies()))
                 page.reload()

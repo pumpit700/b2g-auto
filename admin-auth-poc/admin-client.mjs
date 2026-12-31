@@ -64,7 +64,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
       try{
         const reply=await request("/v1/session/status",{},pending.signal,true);
         if(generation!==id)return current();
-        if(!reply?.ok||reply.sessionSupported!==true||typeof reply.authorized!=="boolean")
+        if(!reply?.ok||reply.passwordRequired!==true||reply.sessionSupported!==true||typeof reply.authorized!=="boolean")
           throw Error("session_not_enabled");
         sessionSupported=true;
         if(!reply.authorized){forget();return current();}
@@ -80,7 +80,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     job.finally(()=>{if(restorePending===job)restorePending=null;});
     return job;
   }
-  async function authenticate(credential,{remember=false,code}={}){
+  async function authenticate(credential,{remember=false,password}={}){
     if(logoutPending)await logoutPending.catch(()=>{});
     forget("checking");
     const id=++generation;
@@ -91,8 +91,9 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     const pending=new AbortController();
     controller=pending;
     try{
-      if(enableSessions&&sessionSupported){
-        const issued=await request("/v1/session/login",{credential,remember:remember===true,code},pending.signal,true);
+      if(enableSessions&&!sessionSupported)throw Error("session_unavailable");
+      if(enableSessions){
+        const issued=await request("/v1/session/login",{credential,remember:remember===true,password},pending.signal,true);
         if(generation!==id)return current();
         if(!issued?.ok||issued.sessionSupported!==true||typeof issued.authorized!=="boolean")
           throw Error("server_invalid_reply");
@@ -106,10 +107,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
           if(!issued.sub||confirmed.sub!==issued.sub)throw Error("session_identity_mismatch");
           return accept(confirmed,"",true);
         }
-        // Browser blocks third-party cookies: use original in-memory authentication.
-        const legacy=await request("/v1/identity",{credential},pending.signal);
-        if(generation!==id)return current();
-        return accept(legacy,credential,false,"session_cookie_unavailable");
+        throw Error("session_cookie_unavailable");
       }
       const verified=await request("/v1/identity",{credential},pending.signal);
       if(generation!==id)return current();
