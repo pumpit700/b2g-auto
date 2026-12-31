@@ -26,6 +26,23 @@ function sheetWidthApplyFixed(st,f,set,restore){
   if(f.adjusted)st.table.setAttribute('data-width-adjusted','');else st.table.removeAttribute('data-width-adjusted');
   st.applied=true;
 }
+function sheetWidthAvailable(st){
+  const wrap=st.table.closest('.table-wrap');
+  const old=wrap.style.getPropertyValue('width'),priority=wrap.style.getPropertyPriority('width');
+  wrap.style.setProperty('width','100%','important');
+  const available=wrap.clientWidth;
+  if(old)wrap.style.setProperty('width',old,priority);else wrap.style.removeProperty('width');
+  return available;
+}
+function sheetWidthEdge(st,fit){
+  const wrap=st.table.closest('.table-wrap');if(!wrap)return;
+  const available=sheetWidthAvailable(st);
+  const table=st.table.getBoundingClientRect().width;
+  const chrome=wrap.offsetWidth-wrap.clientWidth;
+  const width=fit||table>=available-1?'100%':Math.ceil(table+chrome)+'px';
+  if(wrap.style.getPropertyValue('width')!==width)wrap.style.setProperty('width',width,'important');
+}
+function sheetWidthClearEdge(st){st.table.closest('.table-wrap')?.style.removeProperty('width');}
 function createPrespecWidthController({active, restore, set, apply, schedule}) {
   const key = 'prespec-sheet-width-v1';
   const fields = ['발굴 등록','사업분야','세부분류','업무구분','사전규격등록번호','품명/사업명','발주기관','배정예산액','규격공개일시','의견등록마감일','규격서첨부'];
@@ -50,7 +67,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     if(st.table.hasAttribute('data-width-adjusted')) {
       st.table.removeAttribute('data-width-adjusted');restore(st);
     }
-    st.preBase=null;st.preMins=null;st.preLastWidth=0;
+    sheetWidthClearEdge(st);st.preBase=null;st.preMins=null;st.preLastWidth=0;
     st.table.closest('.table-wrap')?.style.removeProperty('--pre-available-height');
   }
   function visible(st) {
@@ -117,7 +134,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     find('sheetReset').onclick=()=>{pref={pct:100,custom:null};update(st,100,true,true,true);};
     find('sheetFit').onclick=()=>{
       if(!st.preBase)return;
-      update(st,wrap.clientWidth/st.preBase.total*100,false,true,false,true);
+      update(st,sheetWidthAvailable(st)/st.preBase.total*100,false,true,false,true);
     };
     if(typeof ResizeObserver!=='undefined'){
       st.preObserver=new ResizeObserver(schedule);for(const el of [wrap,caption,panel.closest('.view').querySelector('.toolbar'),document.querySelector('.main > header')])if(el)st.preObserver.observe(el);
@@ -136,7 +153,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       ui.range.min=String(Math.max(60,fixed&&!user?Math.min(minPct,pref.pct):minPct));
       const next=fixed&&!user?pref.pct:Math.max(Number(ui.range.min),Math.min(120,Math.round(Number(value))||100));
       if(user){if(next!==pref.pct||fit)pref.custom=null;pref.pct=next;pref.fit=fit;}
-      const target=pref.fit?st.table.closest('.table-wrap').clientWidth:base.total*next/100;
+      const target=pref.fit?sheetWidthAvailable(st):base.total*next/100;
       if(fixed&&!user&&!pref.fit){sheetWidthApplyFixed(st,fixed,set,restore);st.preMins=minima(base);titleReserve(st);}
       else if(next===100 && !pref.custom && !pref.fit) {
         // Return to the normal per-column configuration, not a forced width.
@@ -150,6 +167,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
         st.table.setAttribute('data-column-resized','');st.table.setAttribute('data-width-adjusted','');st.applied=true;
         titleReserve(st);
       }
+      sheetWidthEdge(st,pref.fit);
       ui.range.value=String(next);ui.out.value=(pref.fit?Math.round(px(st.table)/base.total*100):next)+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
       ui.narrow.disabled=next<=Number(ui.range.min);ui.wide.disabled=next>=120;
       ui.note.textContent=pref.fit&&px(st.table)>st.table.closest('.table-wrap').clientWidth+2?'최소 너비까지 축소했습니다. 나머지 열은 가로 스크롤로 확인하세요.':'';
@@ -161,7 +179,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     setup(st);
     if(!visible(st)){hide(st);return;}
     if(!st.preUI)return;
-    const w=st.table.closest('.table-wrap').clientWidth;
+    const w=sheetWidthAvailable(st);
     if(!st.preBase||Math.abs(w-(st.preLastWidth||0))>2){st.preLastWidth=w;update(st,pref.pct,true);}
     else height(st);
   }
@@ -173,7 +191,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     if(!pref.fixed)return false;
     if(!persist())st.preUI.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';
     if(st.preUI)st.preUI.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
-    titleReserve(st);return true;
+    titleReserve(st);sheetWidthEdge(st,false);return true;
   }
   function reset(st) {
     if(!isPre(st))return;
