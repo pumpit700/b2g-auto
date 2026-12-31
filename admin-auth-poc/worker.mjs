@@ -231,6 +231,44 @@ const SESSION_LIFETIME = 8 * 60 * 60;
 const REMEMBER_LIFETIME = 14 * 24 * 60 * 60;
 const SESSION_PATHS = ["/v1/session/status", "/v1/session/login", "/v1/session/logout"];
 
+const schemas=new WeakMap();
+async function ensureTables(db){
+  if(!schemas.has(db)){
+    schemas.set(db,db.batch([
+      db.prepare("CREATE TABLE IF NOT EXISTS g2b_admin_sessions (   token_hash TEXT PRIMARY KEY,   sub TEXT NOT NULL,   origin TEXT NOT NULL,   expires_at INTEGER NOT NULL,   persistent INTEGER NOT NULL CHECK (persistent IN (0,1)) )"),
+      db.prepare("CREATE INDEX IF NOT EXISTS g2b_admin_sessions_expiry ON g2b_admin_sessions(expires_at)"),
+      db.prepare("CREATE TABLE IF NOT EXISTS g2b_login_checks (   sub TEXT PRIMARY KEY,   window INTEGER NOT NULL,   attempts INTEGER NOT NULL,   last_step INTEGER NOT NULL DEFAULT -1 )"),
+    ]).catch(error=>{schemas.delete(db);throw error;}));
+  }
+  return schemas.get(db);
+}
+
+// RFC 6238, six digits. Only an approved Google identity can consume attempts.
+async function verifyCode(env,sub,code,now) {
+  if(typeof code!=="string" || !/^\d{6}$/.test(code))return "code_required";
+  const db=env.ADMIN_SESSIONS;
+  const attempt=await db.prepare(`INSERT INTO g2b_login_checks(sub,window,attempts)
+    VALUES(?,?,1) ON CONFLICT(sub) DO UPDATE SET
+    attempts=CASE WHEN window=excluded.window THEN attempts+1 ELSE 1 END,
+    window=excluded.window RETURNING attempts`).bind(sub,Math.floor(now/300)).first();
+  if(attempt.attempts>5)return "code_limited";
+  const secret=env.ADMIN_TOTP_SECRET.trim().toUpperCase().replace(/\s/g,"");
+  if(!/^[A-Z2-7]{32}$/.test(secret))throw Error("otp_configuration");
+  const bits=Array.from(secret,c=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
+  const bytes=Uint8Array.from(bits.match(/.{8}/g),b=>parseInt(b,2));
+  const key=await crypto.subtle.importKey("raw",bytes,{name:"HMAC",hash:"SHA-1"},false,["sign"]);
+  for(const delta of [0,-1,1]){
+    const step=Math.floor(now/30)+delta;
+    const buffer=new ArrayBuffer(8);
+    new DataView(buffer).setBigUint64(0,BigInt(step));
+    const mac=new DataView(await crypto.subtle.sign("HMAC",key,buffer));
+    if((mac.getUint32(mac.getUint8(19)&15)&0x7fffffff)%1000000!==Number(code))continue;
+    const accepted=await db.prepare("UPDATE g2b_login_checks SET last_step=?, attempts=0 WHERE sub=? AND last_step<? RETURNING last_step").bind(step,sub,step).first();
+    if(accepted)return "";
+  }
+  return "invalid_code";
+}
+
 function sessionId(request) {
   const raw = request.headers.get("Cookie") || "";
   const entries = raw.split(";").map(x => x.trim()).filter(x => x.startsWith(SESSION_COOKIE+"="));
@@ -241,7 +279,9 @@ function sessionId(request) {
 function hex(bytes) {
   return Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");
 }
-async function sessionHash(value) {
+async function sessionHash(value,env,tab) {
+  // Shared PCs need a second, memory-only value that disappears when the page closes.
+  value=(env.ADMIN_TOTP_SECRET?"mfa:":"basic:")+value+(value.startsWith("0")?":"+String(tab):"");
   return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
 }
 function sessionCookie(value, maxAge = null) {
@@ -251,35 +291,36 @@ function sessionCookie(value, maxAge = null) {
 }
 const clearSessionCookie = () => sessionCookie("",0);
 
-async function findSession(request, env, origin, now) {
+async function findSession(request, env, origin, now, tab) {
   if (!env.ADMIN_SESSIONS) return null;
   const id=sessionId(request);
   // Even with no cookie, check the schema before advertising session support.
   const row=await env.ADMIN_SESSIONS.prepare(
     "SELECT sub, origin, expires_at, persistent FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
-  ).bind(id ? await sessionHash(id) : "", origin).first();
+  ).bind(id ? await sessionHash(id,env,tab) : "", origin).first();
   if (!id || !row || !Number.isSafeInteger(row.expires_at) ||
       row.expires_at <= now || !isAllowedAdmin(row.sub,env)) return null;
   return {sub:row.sub,expiresAt:row.expires_at,persistent:row.persistent===1};
 }
 
-async function revokeSession(request,env,origin) {
+async function revokeSession(request,env,origin,tab) {
   const id=sessionId(request);
   if (id) await env.ADMIN_SESSIONS.prepare(
     "DELETE FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
-  ).bind(await sessionHash(id),origin).run();
+  ).bind(await sessionHash(id,env,tab),origin).run();
 }
 
-async function issueSession(request,env,origin,identity,remember,now) {
+async function issueSession(request,env,origin,identity,remember,now,tab) {
   const seconds=remember ? REMEMBER_LIFETIME : SESSION_LIFETIME;
-  const raw=hex(crypto.getRandomValues(new Uint8Array(32)));
-  const digest=await sessionHash(raw);
+  if(!remember && !/^[a-f0-9-]{36}$/.test(tab||""))throw Error("tab_required");
+  const raw=(remember?"1":"0")+hex(crypto.getRandomValues(new Uint8Array(32))).slice(1);
+  const digest=await sessionHash(raw,env,tab);
   const previous=sessionId(request);
   const db=env.ADMIN_SESSIONS;
   const statements=[db.prepare("DELETE FROM g2b_admin_sessions WHERE expires_at <= ?").bind(now)];
   if(previous)statements.push(db.prepare(
     "DELETE FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
-  ).bind(await sessionHash(previous),origin));
+  ).bind(await sessionHash(previous,env,tab),origin));
   statements.push(db.prepare(
     "INSERT INTO g2b_admin_sessions(token_hash,sub,origin,expires_at,persistent) VALUES(?,?,?,?,?)"
   ).bind(digest,identity.sub,origin,now+seconds,remember?1:0));
@@ -316,14 +357,18 @@ export async function handleRequest(request, env, options = {}) {
   if (SESSION_PATHS.includes(path) && !env.ADMIN_SESSIONS)
     return toJson({error:"session_not_enabled"},404,headers);
 
+  if(env.ADMIN_SESSIONS && SESSION_PATHS.includes(path)){
+    try {await ensureTables(env.ADMIN_SESSIONS);}
+    catch(_){return toJson({error:"session_unavailable"},503,headers);}
+  }
   if (path === "/v1/session/status" || path === "/v1/session/logout") {
     try {
       if(path === "/v1/session/logout") {
-        await revokeSession(request,env,origin);
+        await revokeSession(request,env,origin,data.tab);
         return toJson({ok:true,sessionSupported:true,authorized:false},200,
           {...headers,"Set-Cookie":clearSessionCookie()});
       }
-      const session=await findSession(request,env,origin,now);
+      const session=await findSession(request,env,origin,now,data.tab);
       if (!session) return toJson({ok:true,sessionSupported:true,authorized:false},200,
         sessionId(request)?{...headers,"Set-Cookie":clearSessionCookie()}:headers);
       return toJson({ok:true,sessionSupported:true,authorized:true,...session},200,headers);
@@ -332,9 +377,11 @@ export async function handleRequest(request, env, options = {}) {
     }
   }
 
+  if(env.ADMIN_TOTP_SECRET && (path==="/v1/identity" || (path==="/v1/proxy" && (data.credential!==undefined || !env.ADMIN_SESSIONS))))
+    return toJson({error:"session_required"},401,headers);
   let identity;
   if (path === "/v1/proxy" && data.credential === undefined && env.ADMIN_SESSIONS) {
-    try { identity=await findSession(request,env,origin,now); }
+    try { identity=await findSession(request,env,origin,now,data.tab); }
     catch (_) { return toJson({error:"session_unavailable"},503,headers); }
     if(!identity) return toJson({error:"session_expired"},401,headers);
   } else {
@@ -352,14 +399,18 @@ export async function handleRequest(request, env, options = {}) {
   if (path === "/v1/session/login") {
     try {
       if (!authorized) {
-        await revokeSession(request,env,origin);
+        await revokeSession(request,env,origin,data.tab);
         return toJson({ok:true,sessionSupported:true,authorized:false,expiresAt:identity.expiresAt},200,
           {...headers,"Set-Cookie":clearSessionCookie()});
       }
       // A long-lived session must be issued from a recently signed Google credential.
       if (now-identity.issuedAt > 600)
         return toJson({error:"fresh_google_signin_required"},401,headers);
-      const session=await issueSession(request,env,origin,identity,data.remember===true,now);
+      if(env.ADMIN_TOTP_SECRET){
+        const error=await verifyCode(env,identity.sub,data.code,now);
+        if(error)return toJson({error},error==="code_limited"?429:401,headers);
+      }
+      const session=await issueSession(request,env,origin,identity,data.remember===true,now,data.tab);
       return toJson({ok:true,sessionSupported:true,authorized:true,sub:identity.sub,
         expiresAt:session.expiresAt,persistent:session.persistent},200,
         {...headers,"Set-Cookie":session.cookie});

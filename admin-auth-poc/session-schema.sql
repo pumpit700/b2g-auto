@@ -8,3 +8,9 @@ CREATE TABLE IF NOT EXISTS g2b_admin_sessions (
   persistent INTEGER NOT NULL CHECK (persistent IN (0,1))
 );
 CREATE INDEX IF NOT EXISTS g2b_admin_sessions_expiry ON g2b_admin_sessions(expires_at);
+CREATE TABLE IF NOT EXISTS g2b_login_checks (
+  sub TEXT PRIMARY KEY,
+  window INTEGER NOT NULL,
+  attempts INTEGER NOT NULL,
+  last_step INTEGER NOT NULL DEFAULT -1
+);

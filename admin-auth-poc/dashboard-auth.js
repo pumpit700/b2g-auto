@@ -24,6 +24,11 @@ header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout)[hidden]{d
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):hover{background:var(--row-hover)}
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.65}
+#mobileGoogleLoginDialog #g2bCodeForm:not([hidden]){display:grid;gap:10px;margin-bottom:14px;font-size:14px}
+#g2bCodeForm input,#g2bCodeForm button{height:42px;border:1px solid var(--border);border-radius:8px;font:inherit}
+#g2bCodeForm input{text-align:center;letter-spacing:.3em;font-size:20px}
+#g2bCodeForm button{background:var(--primary);color:white;cursor:pointer}
+#mobileGoogleLoginDialog [hidden]{display:none!important}
 #mobileGoogleLoginDialog h3{margin-bottom:18px}
 #mobileGoogleLoginDialog #mobileGoogleLoginMessage:empty{display:none}
 #mobileGoogleLoginDialog #mobileGoogleOfficialButton{margin:0 0 16px}
@@ -33,13 +38,21 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
 `;
   document.head.append(css);
   let timer=null,authBusy=false,gisReady=false;
+  let codeForm,codeField,pendingGoogle="";
   let loginDialog=null,dialogGoogle=null,dialogStatus=null,rememberBox=null,rememberRow=null,dialogRendered=false,dialogLoadFailed=false;
   if(header&&document.body?.append){
     loginDialog=document.createElement('dialog');loginDialog.id='mobileGoogleLoginDialog';
     loginDialog.setAttribute('aria-labelledby','mobileGoogleLoginTitle');
-    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><div id="mobileGoogleOfficialButton"></div><label id="mobileGoogleRememberRow" hidden><input type="checkbox" id="mobileGoogleRemember"> 개인 기기에서 14일간 로그인 유지</label><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
+    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><div id="mobileGoogleOfficialButton"></div><label id="mobileGoogleRememberRow" hidden><input type="checkbox" id="mobileGoogleRemember"> 개인 기기에서 14일간 로그인 유지</label><form id="g2bCodeForm" hidden><label for="g2bCode">인증 앱의 6자리 코드</label><input id="g2bCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required><button type="submit">확인</button></form><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
     document.body.append(loginDialog);
     dialogGoogle=loginDialog.querySelector('#mobileGoogleOfficialButton');
+    codeForm=loginDialog.querySelector('#g2bCodeForm');
+    codeField=loginDialog.querySelector('#g2bCode');
+    codeForm.addEventListener('submit',e=>{
+      e.preventDefault();
+      if(pendingGoogle)authenticate(pendingGoogle,codeField.value);
+    });
+    loginDialog.addEventListener('close',resetCode);
     dialogStatus=loginDialog.querySelector('#mobileGoogleLoginMessage');
     rememberBox=loginDialog.querySelector('#mobileGoogleRemember');
     rememberRow=loginDialog.querySelector('#mobileGoogleRememberRow');
@@ -63,7 +76,7 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   function update(){
     const state=display();
     box.setAttribute('data-phase',state.phase);
-    if(rememberRow)rememberRow.hidden=state.sessionSupported!==true;
+    if(rememberRow)rememberRow.hidden=!!pendingGoogle||state.sessionSupported!==true;
     logout.hidden=!state.authorized && state.phase!=='read_only';
     mobileLogin.hidden=state.authorized||state.phase==='read_only';
     mobileLogin.disabled=state.phase==='checking';
@@ -124,24 +137,44 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
     await client.restore?.();
   }
   // Closing a page is not an explicit logout. Reload always revalidates with the Worker.
-  window.addEventListener('pagehide',()=>client.clearLocal?.());
+  window.addEventListener('pagehide',()=>{resetCode();client.clearLocal?.();});
   window.addEventListener('pageshow',e=>{if(e.persisted)restoreSession();});
+  function resetCode(){
+    pendingGoogle="";
+    if(codeField)codeField.value="";
+    if(codeForm)codeForm.hidden=true;
+    if(dialogGoogle)dialogGoogle.hidden=false;
+    if(rememberRow)rememberRow.hidden=!display().sessionSupported;
+  }
+  async function authenticate(credential,code){
+    if(authBusy)return;
+    authBusy=true;
+    try{
+      const remember=rememberBox?.checked===true;
+      const result=await client.authenticate(credential,{remember,code});
+      if(result?.sessionMode)setPending(false);
+      if(result?.warning==='session_cookie_unavailable'&&remember)
+        window.alert?.('브라우저가 쿠키를 차단해 이번 접속에서만 로그인됩니다.');
+    }catch(err){
+      if(loginDialog?.open&&['code_required','invalid_code'].includes(err?.message)){
+        pendingGoogle=credential;
+        codeForm.hidden=false;
+        dialogGoogle.hidden=rememberRow.hidden=true;
+        codeField.value="";
+        codeField.focus();
+        dialogStatus.textContent=err.message==='invalid_code'?'코드를 다시 확인해 주세요.':'';
+      }else{
+        resetCode();
+        note.textContent=err?.message==='code_limited'?'잠시 후 다시 시도해 주세요.':'Google 인증 확인 실패: '+(err?.message||'연결 오류');
+        if(dialogStatus)dialogStatus.textContent=note.textContent;
+      }
+    }finally{authBusy=false;}
+  }
   function startGIS(){
     if(window.google?.accounts?.id){
       google.accounts.id.initialize({
         client_id:config.clientId,
-        callback:async response=>{
-          if(authBusy)return;authBusy=true;
-          try{
-            const remember=rememberBox?.checked===true;
-            const result=await client.authenticate(response.credential,{remember});
-            if(result?.sessionMode)setPending(false);
-            if(result?.warning==='session_cookie_unavailable'&&remember)
-              window.alert?.('이 브라우저에서 로그인 유지용 쿠키를 사용할 수 없어 이번 접속에서만 로그인됩니다.');
-          }
-          catch(err){note.textContent='Google 인증 확인 실패: '+(err?.message||'연결 오류');if(dialogStatus)dialogStatus.textContent=note.textContent;}
-          finally{authBusy=false;}
-        },
+        callback:response=>authenticate(response.credential),
         auto_select:false,
         ux_mode:'popup'
       });

@@ -334,6 +334,7 @@ function sessionDatabase(){
   const rows=new Map();
   const db={
     prepare(sql){
+      if(sql.startsWith("CREATE "))return {async run(){return {success:true};}};
       return {bind(...args){
         const run=async()=>{
           if(sql.startsWith("DELETE FROM g2b_admin_sessions WHERE expires_at")){
@@ -394,7 +395,7 @@ test("remembered session survives fresh requests, authorizes existing proxy, and
 });
 test("sessions expire, are origin-bound, and recheck the approved administrator",async()=>{
   const {db}=sessionDatabase(),settings={...env,ADMIN_SESSIONS:db};
-  const login=await sessionCall("/v1/session/login",{credential:credential()},settings);
+  const login=await sessionCall("/v1/session/login",{credential:credential(),tab:crypto.randomUUID()},settings);
   assert.equal(login.status,200);assert.ok(!login.cookie.includes("Max-Age"));
   const cookie=login.cookie.split(";")[0];
   assert.equal((await sessionCall("/v1/session/status",{},settings,cookie,"https://pumpit700.github.io")).data.authorized,false);
@@ -411,4 +412,42 @@ test("no binding preserves original verification; wrong account and old credenti
   assert.equal(wrong.data.authorized,false);assert.equal(rows.size,0);
   const old=await sessionCall("/v1/session/login",{credential:credential({iat:Math.floor(Date.now()/1000)-601}),remember:true},settings);
   assert.equal(old.status,401);assert.equal(rows.size,0);
+});
+
+test("shared PC needs a fresh code, with no legacy token fallback or session reuse",async()=>{
+  const {DatabaseSync}=await import("node:sqlite");
+  const sqlite=new DatabaseSync(":memory:");
+  const db={
+    prepare(sql){
+      const statement=(...args)=>({
+        run:()=>sqlite.prepare(sql).run(...args),
+        first:()=>sqlite.prepare(sql).get(...args)
+      });
+      return {...statement(),bind:statement};
+    },
+    batch(statements){return Promise.resolve(statements.map(s=>s.run()));}
+  };
+  const settings={...env,ADMIN_SESSIONS:db,ADMIN_TOTP_SECRET:"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"};
+  const now=Math.floor(Date.now()/1000);
+  const opts={nowMs:now*1000};
+  const tab=crypto.randomUUID();
+  const body={credential:credential(),tab};
+  const call=extra=>sessionCall("/v1/session/login",{...body,...extra},settings,"",trustedOrigin,opts);
+  const counter=Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now/30)));
+  const digest=createHmac("sha1","12345678901234567890").update(counter).digest();
+  const code=String((digest.readUInt32BE(digest[19]&15)&0x7fffffff)%1000000).padStart(6,"0");
+  assert.equal((await call({})).data.error,"code_required");
+  for(const path of ["/v1/identity","/v1/proxy"])
+    assert.equal((await sessionCall(path,body,settings)).status,401);
+  const signed=await call({code});
+  assert.equal(signed.status,200);
+  const cookie=signed.cookie.split(";")[0];
+  const check=t=>sessionCall("/v1/session/status",{tab:t},settings,cookie);
+  assert.equal((await check(tab)).data.authorized,true);
+  assert.equal((await check(crypto.randomUUID())).data.authorized,false);
+  assert.equal((await call({code})).data.error,"invalid_code");
+  for(let i=0;i<4;i++)await call({code});
+  assert.equal((await call({code})).status,429);
+  sqlite.close();
 });

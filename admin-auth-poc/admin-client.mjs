@@ -6,6 +6,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
   const root=workerUrl.replace(/\/$/,"");
   if(sessionUrl && !/^https:\/\/[a-zA-Z0-9.-]+\/api\/admin$/.test(sessionUrl))
     throw Error("Valid HTTPS session endpoint required");
+  const tab=enableSessions?crypto.randomUUID():undefined;
   const sessionRoot=sessionUrl||root;
   let token="", state={phase:"signed_out",authorized:false,email:"",sub:"",expiresAt:0},generation=0;
   let controller=null, sessionSupported=false, sessionMode=false, persistent=false, warning="";
@@ -26,7 +27,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     const response=await fetchImpl((cookie?sessionRoot:root)+path,{
       method:"POST",
       headers:{"Content-Type":"application/json"},
-      body:JSON.stringify(body),
+      body:JSON.stringify(cookie?{...body,tab}:body),
       credentials:cookie?"include":"omit",
       cache:"no-store",
       referrerPolicy:"no-referrer",
@@ -79,7 +80,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     job.finally(()=>{if(restorePending===job)restorePending=null;});
     return job;
   }
-  async function authenticate(credential,{remember=false}={}){
+  async function authenticate(credential,{remember=false,code}={}){
     if(logoutPending)await logoutPending.catch(()=>{});
     forget("checking");
     const id=++generation;
@@ -91,7 +92,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     controller=pending;
     try{
       if(enableSessions&&sessionSupported){
-        const issued=await request("/v1/session/login",{credential,remember:remember===true},pending.signal,true);
+        const issued=await request("/v1/session/login",{credential,remember:remember===true,code},pending.signal,true);
         if(generation!==id)return current();
         if(!issued?.ok||issued.sessionSupported!==true||typeof issued.authorized!=="boolean")
           throw Error("server_invalid_reply");

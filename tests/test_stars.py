@@ -578,6 +578,10 @@ class Stars(unittest.TestCase):
                     if path=="v1/session/login":
                         data=route.request.post_data_json
                         self.assertTrue(data["remember"])
+                        if not data.get("code"):
+                            route.fulfill(status=401,json={"error":"code_required"})
+                            return
+                        self.assertEqual(data["code"], "123456")
                         active["value"]=True
                         has_cookie=True
                         headers["Set-Cookie"]=cookie_name+"="+("a"*64)+"; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=1209600"
@@ -597,8 +601,11 @@ class Stars(unittest.TestCase):
                 page.goto(origin+"/")
                 page.locator("#g2bMobileLogin").click()
                 expect(page.locator("#mobileGoogleRemember")).to_be_visible()
+                expect(page.locator("#mobileGoogleRemember")).not_to_be_checked()
                 page.locator("#mobileGoogleRemember").check()
                 page.locator("#mobileGoogleOfficialButton button").click()
+                page.locator("#g2bCode").fill("123456")
+                page.locator("#g2bCodeForm button").click()
                 expect(page.locator("#g2bGoogleLogout")).to_be_visible()
                 self.assertTrue(any(c["name"]==cookie_name and c["httpOnly"] for c in context.cookies()))
                 page.reload()
