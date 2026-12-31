@@ -4,6 +4,25 @@ import re
 import threading
 import time
 import xml.etree.ElementTree as ET
+from requests import exceptions as requests_errors
+
+# Only transient read failures qualify for a fresh connection.
+TRANSIENT_RECOVERY = frozenset(('request_failed', 'http_server_error', 'non_json_response',
+                                'incomplete_page', 'invalid_json_shape', 'missing_header',
+                                'invalid_body', 'unexpected_response'))
+
+def transport_kind(exc):
+    # Exception types only: messages may contain the service key.
+    for cls, label in ((requests_errors.ConnectTimeout, 'connect_timeout'),
+                       (requests_errors.ReadTimeout, 'read_timeout'),
+                       (requests_errors.SSLError, 'tls_error'),
+                       (requests_errors.ProxyError, 'proxy_error'),
+                       (requests_errors.ConnectionError, 'connection_error'),
+                       (requests_errors.Timeout, 'timeout'),
+                       (requests_errors.RequestException, 'request_exception')):
+        if isinstance(exc, cls):
+            return label
+    return 'unexpected_exception'
 
 
 class ResponseError(Exception):
@@ -113,6 +132,10 @@ class ApiGuard:
         self.failed_operations = {}
         self.services = {}
         self.operations = {}
+        self.transport_errors = {}
+        self.recovery_attempts = 0
+        self.recovered_operations = 0
+        self.reopened_services = set()
 
     def blocked(self, service, operation=''):
         with self.lock:
@@ -134,6 +157,9 @@ class ApiGuard:
         with self.lock:
             key = f'{error.reason}:http={error.status}:code={error.code or "-"}'
             self.errors[key] = self.errors.get(key, 0) + 1
+            kind = getattr(error, 'transport', '')
+            if kind:
+                self.transport_errors[kind] = self.transport_errors.get(kind, 0) + 1
             if error.stop_service:
                 self.services[service] = error.reason
             elif not error.retry:
@@ -149,19 +175,47 @@ class ApiGuard:
         with self.lock:
             self.operations[(service, operation)] = reason
 
+    def reopen_transient(self, service, operations):
+        """At most one second pass per service; never override auth/quota blocks."""
+        with self.lock:
+            if service in self.reopened_services:
+                return []
+            blocked = self.services.get(service)
+            if blocked and blocked not in TRANSIENT_RECOVERY:
+                return []
+            allowed = [op for op in operations
+                       if self.operations.get((service, op), 'request_failed') in TRANSIENT_RECOVERY]
+            if not allowed:
+                return []
+            self.reopened_services.add(service)
+            self.services.pop(service, None)
+            self.streak.pop(service, None)
+            self.failed_operations.pop(service, None)
+            for op in allowed:
+                self.operations.pop((service, op), None)
+            return allowed
+
+    def record_recovery(self, complete):
+        with self.lock:
+            self.recovery_attempts += 1
+            self.recovered_operations += int(bool(complete))
+
     def summary(self):
         with self.lock:
             return {'requests': self.calls, 'errors': dict(self.errors),
-                    'blocked_services': {k.rsplit('/', 1)[-1]: v for k, v in self.services.items()}}
+                    'blocked_services': {k.rsplit('/', 1)[-1]: v for k, v in self.services.items()},
+                    'transport_errors': dict(self.transport_errors),
+                    'recovery_attempts': self.recovery_attempts,
+                    'recovered_operations': self.recovered_operations}
 
 
 def collect_pages(session, service, operation, category, params, max_pages, guard,
-                  sleep=time.sleep, log=print):
+                  sleep=time.sleep, log=print, max_attempts=3):
     result = []
     for page in range(1, max_pages + 1):
         request_params = dict(params, pageNo=str(page))
         error = None
-        for attempt in range(1, 4):
+        for attempt in range(1, max_attempts + 1):
             if not guard.begin(service, operation):
                 return result, False, 'blocked'
             try:
@@ -174,13 +228,15 @@ def collect_pages(session, service, operation, category, params, max_pages, guar
                 break
             except ResponseError as exc:
                 error = exc
-            except Exception:
+            except Exception as exc:
                 error = ResponseError('request_failed')
+                error.transport = transport_kind(exc)
             guard.fail(service, operation, error)
-            log(f'   [{category}:{operation}] {page}p {attempt}/3: {error.reason}, HTTP={error.status}, API={error.code or "-"}')
-            if attempt == 3:
+            transport = getattr(error, 'transport', '')
+            log(f'   [{category}:{operation}] {page}p {attempt}/{max_attempts}: {error.reason}, HTTP={error.status}, API={error.code or "-"}' + (f', transport={transport}' if transport else ''))
+            if attempt == max_attempts:
                 guard.exhaust(service, operation, error.reason)
-            if not error.retry or guard.blocked(service, operation) or attempt == 3:
+            if not error.retry or guard.blocked(service, operation) or attempt == max_attempts:
                 return result, False, error.reason
             sleep(4 * attempt)
         result.extend(dict(item, **{'업무구분': category}) for item in items)
@@ -189,6 +245,41 @@ def collect_pages(session, service, operation, category, params, max_pages, guar
         if len(items) < int(params.get('numOfRows', 999)):
             return result, False, 'short_page'
     return result, False, 'page_limit'
+
+
+def recover_primary_tasks(tasks, results, complete, reasons, guard, fetch,
+                          sleep=time.sleep, log=print):
+    """One sequential pass for failed primary feeds. Fetch uses a fresh session
+    and only one attempt per page. Keep the better partial result if still incomplete."""
+    candidates = {}
+    for key, args in tasks.items():
+        service, op, category = args[:3]
+        if complete.get((op, category), False):
+            continue
+        why = reasons.get((op, category), '')
+        blocked = guard.blocked(service, op)
+        if (blocked or why) in TRANSIENT_RECOVERY and why in TRANSIENT_RECOVERY.union(('blocked',)):
+            candidates.setdefault(service, []).append((key, args))
+    if not candidates:
+        return
+    log('   -> transient primary failures: one bounded recovery pass with fresh connections')
+    sleep(8)
+    for service, pending in candidates.items():
+        allowed = set(guard.reopen_transient(service, [args[1] for _, args in pending]))
+        for key, args in pending:
+            op, category = args[1:3]
+            if op not in allowed or guard.blocked(service, op):
+                continue
+            previous = results.get(key, [])
+            rows = fetch(*args)
+            ok = complete.get((op, category), False)
+            guard.record_recovery(ok)
+            results[key] = rows if ok or len(rows) >= len(previous) else previous
+            # If the fresh connection cannot obtain even its first page, stop
+            # probing the remaining categories of this service during this run.
+            if not ok and not rows and reasons.get((op, category)) in TRANSIENT_RECOVERY:
+                break
+    log(f'   -> primary recovery: {guard.recovered_operations}/{guard.recovery_attempts} operations completed')
 
 
 def collect_award_windows(fetch, current, cutoff, full_scan, blocked=lambda: False):

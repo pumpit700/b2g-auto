@@ -13,7 +13,7 @@ from gspread.exceptions import APIError
 from google.oauth2.service_account import Credentials
 from pathlib import Path
 from share_preview import build_share_page
-from g2b_api_guard import ApiGuard, collect_pages, collect_award_windows, preserve_partial_rows
+from g2b_api_guard import ApiGuard, collect_pages, collect_award_windows, preserve_partial_rows, recover_primary_tasks
 from g2b_refresh_state import run_metadata
 from long_watch import watch_key, collect_long_watch, current_stages, recent_events as recent_watch_events
 from koica_stage import STAGES as KOICA_STAGES, plan_id as koica_plan_id, merge_matches as merge_koica_matches, raw_candidates as koica_raw_candidates, sheet_candidates as koica_sheet_candidates
@@ -825,7 +825,7 @@ API_REASON = {}
 API_GUARD = ApiGuard()
 HISTORY_BATCH = max(0, min(5, int(os.environ.get("G2B_HISTORY_BATCH", "0") or "0")))
 
-def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_pages=10):
+def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_pages=10, *, session=None, max_attempts=3):
     api_key = (api_path, category_name)
     API_COMPLETE[api_key] = False
     params = {
@@ -839,7 +839,8 @@ def fetch_g2b_api(base_url, api_path, category_name, extra_params=None, max_page
     if extra_params:
         params.update(extra_params)
     rows, complete, reason = collect_pages(
-        HTTP_SESSION, base_url, api_path, category_name, params, max_pages, API_GUARD)
+        HTTP_SESSION if session is None else session, base_url, api_path, category_name,
+        params, max_pages, API_GUARD, max_attempts=max_attempts)
     API_COMPLETE[api_key] = complete
     API_REASON[api_key] = reason
     print(f"   [{category_name}:{api_path}] 수집 {len(rows)}건 / {'완료' if complete else '불완전: '+reason}")
@@ -3614,6 +3615,13 @@ def run_scan():
                 results_map[key] = future.result()
             except Exception:
                 results_map[key] = []
+
+    # First-pass workers have stopped. Retry only transient failed operations
+    # with fresh connections and a single attempt per page.
+    def recover_fetch(*args):
+        with requests.Session() as fresh:
+            return fetch_g2b_api(*args, session=fresh, max_attempts=1)
+    recover_primary_tasks(tasks, results_map, API_COMPLETE, API_REASON, API_GUARD, recover_fetch)
 
     primary_complete = {
         group: all(API_COMPLETE.get((args[1], args[2]), False)
