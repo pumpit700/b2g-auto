@@ -13,7 +13,7 @@ jobs:
           import json, urllib.request as u
           site='https://bidradar365.pages.dev'
           worker='https://g2b-admin-auth-poc.pumpit700.workers.dev'
-          for url in [worker+'/health',worker+'/v1/session/status',site+'/api/admin/v1/session/status',site+'/']:
+          for url in [worker+'/health',worker+'/v1/session/status',site+'/api/admin/v1/session/status',site+'/',site+'/?v=612b726','https://pumpit700.github.io/b2g-auto/']:
               post=url.endswith('status')
               req=u.Request(url, b'{}' if post else None,headers={'Origin':site,'Content-Type':'application/json','User-Agent':'Bidradar365/1.0'})
               try:
@@ -23,6 +23,6 @@ jobs:
                           print(url,r.status,{k:d.get(k) for k in ['passwordRequired','passwordConfigured','sessionBinding','sessionSupported','authorized','writes'] if k in d})
                       else:
                           h=r.read().decode()
-                          print(url,r.status,'14 days:', '14일간 로그인 유지' in h, 'password prompt:', '관리자 전용 비밀번호' in h)
+                          print(url,r.status,'legacy:', 'Google 인증 확인 실패:' in h, 'handles:', 'password_required' in h, 'password prompt:', '관리자 전용 비밀번호' in h)
               except Exception as e: print(url,getattr(e,'code',type(e).__name__))
           PY
