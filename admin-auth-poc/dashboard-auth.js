@@ -53,7 +53,7 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
     dialogRendered=true;
   }
   // Cloudflare Pages uses a first-party cookie endpoint; GitHub Pages can use CHIPS.
-  const sessionUrl=window.location?.hostname==='bidradar365.pages.dev'?
+  const sessionUrl=['bidradar365.pages.dev','bidradar.pages.dev'].includes(window.location?.hostname)?
     window.location.origin+'/api/admin':'';
   const client=createAdminAuthClient({workerUrl:config.workerUrl,enableSessions:true,sessionUrl,onChange:()=>update()});
   const display=()=>client.snapshot();
@@ -121,6 +121,7 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
     await client.restore?.();
   }
   // Closing a page is not an explicit logout. Reload always revalidates with the Worker.
+  window.addEventListener('pagehide',()=>client.clearLocal?.());
   window.addEventListener('pageshow',e=>{if(e.persisted)restoreSession();});
   function startGIS(){
     if(window.google?.accounts?.id){
