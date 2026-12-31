@@ -34,7 +34,7 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   if(header&&document.body?.append){
     loginDialog=document.createElement('dialog');loginDialog.id='mobileGoogleLoginDialog';
     loginDialog.setAttribute('aria-labelledby','mobileGoogleLoginTitle');
-    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><p>Google 계정으로 로그인해 주세요.</p><div id="mobileGoogleOfficialButton"></div><label id="mobileGoogleRememberRow" hidden><input type="checkbox" id="mobileGoogleRemember"> 이 브라우저에서 7일간 로그인 유지</label><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
+    loginDialog.innerHTML='<h3 id="mobileGoogleLoginTitle">관리자 로그인</h3><p>Google 계정으로 로그인해 주세요.</p><label id="mobileGoogleRememberRow" hidden><input type="checkbox" id="mobileGoogleRemember"> 이 브라우저에서 7일간 로그인 유지</label><div id="mobileGoogleOfficialButton"></div><p id="mobileGoogleLoginMessage" role="status" aria-live="polite"></p><button type="button" class="mobile-google-close">닫기</button>';
     document.body.append(loginDialog);
     dialogGoogle=loginDialog.querySelector('#mobileGoogleOfficialButton');
     dialogStatus=loginDialog.querySelector('#mobileGoogleLoginMessage');
@@ -52,7 +52,10 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
     google.accounts.id.renderButton(dialogGoogle,{type:'icon',size:'large',theme:'outline',shape:'square',locale:'ko'});
     dialogRendered=true;
   }
-  const client=createAdminAuthClient({workerUrl:config.workerUrl,enableSessions:true,onChange:()=>update()});
+  // Cloudflare Pages uses a first-party cookie endpoint; GitHub Pages can use CHIPS.
+  const sessionUrl=window.location?.hostname==='bidradar365.pages.dev'?
+    window.location.origin+'/api/admin':'';
+  const client=createAdminAuthClient({workerUrl:config.workerUrl,enableSessions:true,sessionUrl,onChange:()=>update()});
   const display=()=>client.snapshot();
   function update(){
     const state=display();
