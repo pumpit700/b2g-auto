@@ -26,12 +26,13 @@ def verify(url, read=urlopen, sleep=time.sleep):
             if marker == expected:
                 with read(url + query, timeout=20) as response:
                     if matches(marker, response.read().decode(), expected):
-                        print('Pages 갱신 확인', expected['attempt'], '정상 수집', expected['last'])
+                        print(url, '갱신 확인', expected['attempt'], '정상 수집', expected['last'])
                         return
         except (OSError, ValueError) as exc:
             print('Pages 확인 지연', type(exc).__name__)
-    raise SystemExit('공개 홈페이지의 갱신 시각이 배포본과 일치하지 않습니다.')
+    raise SystemExit(url + ' 공개 홈페이지의 갱신 시각이 배포본과 일치하지 않습니다.')
 
 
 if __name__ == '__main__':
+    verify('https://bidradar365.pages.dev/')
     verify(os.environ['PAGE_URL'].rstrip('/') + '/')
