@@ -40,6 +40,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       const c = saved.custom;
       if(c && c.pct===pref.pct && Array.isArray(c.ratios) && c.ratios.length===fields.length && c.ratios.every(x=>Number.isFinite(x)&&x>=0) && Math.abs(sum(c.ratios)-100)<0.1) pref.custom=c;
       pref.fixed=sheetWidthFixed(saved,fields.length);
+      pref.fit=saved.fit===true;
     }
   } catch (_) {}
   const persist = () => {try {localStorage.setItem(key,JSON.stringify(pref));return true;}catch(_){return false;}};
@@ -116,14 +117,13 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     find('sheetReset').onclick=()=>{pref={pct:100,custom:null};update(st,100,true,true,true);};
     find('sheetFit').onclick=()=>{
       if(!st.preBase)return;
-      change(Math.floor(wrap.clientWidth/st.preBase.total*100));
-      if(px(st.table)>wrap.clientWidth+2)note.textContent='현재 화면에서는 최소 너비까지 축소했습니다. 나머지 열은 가로 스크롤로 확인하세요.';
+      update(st,wrap.clientWidth/st.preBase.total*100,false,true,false,true);
     };
     if(typeof ResizeObserver!=='undefined'){
       st.preObserver=new ResizeObserver(schedule);for(const el of [wrap,caption,panel.closest('.view').querySelector('.toolbar'),document.querySelector('.main > header')])if(el)st.preObserver.observe(el);
     }
   }
-  function update(st,value,force=false,user=false,resetting=false) {
+  function update(st,value,force=false,user=false,resetting=false,fit=false) {
     if(!visible(st)||!st.preUI||st.preBusy)return;
     st.preBusy=true;
     try {
@@ -135,23 +135,24 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       const minPct=Math.min(100,Math.ceil(sum(minima(base))/base.total*100));
       ui.range.min=String(Math.max(60,fixed&&!user?Math.min(minPct,pref.pct):minPct));
       const next=fixed&&!user?pref.pct:Math.max(Number(ui.range.min),Math.min(120,Math.round(Number(value))||100));
-      if(user){if(next!==pref.pct)pref.custom=null;pref.pct=next;}
-      if(fixed&&!user){sheetWidthApplyFixed(st,fixed,set,restore);st.preMins=minima(base);titleReserve(st);}
-      else if(next===100 && !pref.custom) {
+      if(user){if(next!==pref.pct||fit)pref.custom=null;pref.pct=next;pref.fit=fit;}
+      const target=pref.fit?st.table.closest('.table-wrap').clientWidth:base.total*next/100;
+      if(fixed&&!user&&!pref.fit){sheetWidthApplyFixed(st,fixed,set,restore);st.preMins=minima(base);titleReserve(st);}
+      else if(next===100 && !pref.custom && !pref.fit) {
         // Return to the normal per-column configuration, not a forced width.
         st.table.removeAttribute('data-width-adjusted');restore(st);st.preMins=null;
         if(st.saved)apply(st,st.saved);
       } else {
-        const a=allocate(base,base.total*next/100,pref.custom?.pct===next?pref.custom:null),total=sum(a.widths);
+        const a=allocate(base,target,pref.custom?.pct===next?pref.custom:null),total=sum(a.widths);
         st.preMins=a.mins;
         set(st,st.table,'table-layout','fixed');set(st,st.table,'width',total+'px');set(st,st.table,'min-width',total+'px');set(st,st.table,'max-width','none');
         st.hs.forEach((h,i)=>set(st,h,'width',a.widths[i]+'px'));
         st.table.setAttribute('data-column-resized','');st.table.setAttribute('data-width-adjusted','');st.applied=true;
         titleReserve(st);
       }
-      ui.range.value=String(next);ui.out.value=next+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
+      ui.range.value=String(next);ui.out.value=(pref.fit?Math.round(px(st.table)/base.total*100):next)+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
       ui.narrow.disabled=next<=Number(ui.range.min);ui.wide.disabled=next>=120;
-      ui.note.textContent='';
+      ui.note.textContent=pref.fit&&px(st.table)>st.table.closest('.table-wrap').clientWidth+2?'최소 너비까지 축소했습니다. 나머지 열은 가로 스크롤로 확인하세요.':'';
       if(user){pref.fixed=resetting?null:sheetWidthCapture(st,pref,base);if(!persist())ui.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';}
       height(st);
     } finally {st.preBusy=false;}
@@ -168,7 +169,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     if(!isPre(st))return false;
     if(!st.preBase||!st.preUI||!visible(st))return false;
     pref.pct=Number(st.preUI.range.value);
-    pref.custom={pct:pref.pct,ratios:ratios.slice()};pref.fixed=sheetWidthCapture(st,pref,st.preBase);
+    pref.fit=false;pref.custom={pct:pref.pct,ratios:ratios.slice()};pref.fixed=sheetWidthCapture(st,pref,st.preBase);
     if(!pref.fixed)return false;
     if(!persist())st.preUI.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';
     if(st.preUI)st.preUI.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
