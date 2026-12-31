@@ -85,6 +85,26 @@ def _digits(value):
     return value if re.fullmatch(r'[0-9]{1,20}', value) else ''
 
 
+def record_data_updates(state, finished, written, complete):
+    """Track actual sheet writes separately from all-stage collection success."""
+    stamp = finished.isoformat(timespec="seconds")
+    times = state.get("stage_last_update")
+    times = dict(times) if isinstance(times, dict) else {}
+    # A successful legacy full scan is a safe baseline for older saved states.
+    baseline = state.get("last_complete") if _stamp(state.get("last_complete")) else ""
+    for stage in STAGES:
+        if written.get(stage):
+            times[stage] = stamp
+        elif stage not in times and baseline:
+            times[stage] = baseline
+    state["stage_last_update"] = times
+    if any(written.get(stage) for stage in STAGES):
+        state["last_data_update"] = stamp
+    elif not _stamp(state.get("last_data_update")) and baseline:
+        state["last_data_update"] = baseline
+    return state
+
+
 def public_refresh_details(state):
     primary = _primary(state)
     empty = _health(state).get('empty_preserved', [])
@@ -105,7 +125,12 @@ def public_refresh_details(state):
     else:
         reason = ''
     after = outage_retry_after(state)
-    return {'source': SOURCES.get(state.get('trigger'), SOURCES['unclassified']),
+    saved = state.get('last_data_update') or state.get('last_complete') or ''
+    times = state.get('stage_last_update')
+    times = times if isinstance(times, dict) else {}
+    return {'data_updated': saved if _stamp(saved) else '',
+            'stage_updated': {k: times[k] for k in STAGES if _stamp(times.get(k))},
+            'source': SOURCES.get(state.get('trigger'), SOURCES['unclassified']),
             'run_id': _digits(state.get('run_id')), 'run_number': _digits(state.get('run_number')),
             'reason': reason, 'stages': stages, 'retry_after': after.isoformat() if after else ''}
 
