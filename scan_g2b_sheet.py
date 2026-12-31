@@ -2112,6 +2112,18 @@ html body header:has(#g2bInstantSearchTrigger) .header-left #pageTitle{position:
 """
     sheet_width_js = Path(__file__).with_name('sheet_width.js').read_text(encoding='utf-8')
     favorites_boot_attr = ' data-favorites-state="loading" data-notes-loading' if live else ''
+    if live and admin_client_id:
+        favorites_boot_attr += ' data-favorites-admin-required'
+        design_css += """
+/* Private discovery navigation is closed before the first authentication response. */
+html[data-favorites-admin-required]:not([data-favorites-admin]) :is(.nav-btn[data-view="g2b"][data-tab="4"],#favMetric,#home-fav,#panel-4){display:none!important}
+html[data-favorites-admin-required]:not([data-favorites-admin]) #view-home .home-summary{grid-template-columns:repeat(3,minmax(0,1fr))}
+html[data-favorites-admin-required]:not([data-favorites-admin]) #view-home .home-work{grid-template-areas:"latest latest" "keywords koica"}
+@media(max-width:780px){
+  html[data-favorites-admin-required]:not([data-favorites-admin]) #view-home .home-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+  html[data-favorites-admin-required]:not([data-favorites-admin]) #view-home .home-work{grid-template-areas:"latest" "keywords" "koica"}
+}
+"""
     if live:
         design_css += """
 /* Saved favorites are restored by stars.js before these private-state views appear. */
@@ -3169,7 +3181,40 @@ function toggleLayout(){{
     document.getElementById('noticeEmpty').style.display=count?'none':'';
     window.webNotesRefresh?.();
   }}
+  // Gate the discovery menu independently of the live favorites data connection.
+  function favoritesAllowed() {{
+    return !document.documentElement.hasAttribute('data-favorites-admin-required') || window.g2bGoogleAdmin?.isAdmin()===true;
+  }}
+  function denyFavoriteNavigation() {{
+    pendingFavoriteRestore=false;
+    homeListMode='';
+    currentTabIdx=0;
+    history.replaceState({{view:'home',tab:null,mode:''}}, '', '#home');
+    renderView('home',null);
+  }}
+  let pendingFavoriteRestore=false, leavingFavoritePage=false;
+  function syncFavoritesAccess() {{
+    const root=document.documentElement;
+    if(!root.hasAttribute('data-favorites-admin-required'))return;
+    const allowed=favoritesAllowed();
+    root.toggleAttribute('data-favorites-admin',allowed);
+    if(leavingFavoritePage)return;
+    const unresolved=['checking','unavailable'].includes(window.g2bGoogleAdmin?.snapshot?.().phase);
+    if(pendingFavoriteRestore){{
+      const target=parseHash(location.hash);
+      if(target.view!=='g2b'||target.tab!==4)pendingFavoriteRestore=false;
+      else if(allowed){{pendingFavoriteRestore=false;renderView('g2b',4);return;}}
+      else if(!unresolved){{denyFavoriteNavigation();return;}}
+    }}
+    if(!allowed&&!unresolved&&document.getElementById('view-g2b').classList.contains('active')&&currentTabIdx===4)denyFavoriteNavigation();
+  }}
+  // The authentication adapter clears its in-memory session on pagehide;
+  // do not rewrite the current URL while a verified administrator reloads.
+  window.addEventListener('pagehide',()=>{{leavingFavoritePage=true;}});
+  window.addEventListener('pageshow',()=>{{leavingFavoritePage=false;}});
+  window.addEventListener('g2b-google-admin-updated',syncFavoritesAccess);
   function renderView(name, tabIdx) {{
+    if(name==='g2b'&&Number(tabIdx)===4&&!favoritesAllowed()){{denyFavoriteNavigation();return;}}
     if (!titles[name]) name = 'home';
     document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-view') === name));
     document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -3259,6 +3304,7 @@ function toggleLayout(){{
     applyFilter();
   }}
   function renderTab(idx) {{
+    if(Number(idx)===4&&!favoritesAllowed()){{denyFavoriteNavigation();return;}}
     if (!document.getElementById('panel-' + idx)) idx = 0;
     currentTabIdx = idx;
     const navIndex = idx < 3 ? 0 : idx;
@@ -3297,7 +3343,11 @@ function toggleLayout(){{
     homeListMode='';
     const initialHash=initial.view==='g2b'&&initial.mode?'#g2b-'+(initial.tab??0):(location.hash||'#home');
     history.replaceState({{view:initial.view,tab:initial.tab,mode:''}}, '', initialHash);
-    renderView(initial.view, initial.tab);
+    syncFavoritesAccess();
+    if(initial.view==='g2b'&&initial.tab===4&&!favoritesAllowed()&&['checking','unavailable'].includes(window.g2bGoogleAdmin?.snapshot?.().phase)){{
+      pendingFavoriteRestore=true;
+      renderView('home',null);
+    }}else renderView(initial.view, initial.tab);
     applyReadMarks();
     renderCalendar();
   }});
