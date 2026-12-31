@@ -3993,7 +3993,7 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
 }
 
 // Open the actual official KONEPS portal, not cached dashboard search results.
-// The small vector mark follows the user-provided screenshot and government blue/red colors; it is not a downloaded official logo file.
+// Vector traced from the user-supplied government emblem reference, using the official GOK colors; not a downloaded original.
 ;(function installOfficialKonepsSearch(){
   'use strict';
   if(document.getElementById('g2bInstantSearchTrigger'))return;
@@ -4006,7 +4006,7 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
   trigger.rel='noopener noreferrer';
   trigger.title='나라장터 공식 홈페이지 바로가기';
   trigger.setAttribute('aria-label','나라장터 공식 홈페이지 새 탭에서 열기');
-  trigger.innerHTML='<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Ccircle%20cx%3D%2212%22%20cy%3D%2212%22%20r%3D%2211%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20fill%3D%22%23E4032E%22%20d%3D%22M3.8%205.9C7.9.6%2016.1-.1%2020.4%205.4c4.3%205.4%202.1%2012.7-3.4%2016.2%203.2-3.1%204.1-8.2%201.3-12.3C15.5%205%209.3%203.6%203.8%205.9Z%22%2F%3E%3Cpath%20fill%3D%22%23003764%22%20d%3D%22M13.8%201.8C7.9.5%201.5%205.3%201%2011.6.5%2017.6%205.3%2022.8%2011.6%2022.9c4.3.1%208.2-3.1%208.2-7.5%200-3.2-2.2-5.5-5-5.1-2.2.3-3.4%202.6-5.8%202.6-3.2%200-4.8-2.9-3.9-5.6%201-3.1%204.4-5.3%208.7-5.5Z%22%2F%3E%3C%2Fsvg%3E" alt="" width="17" height="17"><span>나라장터</span>';
+  trigger.innerHTML='<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22150%2075%20350%20350%22%3E%3Cpath%20fill%3D%22%23003764%22%20d%3D%22M400%20119C375%2091%20337%2085%20310%2088C226%2087%20159%20157%20159%20251C159%20339%20228%20406%20310%20405C373%20406%20415%20371%20433%20316C448%20269%20415%20232%20378%20231C348%20230%20333%20249%20314%20268C294%20289%20267%20293%20244%20279C212%20258%20210%20222%20222%20192C235%20151%20276%20121%20320%20115C349%20110%20375%20111%20400%20119Z%22%2F%3E%3Cpath%20fill%3D%22%23E4032E%22%20d%3D%22M220%20210C218%20150%20266%20114%20316%20106C389%2095%20457%20127%20483%20195C518%20285%20472%20377%20385%20407C443%20374%20468%20325%20467%20274C466%20207%20424%20154%20360%20140C295%20126%20245%20152%20220%20210Z%22%2F%3E%3C%2Fsvg%3E" alt="" width="17" height="17"><span>나라장터</span>';
   host.append(trigger);
 })();
 
