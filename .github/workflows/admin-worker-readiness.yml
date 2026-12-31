@@ -1,0 +1,26 @@
+name: Verify administrator Worker release readiness
+on:
+  push:
+    branches: [fix/worker-device-session-release]
+    paths: ['.github/workflows/admin-worker-readiness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify independent device sessions and existing authorization controls
+        run: node --test admin-auth-poc/worker.test.mjs
+      - name: Check existing deployment authorization without exposing values
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN || secrets.CF_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID || vars.CLOUDFLARE_ACCOUNT_ID || secrets.CF_ACCOUNT_ID || vars.CF_ACCOUNT_ID }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "Cloudflare Worker API token: not configured"; else echo "Cloudflare Worker API token: configured"; fi
+          if [ -z "$ACCOUNT" ]; then echo "Cloudflare account ID: not configured"; else echo "Cloudflare account ID: configured"; fi
