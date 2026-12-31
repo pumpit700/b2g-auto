@@ -463,6 +463,8 @@ function refreshStatus(){
  detail('g2bAttemptDetails',Number.isFinite(attempt)?'최근 시도 '+fmt(attempt)+' · '+(s.source||'출처 미확인'):'최근 시도 기록 없음');
  const stageNames={plan:'발주계획',pre:'사전규격',bid:'본규격'}, stageLabels={complete:'완료',failed:'실패',preserved:'기존 유지',unknown:'미확인'};
  detail('g2bStageDetails',Object.keys(stageNames).map(k=>stageNames[k]+' '+(stageLabels[stages[k]]||'미확인')).join(' · '));
+ detail('g2bDataDetails',Date.parse(s.data_updated)?'최근 공고 반영 '+fmt(s.data_updated):'');
+ detail('g2bCompleteDetails',Number.isFinite(last)?'마지막 전체 정상 수집 '+fmt(last):'전체 정상 수집 기록 없음');
  detail('g2bApiReason',gFailed?s.reason||'수집 불완전 · 상세 실행 기록 확인':'');
  detail('g2bRetryAfter',Date.parse(s.retry_after)>now?'중복 호출 제한 해제 예정 '+fmt(s.retry_after):'');
  const runLink=document.getElementById('g2bRunLink');
