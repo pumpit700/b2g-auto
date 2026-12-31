@@ -2098,6 +2098,18 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
 @media(max-width:1024px){#view-home .dashboard-home{padding-top:12px}}
 """
     design_css += """
+/* Separate desktop/tablet refresh times into three lines; preserve mobile. */
+@media(min-width:641px){
+html:not([data-layout="mobile"]) body header .refresh-details summary .refresh-times:not(.refresh-times-short){display:flex!important;flex-direction:column!important;align-items:flex-start;gap:0!important}
+html:not([data-layout="mobile"]) body header .refresh-details summary .refresh-times:not(.refresh-times-short)>span{display:block!important;white-space:nowrap}
+html:not([data-layout="mobile"]) body header .refresh-details summary .refresh-times:not(.refresh-times-short)>span+span::before{content:none!important}
+}
+/* Quote-only direct return to the dashboard. The embedded workspace is not reset. */
+header .header-left #quoteReturnHome{display:none;align-items:center;justify-content:center;gap:4px;flex:none;box-sizing:border-box;height:var(--portal-height,32px);min-height:var(--portal-height,32px);padding:0 8px;background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:12px;font-weight:650;line-height:1;cursor:pointer;white-space:nowrap}
+body:has(#view-quote.active) header .header-left #quoteReturnHome{display:inline-flex}
+header .header-left #quoteReturnHome:hover{border-color:var(--primary);color:var(--primary)}
+header .header-left #quoteReturnHome svg{width:15px;height:15px;flex:none}
+@media(max-width:640px){header .header-left #quoteReturnHome{width:30px;padding:0}header .header-left #quoteReturnHome span{display:none}}
 /* Approved header centering: keep existing font sizes, button geometry and spacing. */
 html body header:has(#g2bInstantSearchTrigger) .header-left{align-items:center!important}
 html body header:has(#g2bInstantSearchTrigger) .header-left :is(.menu-toggle,#pageTitle,#g2bInstantSearchTrigger){align-self:center!important;margin-block:0!important}

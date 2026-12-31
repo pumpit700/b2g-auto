@@ -26,21 +26,33 @@ function sheetWidthApplyFixed(st,f,set,restore){
   if(f.adjusted)st.table.setAttribute('data-width-adjusted','');else st.table.removeAttribute('data-width-adjusted');
   st.applied=true;
 }
+// The viewport, not a previously saved percentage, is the minimum table width.
+// Do not shrink the wrapper: keep its right edge aligned to the filter toolbar.
 function sheetWidthAvailable(st){
   const wrap=st.table.closest('.table-wrap');
-  const old=wrap.style.getPropertyValue('width'),priority=wrap.style.getPropertyPriority('width');
-  wrap.style.setProperty('width','100%','important');
-  const available=wrap.clientWidth;
-  if(old)wrap.style.setProperty('width',old,priority);else wrap.style.removeProperty('width');
-  return available;
+  if(!wrap)return 0;
+  const cs=getComputedStyle(wrap);
+  return Math.max(0,wrap.clientWidth-(parseFloat(cs.paddingLeft)||0)-(parseFloat(cs.paddingRight)||0));
 }
-function sheetWidthEdge(st,fit){
+function sheetWidthEdge(st,fit,set){
   const wrap=st.table.closest('.table-wrap');if(!wrap)return;
+  wrap.style.removeProperty('width');
   const available=sheetWidthAvailable(st);
-  const table=st.table.getBoundingClientRect().width;
-  const chrome=wrap.offsetWidth-wrap.clientWidth;
-  const width=fit||table>=available-1?'100%':Math.ceil(table+chrome)+'px';
-  if(wrap.style.getPropertyValue('width')!==width)wrap.style.setProperty('width',width,'important');
+  const rect=st.table.getBoundingClientRect();
+  const cells=st.hs.map((h,i)=>({h,i,rect:h.getBoundingClientRect()})).filter(x=>x.rect.width>0&&getComputedStyle(x.h).display!=='none');
+  if(!available||!cells.length||!rect.width)return;
+  const used=cells[cells.length-1].rect.right-rect.left;
+  if(used>=available-1&&Math.abs(rect.width-used)<=2)return;
+  // Preserve all existing column widths. Only the business-title column (or
+  // the widest visible column if there is no title) receives the spare space.
+  const total=cells.reduce((n,x)=>n+x.rect.width,0);
+  const target=Math.max(available,Math.ceil(total));
+  const grow=cells.find(x=>/사업명|공고명|발주명|품명/.test(x.h.dataset.field||x.h.textContent))||cells.reduce((m,x)=>x.rect.width>m.rect.width?x:m);
+  const extra=Math.max(0,target-total);
+  set(st,st.table,'table-layout','fixed');
+  set(st,st.table,'width',target+'px');set(st,st.table,'min-width',target+'px');set(st,st.table,'max-width','none');
+  for(const x of cells)set(st,x.h,'width',(x.rect.width+(x===grow?extra:0))+'px');
+  st.table.setAttribute('data-column-resized','');st.applied=true;
 }
 function sheetWidthClearEdge(st){st.table.closest('.table-wrap')?.style.removeProperty('width');}
 function createPrespecWidthController({active, restore, set, apply, schedule}) {
@@ -153,7 +165,7 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
       ui.range.min=String(Math.max(60,fixed&&!user?Math.min(minPct,pref.pct):minPct));
       const next=fixed&&!user?pref.pct:Math.max(Number(ui.range.min),Math.min(120,Math.round(Number(value))||100));
       if(user){if(next!==pref.pct||fit)pref.custom=null;pref.pct=next;pref.fit=fit;}
-      const target=pref.fit?sheetWidthAvailable(st):base.total*next/100;
+      const available=sheetWidthAvailable(st),target=pref.fit?available:Math.max(available,base.total*next/100);
       if(fixed&&!user&&!pref.fit){sheetWidthApplyFixed(st,fixed,set,restore);st.preMins=minima(base);titleReserve(st);}
       else if(next===100 && !pref.custom && !pref.fit) {
         // Return to the normal per-column configuration, not a forced width.
@@ -167,9 +179,9 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
         st.table.setAttribute('data-column-resized','');st.table.setAttribute('data-width-adjusted','');st.applied=true;
         titleReserve(st);
       }
-      sheetWidthEdge(st,pref.fit);
-      ui.range.value=String(next);ui.out.value=(pref.fit?Math.round(px(st.table)/base.total*100):next)+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
-      ui.narrow.disabled=next<=Number(ui.range.min);ui.wide.disabled=next>=120;
+      sheetWidthEdge(st,pref.fit,set);
+      const actualPct=Math.round(px(st.table)/base.total*100);ui.range.value=String(actualPct);ui.out.value=actualPct+'%';ui.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
+      ui.narrow.disabled=px(st.table)<=sheetWidthAvailable(st)+1||actualPct<=Number(ui.range.min);ui.wide.disabled=actualPct>=120;
       ui.note.textContent=pref.fit&&px(st.table)>st.table.closest('.table-wrap').clientWidth+2?'최소 너비까지 축소했습니다. 나머지 열은 가로 스크롤로 확인하세요.':'';
       if(user){pref.fixed=resetting?null:sheetWidthCapture(st,pref,base);if(!persist())ui.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';}
       height(st);
@@ -187,11 +199,11 @@ function createPrespecWidthController({active, restore, set, apply, schedule}) {
     if(!isPre(st))return false;
     if(!st.preBase||!st.preUI||!visible(st))return false;
     pref.pct=Number(st.preUI.range.value);
-    pref.fit=false;pref.custom={pct:pref.pct,ratios:ratios.slice()};pref.fixed=sheetWidthCapture(st,pref,st.preBase);
+    pref.fit=false;sheetWidthEdge(st,false,set);pref.custom={pct:pref.pct,ratios:ratios.slice()};pref.fixed=sheetWidthCapture(st,pref,st.preBase);
     if(!pref.fixed)return false;
     if(!persist())st.preUI.note.textContent='이 브라우저에서 너비를 저장할 수 없습니다.';
     if(st.preUI)st.preUI.pixels.textContent=px(st.table).toLocaleString('en-US')+'px';
-    titleReserve(st);sheetWidthEdge(st,false);return true;
+    titleReserve(st);return true;
   }
   function reset(st) {
     if(!isPre(st))return;

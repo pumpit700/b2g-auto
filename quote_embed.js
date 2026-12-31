@@ -105,4 +105,8 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
   trigger.setAttribute('aria-label','나라장터 공식 홈페이지 새 탭에서 열기');
   trigger.innerHTML='<img src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%22150%2075%20350%20350%22%3E%3Cpath%20fill%3D%22%23003764%22%20d%3D%22M400%20119C375%2091%20337%2085%20310%2088C226%2087%20159%20157%20159%20251C159%20339%20228%20406%20310%20405C373%20406%20415%20371%20433%20316C448%20269%20415%20232%20378%20231C348%20230%20333%20249%20314%20268C294%20289%20267%20293%20244%20279C212%20258%20210%20222%20222%20192C235%20151%20276%20121%20320%20115C349%20110%20375%20111%20400%20119Z%22%2F%3E%3Cpath%20fill%3D%22%23E4032E%22%20d%3D%22M220%20210C218%20150%20266%20114%20316%20106C389%2095%20457%20127%20483%20195C518%20285%20472%20377%20385%20407C443%20374%20468%20325%20467%20274C466%20207%20424%20154%20360%20140C295%20126%20245%20152%20220%20210Z%22%2F%3E%3C%2Fsvg%3E" alt="" width="17" height="17"><span>나라장터</span>';
   host.append(trigger);
+  const home=document.createElement('button');
+  home.type='button';home.id='quoteReturnHome';home.title='대시보드 홈으로 이동';home.setAttribute('aria-label','대시보드 홈으로 이동');
+  home.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-7 9 7v10H3zM9 20v-7h6v7"/></svg><span>홈</span>';
+  home.addEventListener('click',()=>openView('home'));host.append(home);
 })();
