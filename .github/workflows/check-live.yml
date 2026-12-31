@@ -23,6 +23,15 @@ jobs:
                           print(url,r.status,{k:d.get(k) for k in ['passwordRequired','passwordConfigured','sessionBinding','sessionSupported','authorized','writes'] if k in d})
                       else:
                           h=r.read().decode()
-                          print(url,r.status,'legacy:', 'Google 인증 확인 실패:' in h, 'handles:', 'password_required' in h, 'password prompt:', '관리자 전용 비밀번호' in h)
+                          print(url,r.status,'medium:', "size:'medium',theme:'outline'" in h, 'handles:', 'password_required' in h, 'password prompt:', '관리자 전용 비밀번호' in h)
               except Exception as e: print(url,getattr(e,'code',type(e).__name__))
+          PY
+      - name: Verify Google sign-in button documentation
+        run: |
+          python3 - <<'PY'
+          import urllib.request as u, re
+          data=u.urlopen('https://developers.google.com/identity/gsi/web/guides/personalized-button?hl=en',timeout=15).read().decode()
+          data=re.sub(r'\s+',' ',re.sub('<[^>]+>',' ',data))
+          for m in re.finditer('data-size|200px|medium or small',data):
+            print(data[m.start()-90:m.end()+160])
           PY
