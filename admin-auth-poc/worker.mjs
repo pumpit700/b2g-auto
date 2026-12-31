@@ -320,10 +320,8 @@ async function issueSession(request,env,origin,identity,remember,now,tab) {
   const previous=sessionId(request);
   const db=env.ADMIN_SESSIONS;
   const statements=[db.prepare("DELETE FROM g2b_admin_sessions WHERE expires_at <= ?").bind(now)];
-  // Only one personal browser may retain access for this administrator.
-  if(remember)statements.push(db.prepare(
-    "DELETE FROM g2b_admin_sessions WHERE sub = ? AND persistent = 1"
-  ).bind(identity.sub));
+  // Personal devices have independent remembered sessions. Only the prior
+  // session in this browser is replaced; other browsers remain signed in.
   if(previous)statements.push(db.prepare(
     "DELETE FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
   ).bind(await sessionHash(previous,env,tab),origin));

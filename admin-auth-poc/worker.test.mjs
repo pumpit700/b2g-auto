@@ -415,7 +415,7 @@ test("no binding preserves original verification; wrong account and old credenti
   assert.equal(old.status,401);assert.equal(store.rows.size,0);
 });
 
-test("password is mandatory, temporary access is page-bound, only one personal browser is remembered",async()=>{
+test("password is mandatory, temporary access is page-bound, and personal browsers are independent",async()=>{
   const {db,sqlite}=sessionDatabase();
   const settings={...env,ADMIN_PASSWORD:password,ADMIN_SESSIONS:db};
   const tab=crypto.randomUUID(), body={credential:credential(),tab};
@@ -434,8 +434,22 @@ test("password is mandatory, temporary access is page-bound, only one personal b
   assert.equal(await check(home,crypto.randomUUID()),true);
   assert.equal(await check(home,tab,{...settings,ADMIN_PASSWORD:password+"changed"}),false);
   const next=await login({password,remember:true});
-  assert.equal(await check(home),false);
+  const tablet=await login({password,remember:true});
+  assert.equal(await check(home),true);
   assert.equal(await check(next),true);
+  assert.equal(await check(tablet),true);
+  const homeCookie=home.cookie.split(";")[0];
+  const renewed=await sessionCall("/v1/session/login",{...body,password,remember:true},settings,homeCookie,trustedOrigin,opts);
+  assert.equal(renewed.status,200);
+  assert.equal(await check(home),false);
+  assert.equal(await check(renewed),true);
+  assert.equal(await check(next),true);
+  assert.equal(await check(tablet),true);
+  const logout=await sessionCall("/v1/session/logout",{tab},settings,next.cookie.split(";")[0]);
+  assert.equal(logout.status,200);
+  assert.equal(await check(next),false);
+  assert.equal(await check(renewed),true);
+  assert.equal(await check(tablet),true);
   assert.equal((await login({remember:true})).status,401);
   for(let i=0;i<5;i++)assert.equal((await login({password:"bad"})).data.error,"invalid_password");
   assert.equal((await login({password})).status,429);
