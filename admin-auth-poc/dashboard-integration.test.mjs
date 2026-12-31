@@ -7,7 +7,7 @@ const src=fs.readFileSync(new URL("./dashboard-auth.js",import.meta.url),"utf8")
 const root=new URL("../",import.meta.url);
 const read=(name)=>fs.readFileSync(new URL(name,root),"utf8");
 
-function setupUI(compact=false){
+function setupUI(compact=false,restoreGate=null){
   const elements=new Map();
   class Element {
     constructor(tag){this.tagName=tag;this.events={};this.children=[];this.hidden=false;this.style={};this.open=false;this.selectors=new Map();}
@@ -49,6 +49,7 @@ function setupUI(compact=false){
   const makeClient=({onChange:cb})=>{
     onChange=cb;
     return {
+      async restore(){if(restoreGate)await restoreGate;return {...state};},
       snapshot:()=>({...state}),
       signedIn:()=>state.authorized,
       async authenticate(token){assert.ok(token);state={phase:"administrator",authorized:true,email:"owner@example.com",expiresAt:Math.floor(Date.now()/1000)+3600};onChange();return {...state};},
@@ -61,8 +62,8 @@ function setupUI(compact=false){
   return {window,document,events,role,header,elements,gis,proxyCalls,pageEvents,callback:()=>callback,loggedIn:()=>state.authorized};
 }
 
-test("dashboard adapter renders official Google control only inside the opened login dialog",()=>{
-  const h=setupUI();
+test("dashboard adapter renders official Google control only inside the opened login dialog",async()=>{
+  const h=setupUI();await new Promise(setImmediate);
   assert.equal(h.elements.has("g2bGoogleButton"),false);
   const login=h.elements.get("g2bMobileLogin");
   assert.equal(login.textContent,"로그인");
@@ -155,8 +156,8 @@ test("Google-only branch has no device enrollment UI, secrets or server code iss
   assert.ok(stars.includes("const isAdmin = () => Boolean(liveReady && googleAuth?.isAdmin());"));
 });
 
-test("Shared header has the same single plain login action on every screen",()=>{
-  const wide=setupUI(),phone=setupUI(true);
+test("Shared header has the same single plain login action on every screen",async()=>{
+  const wide=setupUI(),phone=setupUI(true);await new Promise(setImmediate);
   for(const h of [wide,phone]){
     const box=h.elements.get("g2bGoogleAdminBox");
     assert.ok(h.header.children.includes(box));
@@ -185,3 +186,5 @@ test("page navigation is not a server logout; pageshow can revalidate",async()=>
   h.pageEvents.pagehide?.({});
   assert.notEqual(h.gis.disabled,true);
 });
+
+test("restoration keeps both actions hidden until verified",async()=>{let release;const gate=new Promise(r=>release=r);const h=setupUI(false,gate);assert.equal(h.elements.get("g2bMobileLogin").hidden,true);assert.equal(h.elements.get("g2bGoogleLogout").hidden,true);release();await new Promise(setImmediate);assert.equal(h.elements.get("g2bMobileLogin").hidden,false);});

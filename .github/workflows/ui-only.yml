@@ -8,6 +8,9 @@ on:
       - admin-auth-poc/dashboard-auth.js
       - quote_embed.js
       - stars.js
+      - web_notes.js
+      - admin-auth-poc/admin-client.test.mjs
+      - admin-auth-poc/dashboard-integration.test.mjs
       - admin-auth-poc/quote-embed.test.mjs
       - scan_g2b_sheet.py
       - .github/workflows/ui-only.yml
@@ -51,7 +54,7 @@ jobs:
           pip install requests pandas gspread google-auth google-generativeai openpyxl holidays
 
       - name: Verify quote access stays independent of favorites connection
-        run: node --test admin-auth-poc/quote-embed.test.mjs
+        run: node --test admin-auth-poc/quote-embed.test.mjs admin-auth-poc/admin-client.test.mjs admin-auth-poc/dashboard-integration.test.mjs
       - name: Read-only favorites connection check
         run: |
           python3 - <<'PY'

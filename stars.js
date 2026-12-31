@@ -70,15 +70,10 @@
   function restoreConfirmedSnapshot(saved) {
     liveReady = false;
     etag = undefined;
-    if (saved) {
-      observedSnapshotToken = saved.token;
-      render(project(saved.display));
-      paint();
-      favoritesView('cached');
-    } else {
-      if (state) paint();
-      favoritesView(state ? 'cached' : 'loading');
-    }
+    if (saved) observedSnapshotToken = saved.token;
+    favoritesView('loading');
+    if (state) paint();
+    else showAccess();
   }
   window.addEventListener('storage', event => {
     if (event.key !== snapshotKey && event.key !== null) return;
@@ -614,8 +609,7 @@
       externalConfirmation = false;
       if (state) paint();
       else showAccess();
-      favoritesView(liveReady ? 'live' : state ? 'cached' : connectionError ? 'error' : 'loading',
-        !liveReady && state && connectionError ? '최근 저장된 목록 · 서버 연결을 다시 확인 중' : '');
+      favoritesView(liveReady ? 'live' : connectionError ? 'error' : 'loading');
       schedule(refresh ? 50 : Math.min(60000, 5000 * 2 ** Math.min(failures,4)));
     }
   }

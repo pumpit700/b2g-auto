@@ -139,7 +139,7 @@ function createWebNotes({endpoint,notify}) {
   window.addEventListener('pageshow',e=>{if(e.persisted)read(true);});
   window.addEventListener('online',()=>read(true));
   setInterval(()=>read(),30000);
-  if(restoreCache())refreshRows();
+  // Wait for the live hide-list revision before revealing affected rows.
   read(true,typeof firstNotesRead==='undefined'?null:firstNotesRead);
   return {access(a,s){const changed=admin!==a,ids=JSON.stringify([s?.ids,s?.koicaIds]),before=JSON.stringify([starState?.ids,starState?.koicaIds]);admin=a;starState=s;if(changed){clear();if(!admin)modes.clear();}updatePmc();if(changed||ids!==before)refreshFilters();paint();read();}};
 }
