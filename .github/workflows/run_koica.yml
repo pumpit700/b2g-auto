@@ -107,10 +107,13 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: _site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Deploy dashboard
         if: steps.daily.outputs.needed == 'true'
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Save completed update after successful deployment
         if: steps.daily.outputs.needed == 'true'
         run: |
