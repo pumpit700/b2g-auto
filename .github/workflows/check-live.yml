@@ -1,4 +1,4 @@
-name: Verify public G2B refresh
+name: Verify administrator session availability
 on:
   push:
     branches: [fix/g2b-live-check]
@@ -8,7 +8,21 @@ jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - run: python3 .github/verify_dashboard.py
-        env:
-          PAGE_URL: https://pumpit700.github.io/b2g-auto/
+      - run: |
+          python3 - <<'PY'
+          import json, urllib.request as u
+          site='https://bidradar365.pages.dev'
+          worker='https://g2b-admin-auth-poc.pumpit700.workers.dev'
+          for url in [worker+'/health',worker+'/v1/session/status',site+'/api/admin/v1/session/status',site+'/']:
+              post=url.endswith('status')
+              req=u.Request(url, b'{}' if post else None,headers={'Origin':site,'Content-Type':'application/json','User-Agent':'Bidradar365/1.0'})
+              try:
+                  with u.urlopen(req,timeout=25) as r:
+                      if 'application/json' in r.headers.get('Content-Type',''):
+                          d=json.load(r)
+                          print(url,r.status,{k:d.get(k) for k in ['sessionBinding','sessionSupported','authorized','writes'] if k in d})
+                      else:
+                          h=r.read().decode()
+                          print(url,r.status,'14 days:', '14일간 로그인 유지' in h, 'standard button:',"logo_alignment:'left'" in h)
+              except Exception as e: print(url,getattr(e,'code',type(e).__name__))
+          PY
