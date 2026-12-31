@@ -1,0 +1,22 @@
+name: Verify public G2B refresh
+on:
+  push:
+    branches: [fix/g2b-live-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for url in https://bidradar365.pages.dev/ https://pumpit700.github.io/b2g-auto/; do
+            for path in share/refresh.json ''; do
+              for agent in Python-urllib/3.11 Bidradar365/1.0; do
+                echo "$url$path $agent"
+                curl -L -sS -A "$agent" --max-time 20 "$url$path?check=$(date +%s%N)" -o /tmp/result -w '%{http_code} %{size_download} %{content_type}\n'
+                head -c 110 /tmp/result; echo
+                grep -o 'const REFRESH_DATA = .\{0,92\}' /tmp/result | head -1 || true
+              done
+            done
+          done
