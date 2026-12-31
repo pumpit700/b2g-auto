@@ -1,6 +1,7 @@
 // Zero-billing administrator identity proof of concept. NOT connected to live Apps Script.
 // Worker Free only; if the free tier is exhausted Cloudflare rejects new requests.
-// No Google token, email, or private key is written to GitHub or persistent storage.
+// Google credentials and private keys are never stored. Optional server sessions
+// store only a hash of an opaque random session ID, approved sub, origin and expiry.
 const JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs";
 const encoder = new TextEncoder();
 let publicKeys = null;
@@ -32,6 +33,7 @@ function allowedOrigin(request, env) {
 function corsHeaders(origin) {
   return origin ? {
     "Access-Control-Allow-Origin": origin,
+    "Access-Control-Allow-Credentials": "true",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Max-Age": "300",
@@ -113,7 +115,7 @@ export async function verifyGoogleCredential(credential, env, options = {}) {
       claims.email_verified !== true ||
       (claims.nbf !== undefined && (!Number.isInteger(claims.nbf) || claims.nbf > now + 60)) ||
       (claims.azp !== undefined && claims.azp !== env.GOOGLE_CLIENT_ID)) throw Error("invalid_token");
-  return {sub: claims.sub, email: typeof claims.email === "string" ? claims.email : "", expiresAt: claims.exp};
+  return {sub: claims.sub, email: typeof claims.email === "string" ? claims.email : "", expiresAt: claims.exp, issuedAt: claims.iat};
 }
 
 export function isAllowedAdmin(sub, env) {
@@ -222,18 +224,81 @@ function setupPage(clientId){
   return new Response(html,{status:200,headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer","Content-Security-Policy":"default-src 'none'; script-src 'self' 'unsafe-inline' https://accounts.google.com https://*.gstatic.com; style-src 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://*.googleapis.com https://*.gstatic.com; img-src data: https://*.googleusercontent.com https://*.gstatic.com; frame-ancestors 'none'; base-uri 'none'"}});
 }
 
+// The database is optional so an existing Worker can continue in its original
+// token-only mode until the free D1 binding and schema are installed.
+const SESSION_COOKIE = "__Host-g2b_session";
+const SESSION_LIFETIME = 8 * 60 * 60;
+const REMEMBER_LIFETIME = 7 * 24 * 60 * 60;
+const SESSION_PATHS = ["/v1/session/status", "/v1/session/login", "/v1/session/logout"];
+
+function sessionId(request) {
+  const raw = request.headers.get("Cookie") || "";
+  const entries = raw.split(";").map(x => x.trim()).filter(x => x.startsWith(SESSION_COOKIE+"="));
+  if (entries.length !== 1) return "";
+  const value = entries[0].slice(SESSION_COOKIE.length+1);
+  return /^[a-f0-9]{64}$/.test(value) ? value : "";
+}
+function hex(bytes) {
+  return Array.from(bytes, b => b.toString(16).padStart(2,"0")).join("");
+}
+async function sessionHash(value) {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
+}
+function sessionCookie(value, maxAge = null) {
+  // CHIPS isolates this cross-site cookie per top-level site. No JS-readable token.
+  return SESSION_COOKIE+"="+value+"; Path=/; Secure; HttpOnly; SameSite=None; Partitioned"+
+    (maxAge === null ? "" : "; Max-Age="+maxAge);
+}
+const clearSessionCookie = () => sessionCookie("",0);
+
+async function findSession(request, env, origin, now) {
+  if (!env.ADMIN_SESSIONS) return null;
+  const id=sessionId(request);
+  // Even with no cookie, check the schema before advertising session support.
+  const row=await env.ADMIN_SESSIONS.prepare(
+    "SELECT sub, origin, expires_at, persistent FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
+  ).bind(id ? await sessionHash(id) : "", origin).first();
+  if (!id || !row || !Number.isSafeInteger(row.expires_at) ||
+      row.expires_at <= now || !isAllowedAdmin(row.sub,env)) return null;
+  return {sub:row.sub,expiresAt:row.expires_at,persistent:row.persistent===1};
+}
+
+async function revokeSession(request,env,origin) {
+  const id=sessionId(request);
+  if (id) await env.ADMIN_SESSIONS.prepare(
+    "DELETE FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
+  ).bind(await sessionHash(id),origin).run();
+}
+
+async function issueSession(request,env,origin,identity,remember,now) {
+  const seconds=remember ? REMEMBER_LIFETIME : SESSION_LIFETIME;
+  const raw=hex(crypto.getRandomValues(new Uint8Array(32)));
+  const digest=await sessionHash(raw);
+  const previous=sessionId(request);
+  const db=env.ADMIN_SESSIONS;
+  const statements=[db.prepare("DELETE FROM g2b_admin_sessions WHERE expires_at <= ?").bind(now)];
+  if(previous)statements.push(db.prepare(
+    "DELETE FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
+  ).bind(await sessionHash(previous),origin));
+  statements.push(db.prepare(
+    "INSERT INTO g2b_admin_sessions(token_hash,sub,origin,expires_at,persistent) VALUES(?,?,?,?,?)"
+  ).bind(digest,identity.sub,origin,now+seconds,remember?1:0));
+  await db.batch(statements);
+  return {cookie:sessionCookie(raw,remember?seconds:null),expiresAt:now+seconds,persistent:remember};
+}
+
 export async function handleRequest(request, env, options = {}) {
   const path = new URL(request.url).pathname;
   if (path === "/setup" && request.method === "GET")
     return setupPage(env.GOOGLE_CLIENT_ID);
   if (path === "/health" && request.method === "GET")
-    return toJson({ok: true, service: "google-admin-auth-poc", writes: env.ENABLE_WRITE_PROXY==="true"});
+    return toJson({ok: true, service: "google-admin-auth-poc", writes: env.ENABLE_WRITE_PROXY==="true", sessionBinding: !!env.ADMIN_SESSIONS});
   const origin = allowedOrigin(request, env);
   if (!origin) return toJson({error: "origin_denied"}, 403);
   const headers = corsHeaders(origin);
   if (request.method === "OPTIONS")
     return new Response(null, {status: 204, headers});
-  if (request.method !== "POST" || !["/v1/identity", "/v1/proxy"].includes(path))
+  if (request.method !== "POST" || !["/v1/identity", "/v1/proxy", ...SESSION_PATHS].includes(path))
     return toJson({error: "not_found"}, 404, headers);
   if (!String(request.headers.get("Content-Type") || "").startsWith("application/json"))
     return toJson({error: "content_type"}, 415, headers);
@@ -247,17 +312,61 @@ export async function handleRequest(request, env, options = {}) {
   } catch (_) { return toJson({error: "invalid_json"}, 400, headers); }
   if (!data || typeof data !== "object" || Array.isArray(data))
     return toJson({error: "invalid_json"}, 400, headers);
+  const now = Math.floor((options.nowMs ?? Date.now())/1000);
+  if (SESSION_PATHS.includes(path) && !env.ADMIN_SESSIONS)
+    return toJson({error:"session_not_enabled"},404,headers);
+
+  if (path === "/v1/session/status" || path === "/v1/session/logout") {
+    try {
+      if(path === "/v1/session/logout") {
+        await revokeSession(request,env,origin);
+        return toJson({ok:true,sessionSupported:true,authorized:false},200,
+          {...headers,"Set-Cookie":clearSessionCookie()});
+      }
+      const session=await findSession(request,env,origin,now);
+      if (!session) return toJson({ok:true,sessionSupported:true,authorized:false},200,
+        sessionId(request)?{...headers,"Set-Cookie":clearSessionCookie()}:headers);
+      return toJson({ok:true,sessionSupported:true,authorized:true,...session},200,headers);
+    } catch (_) {
+      return toJson({error:"session_unavailable"},503,headers);
+    }
+  }
+
   let identity;
-  try {
-    identity = await verifyGoogleCredential(data.credential, env, options);
-  } catch (error) {
-    const unavailable = ["not_configured", "google_keys_unavailable"].includes(error.message);
-    return toJson({error: unavailable ? "auth_unavailable" : "invalid_google_token"},
-      unavailable ? 503 : 401, headers);
+  if (path === "/v1/proxy" && data.credential === undefined && env.ADMIN_SESSIONS) {
+    try { identity=await findSession(request,env,origin,now); }
+    catch (_) { return toJson({error:"session_unavailable"},503,headers); }
+    if(!identity) return toJson({error:"session_expired"},401,headers);
+  } else {
+    try {
+      identity = await verifyGoogleCredential(data.credential, env, options);
+    } catch (error) {
+      const unavailable = ["not_configured", "google_keys_unavailable"].includes(error.message);
+      return toJson({error: unavailable ? "auth_unavailable" : "invalid_google_token"},
+        unavailable ? 503 : 401, headers);
+    }
   }
   const authorized = isAllowedAdmin(identity.sub, env);
   if (path === "/v1/identity")
     return toJson({ok: true, authorized, email: identity.email, sub: identity.sub, expiresAt: identity.expiresAt}, 200, headers);
+  if (path === "/v1/session/login") {
+    try {
+      if (!authorized) {
+        await revokeSession(request,env,origin);
+        return toJson({ok:true,sessionSupported:true,authorized:false,expiresAt:identity.expiresAt},200,
+          {...headers,"Set-Cookie":clearSessionCookie()});
+      }
+      // A long-lived session must be issued from a recently signed Google credential.
+      if (now-identity.issuedAt > 600)
+        return toJson({error:"fresh_google_signin_required"},401,headers);
+      const session=await issueSession(request,env,origin,identity,data.remember===true,now);
+      return toJson({ok:true,sessionSupported:true,authorized:true,sub:identity.sub,
+        expiresAt:session.expiresAt,persistent:session.persistent},200,
+        {...headers,"Set-Cookie":session.cookie});
+    } catch (_) {
+      return toJson({error:"session_unavailable"},503,headers);
+    }
+  }
   if (!authorized) return toJson({error: "not_admin"}, 403, headers);
   try {
     const result = await proxyToAppsScript(env, origin, data.route, data.operation,
