@@ -1,3 +1,4 @@
+import {DatabaseSync} from "node:sqlite";
 import test, {beforeEach} from "node:test";
 import assert from "node:assert/strict";
 import {generateKeyPairSync, createSign, createHmac} from "node:crypto";
@@ -31,6 +32,7 @@ function credential(overrides={}) {
 const googleKeys = async () => new Response(JSON.stringify({keys:[jwk]}),
   {status:200,headers:{"Cache-Control":"public, max-age=120"}});
 const options={fetcher:googleKeys};
+const password="unit-test-password";
 function request(path,body,origin=trustedOrigin,method="POST") {
   return new Request("https://poc.example.workers.dev"+path,{
     method,headers:{"Origin":origin,"Content-Type":"application/json"},
@@ -38,6 +40,16 @@ function request(path,body,origin=trustedOrigin,method="POST") {
   });
 }
 async function check(path,body,environment=env,extra={}) {
+  if(path==="/v1/proxy"){
+    const {db,sqlite}=sessionDatabase();
+    const settings={...environment,ADMIN_SESSIONS:db,ADMIN_PASSWORD:password};
+    try {
+      const {credential,...operation}=body;
+      const signed=await sessionCall("/v1/session/login",{credential,password,remember:true},settings);
+      if(signed.data.authorized)
+        return await sessionCall(path,operation,settings,signed.cookie.split(";")[0],trustedOrigin,extra);
+    }finally{sqlite.close();}
+  }
   const r=await handleRequest(request(path,body),environment,{...options,...extra});
   return {status:r.status,data:await r.json(),response:r};
 }
@@ -59,11 +71,11 @@ test("CORS accepts only configured origins and preflight is non-mutating",async(
   assert.equal(denied.headers.get("Access-Control-Allow-Origin"),null);
 });
 
-test("Google-signed owner credential receives administrator status",async()=>{
+test("Google alone identifies the owner without granting administrator access",async()=>{
   const res=await check("/v1/identity",{credential:credential()});
   assert.equal(res.status,200);
   assert.equal(res.data.ok,true);
-  assert.equal(res.data.authorized,true);
+  assert.equal(res.data.authorized,false);assert.equal(res.data.approved,true);
   assert.equal(res.data.email,"owner@example.com");
   assert.equal(res.data.sub,"owner-sub");
   assert.ok(res.data.expiresAt>Math.floor(Date.now()/1000));
@@ -321,7 +333,7 @@ test("Google login setup page can verify same-origin tokens without opening CORS
   assert.equal(r.status,200);
   const data=await r.json();
   assert.equal(data.ok,true);
-  assert.equal(data.authorized,true);
+  assert.equal(data.authorized,false);assert.equal(data.approved,true);
   const other=await handleRequest(request("/v1/identity",{credential:credential()},
     "https://attacker.example"),env,options);
   assert.equal(other.status,403);
@@ -331,91 +343,6 @@ test("Google login setup page can verify same-origin tokens without opening CORS
 // A D1-shaped test store implements the exact statements used by the Worker.
 // Real D1 schema and binding still require a live Cloudflare deployment.
 function sessionDatabase(){
-  const rows=new Map();
-  const db={
-    prepare(sql){
-      if(sql.startsWith("CREATE "))return {async run(){return {success:true};}};
-      return {bind(...args){
-        const run=async()=>{
-          if(sql.startsWith("DELETE FROM g2b_admin_sessions WHERE expires_at")){
-            for(const [key,row] of rows)if(row.expires_at<=args[0])rows.delete(key);
-          }else if(sql.startsWith("DELETE FROM g2b_admin_sessions WHERE token_hash")){
-            if(rows.get(args[0])?.origin===args[1])rows.delete(args[0]);
-          }else if(sql.startsWith("INSERT INTO g2b_admin_sessions")){
-            const [key,sub,origin,expires_at,persistent]=args;
-            rows.set(key,{sub,origin,expires_at,persistent});
-          }else throw Error("unexpected SQL");
-          return {success:true};
-        };
-        return {run,async first(){
-          assert.ok(sql.startsWith("SELECT sub, origin, expires_at, persistent"));
-          const row=rows.get(args[0]);return row?.origin===args[1]?row:null;
-        }};
-      }};
-    },
-    async batch(statements){return Promise.all(statements.map(s=>s.run()));}
-  };
-  return {db,rows};
-}
-async function sessionCall(path,body,settings,cookie="",origin=trustedOrigin,extra={}){
-  const req=new Request("https://poc.example.workers.dev"+path,{
-    method:"POST",headers:{Origin:origin,"Content-Type":"application/json",...(cookie?{Cookie:cookie}:{})},
-    body:JSON.stringify(body)
-  });
-  const res=await handleRequest(req,settings,{...options,...extra});
-  return {status:res.status,data:await res.json(),cookie:res.headers.get("Set-Cookie"),headers:res.headers};
-}
-test("remembered session survives fresh requests, authorizes existing proxy, and is revoked on logout",async()=>{
-  const {db,rows}=sessionDatabase();
-  const settings={...env,ADMIN_SESSIONS:db,ENABLE_WRITE_PROXY:"true",
-    HMAC_KEY:"test-secret-".repeat(6),GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
-  const signed=credential();
-  const login=await sessionCall("/v1/session/login",{credential:signed,remember:true},settings);
-  assert.equal(login.status,200);
-  assert.equal(login.data.authorized,true);
-  assert.equal(login.data.persistent,true);
-  assert.match(login.cookie,/^__Host-g2b_session=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age=1209600$/);
-  assert.equal(login.headers.get("Access-Control-Allow-Credentials"),"true");
-  const cookie=login.cookie.split(";")[0],raw=cookie.split("=")[1];
-  assert.equal(rows.size,1);
-  assert.ok(!rows.has(raw));
-  assert.ok(!JSON.stringify([...rows]).includes(signed));
-  const restore=await sessionCall("/v1/session/status",{},settings,cookie);
-  assert.equal(restore.data.authorized,true);
-  assert.equal(restore.data.sub,"owner-sub");
-  let writes=0;
-  const proxy=await sessionCall("/v1/proxy",{route:"quoteLink",operation:{id:"quote-link"}},settings,cookie,trustedOrigin,
-    {fetchUpstream:async()=>{writes++;return new Response(JSON.stringify({ok:true}),{status:200});}});
-  assert.equal(proxy.status,200);assert.equal(writes,1);
-  const logout=await sessionCall("/v1/session/logout",{},settings,cookie);
-  assert.equal(logout.status,200);assert.match(logout.cookie,/Max-Age=0$/);
-  assert.equal(rows.size,0);
-  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie)).data.authorized,false);
-  assert.equal((await sessionCall("/v1/proxy",{route:"quoteLink",operation:{id:"quote-link"}},settings,cookie)).status,401);
-});
-test("sessions expire, are origin-bound, and recheck the approved administrator",async()=>{
-  const {db}=sessionDatabase(),settings={...env,ADMIN_SESSIONS:db};
-  const login=await sessionCall("/v1/session/login",{credential:credential(),tab:crypto.randomUUID()},settings);
-  assert.equal(login.status,200);assert.ok(!login.cookie.includes("Max-Age"));
-  const cookie=login.cookie.split(";")[0];
-  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie,"https://pumpit700.github.io")).data.authorized,false);
-  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie,"https://attacker.example")).status,403);
-  assert.equal((await sessionCall("/v1/session/status",{},{...settings,ADMIN_GOOGLE_SUBS:"other"},cookie)).data.authorized,false);
-  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie,trustedOrigin,
-    {nowMs:(login.data.expiresAt+1)*1000})).data.authorized,false);
-});
-test("no binding preserves original verification; wrong account and old credential cannot create persistent sessions",async()=>{
-  const {db,rows}=sessionDatabase(),settings={...env,ADMIN_SESSIONS:db};
-  assert.equal((await sessionCall("/v1/session/status",{},env)).status,404);
-  assert.equal((await sessionCall("/v1/identity",{credential:credential()},env)).data.authorized,true);
-  const wrong=await sessionCall("/v1/session/login",{credential:credential({sub:"not-owner"}),remember:true},settings);
-  assert.equal(wrong.data.authorized,false);assert.equal(rows.size,0);
-  const old=await sessionCall("/v1/session/login",{credential:credential({iat:Math.floor(Date.now()/1000)-601}),remember:true},settings);
-  assert.equal(old.status,401);assert.equal(rows.size,0);
-});
-
-test("shared PC needs a fresh code, with no legacy token fallback or session reuse",async()=>{
-  const {DatabaseSync}=await import("node:sqlite");
   const sqlite=new DatabaseSync(":memory:");
   const db={
     prepare(sql){
@@ -427,27 +354,90 @@ test("shared PC needs a fresh code, with no legacy token fallback or session reu
     },
     batch(statements){return Promise.resolve(statements.map(s=>s.run()));}
   };
-  const settings={...env,ADMIN_SESSIONS:db,ADMIN_TOTP_SECRET:"GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"};
-  const now=Math.floor(Date.now()/1000);
-  const opts={nowMs:now*1000};
-  const tab=crypto.randomUUID();
-  const body={credential:credential(),tab};
-  const call=extra=>sessionCall("/v1/session/login",{...body,...extra},settings,"",trustedOrigin,opts);
-  const counter=Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(now/30)));
-  const digest=createHmac("sha1","12345678901234567890").update(counter).digest();
-  const code=String((digest.readUInt32BE(digest[19]&15)&0x7fffffff)%1000000).padStart(6,"0");
-  assert.equal((await call({})).data.error,"code_required");
-  for(const path of ["/v1/identity","/v1/proxy"])
-    assert.equal((await sessionCall(path,body,settings)).status,401);
-  const signed=await call({code});
+  return {db,sqlite,get rows(){
+    return new Map(sqlite.prepare("SELECT * FROM g2b_admin_sessions").all().map(r=>[r.token_hash,r]));
+  }};
+}
+async function sessionCall(path,body,settings,cookie="",origin=trustedOrigin,extra={}){
+  const req=new Request("https://poc.example.workers.dev"+path,{
+    method:"POST",headers:{Origin:origin,"Content-Type":"application/json",...(cookie?{Cookie:cookie}:{})},
+    body:JSON.stringify(body)
+  });
+  const res=await handleRequest(req,settings,{...options,...extra});
+  return {status:res.status,data:await res.json(),cookie:res.headers.get("Set-Cookie"),headers:res.headers};
+}
+test("remembered session survives fresh requests, authorizes existing proxy, and is revoked on logout",async()=>{
+  const store=sessionDatabase(),{db}=store;
+  const settings={...env,ADMIN_PASSWORD:password,ADMIN_SESSIONS:db,ENABLE_WRITE_PROXY:"true",
+    HMAC_KEY:"test-secret-".repeat(6),GAS_API_URL:"https://script.google.com/macros/s/AKfycb123mock/exec"};
+  const signed=credential();
+  const login=await sessionCall("/v1/session/login",{credential:signed,password,remember:true},settings);
+  assert.equal(login.status,200);
+  assert.equal(login.data.authorized,true);
+  assert.equal(login.data.persistent,true);
+  assert.match(login.cookie,/^__Host-g2b_session=[a-f0-9]{64}; Path=\/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age=1209600$/);
+  assert.equal(login.headers.get("Access-Control-Allow-Credentials"),"true");
+  const cookie=login.cookie.split(";")[0],raw=cookie.split("=")[1];
+  assert.equal(store.rows.size,1);
+  assert.ok(!store.rows.has(raw));
+  assert.ok(!JSON.stringify([...store.rows]).includes(signed));
+  const restore=await sessionCall("/v1/session/status",{},settings,cookie);
+  assert.equal(restore.data.authorized,true);
+  assert.equal(restore.data.sub,"owner-sub");
+  let writes=0;
+  const proxy=await sessionCall("/v1/proxy",{route:"quoteLink",operation:{id:"quote-link"}},settings,cookie,trustedOrigin,
+    {fetchUpstream:async()=>{writes++;return new Response(JSON.stringify({ok:true}),{status:200});}});
+  assert.equal(proxy.status,200);assert.equal(writes,1);
+  const logout=await sessionCall("/v1/session/logout",{},settings,cookie);
+  assert.equal(logout.status,200);assert.match(logout.cookie,/Max-Age=0$/);
+  assert.equal(store.rows.size,0);
+  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie)).data.authorized,false);
+  assert.equal((await sessionCall("/v1/proxy",{route:"quoteLink",operation:{id:"quote-link"}},settings,cookie)).status,401);
+});
+test("sessions expire, are origin-bound, and recheck the approved administrator",async()=>{
+  const {db}=sessionDatabase(),settings={...env,ADMIN_PASSWORD:password,ADMIN_SESSIONS:db};
+  const login=await sessionCall("/v1/session/login",{credential:credential(),password,tab:crypto.randomUUID()},settings);
+  assert.equal(login.status,200);assert.ok(!login.cookie.includes("Max-Age"));
+  const cookie=login.cookie.split(";")[0];
+  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie,"https://pumpit700.github.io")).data.authorized,false);
+  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie,"https://attacker.example")).status,403);
+  assert.equal((await sessionCall("/v1/session/status",{},{...settings,ADMIN_GOOGLE_SUBS:"other"},cookie)).data.authorized,false);
+  assert.equal((await sessionCall("/v1/session/status",{},settings,cookie,trustedOrigin,
+    {nowMs:(login.data.expiresAt+1)*1000})).data.authorized,false);
+});
+test("no binding preserves original verification; wrong account and old credential cannot create persistent sessions",async()=>{
+  const store=sessionDatabase(),{db}=store,settings={...env,ADMIN_PASSWORD:password,ADMIN_SESSIONS:db};
+  assert.equal((await sessionCall("/v1/session/status",{},env)).status,404);
+  assert.equal((await sessionCall("/v1/identity",{credential:credential()},env)).data.authorized,false);
+  const wrong=await sessionCall("/v1/session/login",{credential:credential({sub:"not-owner"}),remember:true},settings);
+  assert.equal(wrong.data.authorized,false);assert.equal(store.rows.size,0);
+  const old=await sessionCall("/v1/session/login",{credential:credential({iat:Math.floor(Date.now()/1000)-601}),remember:true},settings);
+  assert.equal(old.status,401);assert.equal(store.rows.size,0);
+});
+
+test("password is mandatory, temporary access is page-bound, only one personal browser is remembered",async()=>{
+  const {db,sqlite}=sessionDatabase();
+  const settings={...env,ADMIN_PASSWORD:password,ADMIN_SESSIONS:db};
+  const tab=crypto.randomUUID(), body={credential:credential(),tab};
+  const opts={nowMs:Date.now()};
+  const login=(extra={},server=settings)=>sessionCall("/v1/session/login",{...body,...extra},server,"",trustedOrigin,opts);
+  assert.equal((await login()).data.error,"password_required");
+  assert.equal((await login({password},{...settings,ADMIN_PASSWORD:""})).status,503);
+  assert.equal((await sessionCall("/v1/proxy",body,settings)).status,401);
+  assert.equal((await sessionCall("/v1/proxy",body,env)).status,401);
+  const signed=await login({password});
   assert.equal(signed.status,200);
-  const cookie=signed.cookie.split(";")[0];
-  const check=t=>sessionCall("/v1/session/status",{tab:t},settings,cookie);
-  assert.equal((await check(tab)).data.authorized,true);
-  assert.equal((await check(crypto.randomUUID())).data.authorized,false);
-  assert.equal((await call({code})).data.error,"invalid_code");
-  for(let i=0;i<4;i++)await call({code});
-  assert.equal((await call({code})).status,429);
+  const check=async(reply,t=tab,server=settings)=> (await sessionCall("/v1/session/status",{tab:t},server,reply.cookie.split(";")[0])).data.authorized;
+  assert.equal(await check(signed),true);
+  assert.equal(await check(signed,crypto.randomUUID()),false);
+  const home=await login({password,remember:true});
+  assert.equal(await check(home,crypto.randomUUID()),true);
+  assert.equal(await check(home,tab,{...settings,ADMIN_PASSWORD:password+"changed"}),false);
+  const next=await login({password,remember:true});
+  assert.equal(await check(home),false);
+  assert.equal(await check(next),true);
+  assert.equal((await login({remember:true})).status,401);
+  for(let i=0;i<5;i++)assert.equal((await login({password:"bad"})).data.error,"invalid_password");
+  assert.equal((await login({password})).status,429);
   sqlite.close();
 });

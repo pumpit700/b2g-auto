@@ -216,7 +216,7 @@ function setupPage(clientId){
     '<script src="https://accounts.google.com/gsi/client" async defer></script>',
     '<script>const CLIENT_ID='+publicClientId+';',
     'const status=document.getElementById("status"),result=document.getElementById("result"),copy=document.getElementById("copy");',
-    'async function signedIn(response){status.textContent="Google 인증정보를 검증 중입니다.";result.classList.remove("active");try{const r=await fetch("/v1/identity",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",body:JSON.stringify({credential:response.credential})});const data=await r.json();if(!r.ok||!data.ok)throw Error("인증 서버 오류");document.getElementById("email").textContent=data.email||"Google 계정";document.getElementById("role").textContent=data.authorized?"관리자 계정 승인됨":"계정 확인 완료 · 관리자 승인 ID 미등록";document.getElementById("sub").textContent=data.sub||"";result.classList.add("active");status.textContent="서명·유효기간 검증 완료.";}catch(_){status.textContent="Google 로그인 검증에 실패했습니다. 계정과 Worker 설정을 확인하세요.";}}',
+    'async function signedIn(response){status.textContent="Google 인증정보를 검증 중입니다.";result.classList.remove("active");try{const r=await fetch("/v1/identity",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"omit",cache:"no-store",body:JSON.stringify({credential:response.credential})});const data=await r.json();if(!r.ok||!data.ok)throw Error("인증 서버 오류");document.getElementById("email").textContent=data.email||"Google 계정";document.getElementById("role").textContent=data.approved?"관리자 계정 승인됨":"계정 확인 완료 · 관리자 승인 ID 미등록";document.getElementById("sub").textContent=data.sub||"";result.classList.add("active");status.textContent="서명·유효기간 검증 완료.";}catch(_){status.textContent="Google 로그인 검증에 실패했습니다. 계정과 Worker 설정을 확인하세요.";}}',
     'copy.addEventListener("click",async()=>{const sub=document.getElementById("sub").textContent;if(!sub)return;try{await navigator.clipboard.writeText(sub);status.textContent="식별 ID가 복사되었습니다. Cloudflare 관리자 승인 설정에 붙여넣으세요.";}catch(_){status.textContent="복사가 차단되었습니다. 식별 ID를 직접 선택해 복사하세요.";}});',
     'window.addEventListener("load",()=>{if(!CLIENT_ID||!CLIENT_ID.endsWith(".apps.googleusercontent.com")){status.textContent="Google OAuth Client ID 미설정 상태입니다.";return;}const load=()=>{if(!window.google?.accounts?.id){status.textContent="Google 로그인 서비스에 연결할 수 없습니다.";return;}google.accounts.id.initialize({client_id:CLIENT_ID,callback:signedIn,auto_select:false,ux_mode:"popup"});google.accounts.id.renderButton(document.getElementById("login"),{theme:"outline",size:"large",text:"signin_with",width:285,locale:"ko"});status.textContent="Google 계정으로 로그인하세요.";};if(window.google?.accounts?.id)load();else{let c=0;const check=setInterval(()=>{if(window.google?.accounts?.id){clearInterval(check);load();}else if(++c>40){clearInterval(check);status.textContent="Google 로그인 스크립트 로딩 실패";}},100);}});',
     '</script></body></html>'
@@ -243,30 +243,32 @@ async function ensureTables(db){
   return schemas.get(db);
 }
 
-// RFC 6238, six digits. Only an approved Google identity can consume attempts.
-async function verifyCode(env,sub,code,now) {
-  if(typeof code!=="string" || !/^\d{6}$/.test(code))return "code_required";
+function passwordConfigured(env) {
+  return typeof env.ADMIN_PASSWORD==="string" && env.ADMIN_PASSWORD.trim().length>=12;
+}
+
+// Compare with Web Crypto. The password stays in the Worker secret store, never D1.
+async function passwordKey(env) {
+  if(!passwordConfigured(env))throw Error("password_not_configured");
+  return crypto.subtle.importKey("raw",encoder.encode(env.ADMIN_PASSWORD),
+    {name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);
+}
+
+async function verifyPassword(env,sub,password,now) {
+  if(!passwordConfigured(env))return "password_not_configured";
+  if(typeof password!=="string" || !password)return "password_required";
   const db=env.ADMIN_SESSIONS;
   const attempt=await db.prepare(`INSERT INTO g2b_login_checks(sub,window,attempts)
     VALUES(?,?,1) ON CONFLICT(sub) DO UPDATE SET
     attempts=CASE WHEN window=excluded.window THEN attempts+1 ELSE 1 END,
     window=excluded.window RETURNING attempts`).bind(sub,Math.floor(now/300)).first();
-  if(attempt.attempts>5)return "code_limited";
-  const secret=env.ADMIN_TOTP_SECRET.trim().toUpperCase().replace(/\s/g,"");
-  if(!/^[A-Z2-7]{32}$/.test(secret))throw Error("otp_configuration");
-  const bits=Array.from(secret,c=>"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c).toString(2).padStart(5,"0")).join("");
-  const bytes=Uint8Array.from(bits.match(/.{8}/g),b=>parseInt(b,2));
-  const key=await crypto.subtle.importKey("raw",bytes,{name:"HMAC",hash:"SHA-1"},false,["sign"]);
-  for(const delta of [0,-1,1]){
-    const step=Math.floor(now/30)+delta;
-    const buffer=new ArrayBuffer(8);
-    new DataView(buffer).setBigUint64(0,BigInt(step));
-    const mac=new DataView(await crypto.subtle.sign("HMAC",key,buffer));
-    if((mac.getUint32(mac.getUint8(19)&15)&0x7fffffff)%1000000!==Number(code))continue;
-    const accepted=await db.prepare("UPDATE g2b_login_checks SET last_step=?, attempts=0 WHERE sub=? AND last_step<? RETURNING last_step").bind(step,sub,step).first();
-    if(accepted)return "";
-  }
-  return "invalid_code";
+  if(attempt.attempts>5)return "password_limited";
+  const key=await passwordKey(env);
+  const expected=await crypto.subtle.sign("HMAC",key,encoder.encode("password:"+env.ADMIN_PASSWORD));
+  if(!await crypto.subtle.verify("HMAC",key,expected,encoder.encode("password:"+password)))
+    return "invalid_password";
+  await db.prepare("UPDATE g2b_login_checks SET attempts=0 WHERE sub=?").bind(sub).run();
+  return "";
 }
 
 function sessionId(request) {
@@ -281,8 +283,8 @@ function hex(bytes) {
 }
 async function sessionHash(value,env,tab) {
   // Shared PCs need a second, memory-only value that disappears when the page closes.
-  value=(env.ADMIN_TOTP_SECRET?"mfa:":"basic:")+value+(value.startsWith("0")?":"+String(tab):"");
-  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", encoder.encode(value))));
+  value="session:"+value+(value.startsWith("0")?":"+String(tab):"");
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC",await passwordKey(env),encoder.encode(value))));
 }
 function sessionCookie(value, maxAge = null) {
   // CHIPS isolates this cross-site cookie per top-level site. No JS-readable token.
@@ -292,7 +294,7 @@ function sessionCookie(value, maxAge = null) {
 const clearSessionCookie = () => sessionCookie("",0);
 
 async function findSession(request, env, origin, now, tab) {
-  if (!env.ADMIN_SESSIONS) return null;
+  if (!env.ADMIN_SESSIONS || !passwordConfigured(env)) return null;
   const id=sessionId(request);
   // Even with no cookie, check the schema before advertising session support.
   const row=await env.ADMIN_SESSIONS.prepare(
@@ -318,6 +320,10 @@ async function issueSession(request,env,origin,identity,remember,now,tab) {
   const previous=sessionId(request);
   const db=env.ADMIN_SESSIONS;
   const statements=[db.prepare("DELETE FROM g2b_admin_sessions WHERE expires_at <= ?").bind(now)];
+  // Only one personal browser may retain access for this administrator.
+  if(remember)statements.push(db.prepare(
+    "DELETE FROM g2b_admin_sessions WHERE sub = ? AND persistent = 1"
+  ).bind(identity.sub));
   if(previous)statements.push(db.prepare(
     "DELETE FROM g2b_admin_sessions WHERE token_hash = ? AND origin = ?"
   ).bind(await sessionHash(previous,env,tab),origin));
@@ -333,7 +339,7 @@ export async function handleRequest(request, env, options = {}) {
   if (path === "/setup" && request.method === "GET")
     return setupPage(env.GOOGLE_CLIENT_ID);
   if (path === "/health" && request.method === "GET")
-    return toJson({ok: true, service: "google-admin-auth-poc", writes: env.ENABLE_WRITE_PROXY==="true", sessionBinding: !!env.ADMIN_SESSIONS});
+    return toJson({ok: true, service: "google-admin-auth-poc", writes: env.ENABLE_WRITE_PROXY==="true", passwordRequired:true, passwordConfigured:passwordConfigured(env), sessionBinding: !!env.ADMIN_SESSIONS});
   const origin = allowedOrigin(request, env);
   if (!origin) return toJson({error: "origin_denied"}, 403);
   const headers = corsHeaders(origin);
@@ -368,19 +374,19 @@ export async function handleRequest(request, env, options = {}) {
         return toJson({ok:true,sessionSupported:true,authorized:false},200,
           {...headers,"Set-Cookie":clearSessionCookie()});
       }
+      if(!passwordConfigured(env))return toJson({error:"password_not_configured"},503,headers);
       const session=await findSession(request,env,origin,now,data.tab);
-      if (!session) return toJson({ok:true,sessionSupported:true,authorized:false},200,
+      if (!session) return toJson({ok:true,passwordRequired:true,sessionSupported:true,authorized:false},200,
         sessionId(request)?{...headers,"Set-Cookie":clearSessionCookie()}:headers);
-      return toJson({ok:true,sessionSupported:true,authorized:true,...session},200,headers);
+      return toJson({ok:true,passwordRequired:true,sessionSupported:true,authorized:true,...session},200,headers);
     } catch (_) {
       return toJson({error:"session_unavailable"},503,headers);
     }
   }
 
-  if(env.ADMIN_TOTP_SECRET && (path==="/v1/identity" || (path==="/v1/proxy" && (data.credential!==undefined || !env.ADMIN_SESSIONS))))
-    return toJson({error:"session_required"},401,headers);
+
   let identity;
-  if (path === "/v1/proxy" && data.credential === undefined && env.ADMIN_SESSIONS) {
+  if (path === "/v1/proxy" && data.credential === undefined) {
     try { identity=await findSession(request,env,origin,now,data.tab); }
     catch (_) { return toJson({error:"session_unavailable"},503,headers); }
     if(!identity) return toJson({error:"session_expired"},401,headers);
@@ -395,7 +401,7 @@ export async function handleRequest(request, env, options = {}) {
   }
   const authorized = isAllowedAdmin(identity.sub, env);
   if (path === "/v1/identity")
-    return toJson({ok: true, authorized, email: identity.email, sub: identity.sub, expiresAt: identity.expiresAt}, 200, headers);
+    return toJson({ok: true, authorized:false, approved:authorized, email: identity.email, sub: identity.sub, expiresAt: identity.expiresAt}, 200, headers);
   if (path === "/v1/session/login") {
     try {
       if (!authorized) {
@@ -406,10 +412,8 @@ export async function handleRequest(request, env, options = {}) {
       // A long-lived session must be issued from a recently signed Google credential.
       if (now-identity.issuedAt > 600)
         return toJson({error:"fresh_google_signin_required"},401,headers);
-      if(env.ADMIN_TOTP_SECRET){
-        const error=await verifyCode(env,identity.sub,data.code,now);
-        if(error)return toJson({error},error==="code_limited"?429:401,headers);
-      }
+      const error=await verifyPassword(env,identity.sub,data.password,now);
+      if(error)return toJson({error},error==="password_limited"?429:error==="password_not_configured"?503:401,headers);
       const session=await issueSession(request,env,origin,identity,data.remember===true,now,data.tab);
       return toJson({ok:true,sessionSupported:true,authorized:true,sub:identity.sub,
         expiresAt:session.expiresAt,persistent:session.persistent},200,
@@ -419,6 +423,7 @@ export async function handleRequest(request, env, options = {}) {
     }
   }
   if (!authorized) return toJson({error: "not_admin"}, 403, headers);
+  if(data.credential!==undefined)return toJson({error:"session_required"},401,headers);
   try {
     const result = await proxyToAppsScript(env, origin, data.route, data.operation,
       options.fetchUpstream || fetch);
