@@ -1,7 +1,7 @@
 // The public Pages site proxies only approved administrator session endpoints.
 // No credentials, database keys or Google tokens are stored here.
 const WORKER="https://g2b-admin-auth-poc.pumpit700.workers.dev";
-const SITE="https://bidradar365.pages.dev";
+const SITES=new Set(["https://bidradar365.pages.dev","https://bidradar.pages.dev"]);
 const PREFIX="/api/admin";
 const PATHS=new Set(["/v1/session/status","/v1/session/login","/v1/session/logout","/v1/proxy"]);
 const NAME="__Host-g2b_session";
@@ -17,7 +17,8 @@ function error(reason,status){
 export async function onRequest({request}) {
   const url=new URL(request.url);
   const path=url.pathname.slice(PREFIX.length);
-  if(url.origin!==SITE||request.headers.get("Origin")!==SITE)return error("origin_denied",403);
+  const SITE=url.origin;
+  if(!SITES.has(SITE)||request.headers.get("Origin")!==SITE)return error("origin_denied",403);
   if(request.method!=="POST"||!PATHS.has(path))return error("not_found",404);
   if(!String(request.headers.get("Content-Type")||"").startsWith("application/json"))return error("content_type",415);
   if(Number(request.headers.get("Content-Length")||"0")>96000)return error("request_too_large",413);
