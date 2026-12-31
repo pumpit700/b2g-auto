@@ -3720,7 +3720,8 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   }
   function renderDialogGoogle(){
     if(!loginDialog?.open||!dialogGoogle||!gisReady||dialogRendered)return;
-    google.accounts.id.renderButton(dialogGoogle,{type:'standard',text:'signin_with',logo_alignment:'left',width:Math.min(284,dialogGoogle.clientWidth||284),size:'large',theme:'outline',shape:'rectangular',locale:'ko'});
+    // Google personalizes large buttons with the signed-in account on shared devices.
+    google.accounts.id.renderButton(dialogGoogle,{type:'standard',text:'signin_with',logo_alignment:'left',width:Math.min(284,dialogGoogle.clientWidth||284),size:'medium',theme:'outline',shape:'rectangular',locale:'ko'});
     dialogRendered=true;
   }
   // Cloudflare Pages uses a first-party cookie endpoint; GitHub Pages can use CHIPS.
