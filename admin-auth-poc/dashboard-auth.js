@@ -9,8 +9,9 @@
   const box=document.createElement('div');box.id='g2bGoogleAdminBox';box.className='g2b-google-auth-box';
   const note=document.createElement('div');note.id='g2bGoogleLoginStatus';note.setAttribute('role','status');note.setAttribute('aria-live','polite');
   const logout=document.createElement('button');logout.id='g2bGoogleLogout';logout.type='button';logout.className='copy-btn';logout.textContent='로그아웃';logout.hidden=true;
-  const mobileLogin=document.createElement('button');mobileLogin.id='g2bMobileLogin';mobileLogin.className='g2b-google-mobile-login';mobileLogin.type='button';mobileLogin.textContent='로그인';
-  box.append(note,mobileLogin,logout);
+  const mobileLogin=document.createElement('button');mobileLogin.id='g2bMobileLogin';mobileLogin.className='g2b-google-mobile-login';mobileLogin.type='button';mobileLogin.textContent='로그인';mobileLogin.hidden=true;
+  const checking=document.createElement('span');checking.id='g2bAdminChecking';checking.setAttribute('aria-hidden','true');
+  box.append(note,checking,mobileLogin,logout);
   const header=document.querySelector?.('header[data-google-admin-header]')||document.querySelector?.('header.home-header');
   if(header){header.setAttribute('data-google-admin-header','');header.append(box);}
   else role.after(box);
@@ -18,6 +19,8 @@
 /* One plain sign-in/sign-out action on every header, no Google icon or identity chip. */
 .g2b-google-auth-box{display:flex;align-items:center;justify-content:flex-end;gap:0;flex:0 0 auto;max-width:100%;min-width:0;white-space:nowrap}
 .g2b-google-auth-box [hidden]{display:none!important}
+#g2bAdminChecking{display:block;flex:none;width:76px;height:34px;box-sizing:border-box}
+#g2bAdminChecking[data-unavailable="true"]{cursor:pointer}
 .g2b-google-auth-box [role=status]{position:absolute!important;width:1px!important;height:1px!important;max-width:1px!important;padding:0!important;border:0!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap!important}
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout){display:flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;height:34px;min-height:34px;width:76px;min-width:76px;padding:0 10px;border:1px solid #cbd4e1;background:var(--card);border-radius:6px;color:var(--text);font:inherit;font-size:12px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer}
 header[data-google-admin-header] :is(#g2bMobileLogin,#g2bGoogleLogout)[hidden]{display:none!important}
@@ -76,18 +79,23 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   // Cloudflare Pages uses a first-party cookie endpoint; GitHub Pages can use CHIPS.
   const sessionUrl=['bidradar365.pages.dev','bidradar.pages.dev'].includes(window.location?.hostname)?
     window.location.origin+'/api/admin':'';
+  let restoringAtBoot=true,retryRestoreTimer=null;
   const client=createAdminAuthClient({workerUrl:config.workerUrl,enableSessions:true,sessionUrl,onChange:()=>update()});
   const display=()=>client.snapshot();
   function update(){
     const state=display();
     box.setAttribute('data-phase',state.phase);
     if(rememberRow)rememberRow.hidden=!!pendingGoogle||state.sessionSupported!==true;
-    logout.hidden=!state.authorized && state.phase!=='read_only';
-    mobileLogin.hidden=state.authorized||state.phase==='read_only';
-    mobileLogin.disabled=state.phase==='checking';
+    const unresolved=restoringAtBoot||['checking','unavailable'].includes(state.phase);
+    checking.hidden=!unresolved;
+    logout.hidden=unresolved||(!state.authorized && state.phase!=='read_only');
+    mobileLogin.hidden=unresolved||state.authorized||state.phase==='read_only';
+    mobileLogin.disabled=unresolved;
+    checking.setAttribute('title',state.phase==='unavailable'?'인증 서버 연결 확인 중':'관리자 인증 확인 중');
     note.textContent=state.authorized?'관리자 인증됨':
       state.phase==='read_only'?'승인되지 않은 Google 계정 · 일반 조회만 가능합니다.':
-      state.phase==='checking'?'Google 로그인 확인 중…':
+      (restoringAtBoot||state.phase==='checking')?'Google 로그인 확인 중…':
+      state.phase==='unavailable'?'인증 서버 연결을 다시 확인하고 있습니다.':
       state.phase==='failed'?'로그인 확인 실패 · 다시 로그인해 주세요.':
       state.phase==='expired'?'로그인 시간이 만료되었습니다. 다시 로그인해 주세요.':
       'Google 계정으로 로그인하면 관리자 권한을 확인합니다.';
@@ -135,11 +143,20 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
   window.addEventListener('storage',e=>{if(e.key===pendingKey&&e.newValue==='1')receiveLogout();});
   logout.addEventListener('click',()=>signOut());
   async function restoreSession(){
-    if(pendingLogout()){
-      try{await client.logout({force:true});setPending(false);}
-      catch(_){return;}
+    clearTimeout(retryRestoreTimer);
+    try{
+      if(pendingLogout()){
+        await client.logout({force:true});setPending(false);
+      }
+      await client.restore?.();
+    }catch(_){
+      retryRestoreTimer=setTimeout(restoreSession,3000);
+      return;
+    }finally{
+      restoringAtBoot=pendingLogout();
+      update();
     }
-    await client.restore?.();
+    if(display().phase==='unavailable')retryRestoreTimer=setTimeout(restoreSession,3000);
   }
   // Closing a page is not an explicit logout. Reload always revalidates with the Worker.
   window.addEventListener('pagehide',()=>{resetPassword();client.clearLocal?.();});
@@ -197,12 +214,11 @@ header[data-google-admin-header] #g2bMobileLogin:disabled{cursor:wait;opacity:.6
     script.onerror=()=>{dialogLoadFailed=true;note.textContent='Google 로그인 연결에 실패했습니다.';if(dialogStatus)dialogStatus.textContent=note.textContent;};
     document.head.append(script);
   }
-  update();
   restoreSession();
   window.addEventListener('focus',()=>{
     update();
     // Cross-tab logout is checked again on focus, without disturbing token-only sessions.
-    if(pendingLogout()||display().sessionMode)restoreSession();
+    if(pendingLogout()||display().sessionMode||display().phase==='unavailable')restoreSession();
   });
 
   if(header&&window.ResizeObserver&&typeof window.syncHeaderOffset==='function'){
