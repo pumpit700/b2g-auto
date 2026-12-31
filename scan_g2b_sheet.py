@@ -1799,14 +1799,13 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
       <button class="home-metric" onclick="openViewByName('g2b', 3)"><div class="metric-label"><svg class="design-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 1 0 0-13m5.5 12 5 5"/></svg>키워드 매칭 공고</div><div class="metric-value">{len(df_track_tmp)}<span>건</span></div><div class="metric-note">현재 키워드 매칭 목록 전체<br>{track_period}</div></button>
     </div>
     <div class="dashboard-home">
-      <div class="work-heading"><h2>01. 업무 현황</h2></div>
       <div class="dashboard-pair home-work">
-        <section class="home-widget" id="home-latest"><div class="widget-head"><div style="display:flex;align-items:baseline;gap:8px;flex:1;min-width:0;flex-wrap:wrap"><h3 style="flex:none;margin:0">최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><span class="market-sub" style="padding:0;margin:0;font-size:11px;font-weight:400">발주계획·사전규격 중 NEW 공고만 표시합니다. 같은 사업은 최신 단계만 보여줍니다.</span></div><button class="link-btn" style="flex-shrink:0" onclick="openHomeList('new')">공고 목록 →</button></div>{latest_html}</section>
+        <section class="home-widget" id="home-latest"><div class="widget-head"><div style="display:flex;align-items:baseline;gap:8px;flex:1;min-width:0;flex-wrap:wrap"><h3 style="flex:none;margin:0">최신 신규 공고 <span id="latestCount">{len(latest_records)}건</span></h3><span class="market-sub" style="padding:0;margin:0;font-size:11px">발주계획·사전규격 중 NEW 공고만 표시합니다.</span></div><button class="link-btn" style="flex-shrink:0" onclick="openHomeList('new')">공고 목록 →</button></div>{latest_html}</section>
         <section class="home-widget" id="home-fav"><div class="widget-head"><h3>발굴대상 사업</h3><button class="link-btn" onclick="openViewByName('g2b', 4)">전체보기 →</button></div>{fav_home_html}</section>
         <section class="home-widget home-koica"><div class="widget-head"><h3>KOICA 발주계획</h3><button class="link-btn" onclick="openViewByName('koica')">전체보기 →</button></div><p class="market-sub">2027년 수집 발주계획 · 게시 사업 우선, 발주예정월 순</p>{koica_hl_html}</section>
         <section class="home-widget" id="home-keywords"><div class="widget-head"><h3>키워드 매칭 공고</h3><button class="link-btn" onclick="openViewByName('g2b', 3)">전체보기 →</button></div>{track_today_html}</section>
       </div>
-      <div class="market-heading"><h2>02. 시장 현황</h2><div class="market-periods" role="group" aria-label="시장 집계 기간"><button type="button" data-period="7" onclick="renderMarket(7)">7일</button><button type="button" data-period="30" onclick="renderMarket(30)">30일</button><button type="button" data-period="90" onclick="renderMarket(90)">90일</button><button type="button" data-period="365" onclick="renderMarket(365)">1년</button></div></div>
+      <div class="market-heading"><div class="market-periods" role="group" aria-label="시장 집계 기간"><button type="button" data-period="7" onclick="renderMarket(7)">7일</button><button type="button" data-period="30" onclick="renderMarket(30)">30일</button><button type="button" data-period="90" onclick="renderMarket(90)">90일</button><button type="button" data-period="365" onclick="renderMarket(365)">1년</button></div></div>
       <p class="market-coverage" id="marketCoverage">집계 기록을 불러오는 중</p>
       <div class="market-counts" id="marketCounts"><div>발주계획<b>—</b></div><div>사전규격<b>—</b></div><div>본규격<b>—</b></div></div>
       <div class="dashboard-pair">
@@ -2088,6 +2087,16 @@ def generate_html_dashboard(tabs_dict, updated_at, sheet_url="", watch_keywords=
     prespec_width_js = Path(__file__).with_name('prespec_width.js').read_text(encoding='utf-8')
     design_css += '\n' + Path(__file__).with_name('sheet_width.css').read_text(encoding='utf-8')
     design_css += '\n' + Path(__file__).with_name('web_notes.css').read_text(encoding='utf-8')
+    design_css += """
+/* Approved home text preview: headings removed; keep all existing home functions. */
+#view-home .dashboard-home{padding-top:14px}
+#view-home .dashboard-home .market-heading{display:flex;justify-content:flex-end;align-items:center}
+.dashboard-home .widget-head h3,.dashboard-home #home-latest .market-sub{font-weight:700!important}
+.dashboard-home .widget-head .link-btn{font-size:calc(11.5px - 1pt)!important;font-weight:700!important}
+.dashboard-home #latestCount{font-size:calc(12px - 1pt)!important;font-weight:700!important}
+.dashboard-home .market-periods button.active{font-weight:700;font-size:calc(12px - 1pt)}
+@media(max-width:1024px){#view-home .dashboard-home{padding-top:12px}}
+"""
     sheet_width_js = Path(__file__).with_name('sheet_width.js').read_text(encoding='utf-8')
     favorites_boot_attr = ' data-favorites-state="loading" data-notes-loading' if live else ''
     if live:
