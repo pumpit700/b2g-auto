@@ -95,63 +95,13 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
   if(document.getElementById('g2bInstantSearchTrigger'))return;
   const host=document.querySelector('.main > header .header-left');
   if(!host){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',installOfficialKonepsSearch,{once:true});return;}
-  const portal='https://www.g2b.go.kr/';
-  const pc=()=>matchMedia('(min-width:1025px) and (hover:hover) and (pointer:fine)').matches&&document.documentElement.dataset.layout!=='mobile';
-  let copied='';
-  const style=document.createElement('style');
-  style.id='g2bOfficialSearchStyle';
-  style.textContent=`
-  #g2bInstantSearchTrigger{display:inline-flex;align-items:center;justify-content:center;flex:0 0 32px;width:32px;height:32px;padding:6px;margin-left:4px;border:1px solid var(--border,#dce3ea);border-radius:6px;background:var(--card,#fff);color:var(--text-sub,#536477);cursor:pointer}
-  #g2bInstantSearchTrigger:hover,#g2bInstantSearchTrigger[aria-expanded=true]{color:var(--primary,#37639d);border-color:var(--primary,#37639d)}
-  #g2bInstantSearchTrigger svg{width:17px;height:17px;display:block}
-  #g2bOfficialSearchPop[hidden]{display:none!important}
-  #g2bOfficialSearchPop{position:fixed;right:10px;top:calc(var(--header-h,52px) + 5px);z-index:12000;box-sizing:border-box;width:min(430px,calc(100vw - 20px));max-height:calc(100dvh - var(--header-h,52px) - 16px);padding:13px;display:flex;flex-direction:column;gap:10px;background:var(--card,#fff);color:var(--text,#263244);border:1px solid var(--border,#dce3ea);border-radius:10px;box-shadow:0 12px 32px rgba(22,35,54,.18);font-family:inherit;font-size:13px;line-height:1.55}
-  #g2bOfficialSearchPop *{box-sizing:border-box}
-  .g2b-official-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
-  .g2b-official-head strong{font-size:15px}
-  .g2b-official-close{border:0;background:transparent;color:var(--text-sub,#66717e);font-size:22px;line-height:1;padding:2px 6px;cursor:pointer}
-  .g2b-official-row{display:flex;align-items:stretch;gap:6px}
-  #g2bOfficialSearchTerm{flex:1 1 0;min-width:0;width:100%;height:38px;border:1px solid var(--border,#dce3ea);border-radius:6px;padding:8px;font:inherit;font-size:14px;color:var(--text,#263244);background:var(--card,#fff)}
-  .g2b-official-copy{flex:0 0 auto;border:1px solid var(--border,#dce3ea);border-radius:6px;background:var(--card,#fff);color:var(--text,#263244);padding:6px 10px;font:inherit;cursor:pointer}
-  .g2b-official-launch{display:flex;align-items:center;justify-content:center;min-height:38px;padding:8px 11px;border:1px solid var(--primary,#37639d);border-radius:6px;background:var(--primary,#37639d);color:#fff!important;text-decoration:none!important;font:inherit;font-weight:600;cursor:pointer}
-  .g2b-official-help{color:var(--text-sub,#66717e);font-size:12px;line-height:1.5}
-  @media(max-width:780px){#g2bInstantSearchTrigger{flex-basis:30px;width:30px;height:32px;margin-left:2px}#g2bOfficialSearchPop{padding:11px}}
-  `;
-  document.head.append(style);
-  const trigger=document.createElement('button');
-  trigger.id='g2bInstantSearchTrigger';trigger.type='button';trigger.title='나라장터 검색ON에서 원문 확인';
-  trigger.setAttribute('aria-label','나라장터 검색 화면 열기');trigger.setAttribute('aria-expanded','false');trigger.setAttribute('aria-controls','g2bOfficialSearchPop');
-  trigger.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10.7" cy="10.7" r="6.7"/><path d="m16 16 5 5"/></svg>';
+  const trigger=document.createElement('a');
+  trigger.id='g2bInstantSearchTrigger';
+  trigger.href='https://www.g2b.go.kr/';
+  trigger.target='_blank';
+  trigger.rel='noopener noreferrer';
+  trigger.title='나라장터 공식 홈페이지 바로가기';
+  trigger.setAttribute('aria-label','나라장터 공식 홈페이지 새 탭에서 열기');
+  trigger.innerHTML='<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAMAAADXqc3KAAAAYFBMVEUAAAAINGRxbXH4+fyqK1cbL2wVRHEwW41SaZdma6uprOqrbqXSaZCxq7clcHVbh7NzKjJ4JnFgm6qiXnCeSmys7v9XcJ5ti7GmcZKuzvHvZqLjlLEzTm85bqCIM1WwaJDp6H1+AAAAIHRSTlMA+wUH+A/z8/QIEwfyEgTmBAMQDOQHYKWjYRFolQ6Z43p382kAAAEkSURBVHjaXVLZYsMgDBO43IHcV9s0//+Xs9N0zaaHBFsSNgbgA62bVqeMP6BogLHrQEj3S17LR7SLLFp9cawT4DEM+84B7h99QO0Vbm9UnHh7uhFeKWCocJD7g5LkAwGS1/1dtqjY80DPq0JwyiOd5R7VTcqwIXJeTQma9X0PYmYQy5Znr6xBYZERS8KtWnIPo5/WOoONgkE3TZFbGl5tI90q5UCBFxucr0NG9WoadhzESmM0luH4VNx3c2zFTA3M/BcY2aqFCUIwU3Nz1h7E/mpalCznPnESWHRCpLVWF1gvM876GIm7EA55AckUI9YL4zjmy5SZ0Ejrbxk3dyJ9D248ZuZr7/2TD17OG/1inkURkC75WAw/iJFQ/onlHoPZQvnGP1PvDKaMDMNRAAAAAElFTkSuQmCC" alt="" width="17" height="17"><span>나라장터</span>';
   host.append(trigger);
-  const popup=document.createElement('section');
-  popup.id='g2bOfficialSearchPop';popup.hidden=true;popup.setAttribute('aria-label','나라장터 검색ON 이동');
-  popup.innerHTML='<div class="g2b-official-head"><strong>나라장터 공고 검색</strong><button type="button" class="g2b-official-close" aria-label="닫기">×</button></div><div class="g2b-official-row"><input id="g2bOfficialSearchTerm" type="search" autocomplete="off" placeholder="복사한 사업명 붙여넣기" aria-label="나라장터에 붙여넣을 사업명"><button type="button" class="g2b-official-copy">복사</button></div><a class="g2b-official-launch" href="https://www.g2b.go.kr/" target="_blank" rel="noopener noreferrer">나라장터 검색ON 열기 ↗</a><div class="g2b-official-help" role="status">나라장터 공식 화면의 검색ON을 연 뒤 복사한 사업명을 붙여넣으세요. 이 창에서는 자체 공고를 검색하지 않습니다.</div>';
-  document.body.append(popup);
-  const input=popup.querySelector('input'),message=popup.querySelector('.g2b-official-help'),copyButton=popup.querySelector('.g2b-official-copy');
-  function close(){popup.hidden=true;trigger.setAttribute('aria-expanded','false');}
-  function openPopup(){
-    popup.hidden=false;trigger.setAttribute('aria-expanded','true');
-    input.value=copied||input.value;
-    input.focus();input.select();
-    if(!copied&&!input.value&&navigator.clipboard?.readText){
-      navigator.clipboard.readText().then(value=>{if(popup.hidden||input.value||!value.trim())return;input.value=value.trim();input.select();}).catch(()=>{});
-    }
-  }
-  function copyTerm(){
-    const term=input.value.trim();
-    if(!term){message.textContent='사업명을 붙여넣은 뒤 복사를 누르세요.';input.focus();return;}
-    copied=term;
-    if(navigator.clipboard?.writeText)navigator.clipboard.writeText(term).then(()=>{message.textContent='복사 완료. 나라장터 검색ON에 붙여넣으세요.';}).catch(()=>{message.textContent='복사 권한이 제한되었습니다. 사업명을 길게 눌러 직접 복사하세요.';});
-    else{input.focus();input.select();message.textContent='사업명을 선택했습니다. 복사 후 나라장터 검색ON에 붙여넣으세요.';}
-  }
-  trigger.addEventListener('click',e=>{e.stopPropagation();if(pc()){close();window.open(portal,'_blank','noopener,noreferrer');return;}if(!popup.hidden)close();else openPopup();});
-  copyButton.addEventListener('click',copyTerm);
-  popup.querySelector('.g2b-official-launch').addEventListener('click',()=>{if(input.value.trim())copyTerm();});
-  popup.querySelector('.g2b-official-close').addEventListener('click',close);
-  document.addEventListener('click',e=>{
-    const btn=e.target.closest?.('button[data-copy]');
-    if(btn?.closest('#view-g2b')&&btn.dataset.copy)copied=btn.dataset.copy.trim();
-    if(!popup.hidden&&!popup.contains(e.target)&&!trigger.contains(e.target))close();
-  },true);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!popup.hidden)close();});
 })();
