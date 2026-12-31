@@ -70,8 +70,16 @@ function installQuoteEmbed({isAdmin, endpoint, notify}) {
   // Start once when administrator access is confirmed. Keep the frame across view changes.
   return (admin,checking)=>{
     // Private content still requires both checks.
-    menu.hidden=!(admin||checking||mobile());
-    if(checking){lookup ||= resolveAddress();return;}
+    const auth=window.g2bGoogleAdmin;
+    const restoring=auth?.snapshot?.().phase==='checking';
+    if(!auth?.isAdmin()&&(attempted||lookup))reset();
+    menu.hidden=!(admin||checking||restoring||mobile());
+    // Never cache an authentication failure while the saved session is still restoring.
+    if(restoring)return;
+    if(checking){
+      if(auth?.isAdmin())lookup ||= resolveAddress();
+      return;
+    }
     if(admin){connect();return;}
     if(attempted||lookup)reset();
     if(mobile()&&!checking){
