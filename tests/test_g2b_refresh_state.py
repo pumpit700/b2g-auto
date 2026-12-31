@@ -1,6 +1,6 @@
 import datetime as dt
 import unittest
-from g2b_refresh_state import scan_skip_reason, outage_retry_after, public_refresh_details, run_metadata, run_failure
+from g2b_refresh_state import scan_skip_reason, outage_retry_after, public_refresh_details, run_metadata, run_failure, record_data_updates
 
 KST = dt.timezone(dt.timedelta(hours=9))
 NOW = dt.datetime(2026, 12, 29, 20, 44, 17, tzinfo=KST)
@@ -57,6 +57,20 @@ class RefreshStateTests(unittest.TestCase):
         self.assertIsNone(outage_retry_after(state))
         self.assertEqual(public_refresh_details(state)['stages']['pre'], 'preserved')
         self.assertIn('0건 안전장치', public_refresh_details(state)['reason'])
+
+    def test_partial_write_updates_visible_data_time_not_full_success(self):
+        state = failure()
+        before = state['last_complete']
+        record_data_updates(state, NOW, {'plan': True, 'pre': True, 'bid': False},
+                            {'plan': True, 'pre': True, 'bid': False})
+        detail = public_refresh_details(state)
+        self.assertEqual(state['last_complete'], before)
+        self.assertEqual(detail['data_updated'], NOW.isoformat())
+        self.assertEqual(detail['stage_updated']['plan'], NOW.isoformat())
+        self.assertEqual(detail['stage_updated']['bid'], before)
+        self.assertFalse(state['complete'])
+        record_data_updates(state, NOW + dt.timedelta(minutes=30), {}, {})
+        self.assertEqual(public_refresh_details(state)['data_updated'], NOW.isoformat())
 
     def test_verify_exact_run(self):
         state = failure()
