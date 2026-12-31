@@ -124,7 +124,7 @@ class Watch(unittest.TestCase):
                 a=page.locator('#panel-4 tr[data-key="NO:'+P1+'"]')
                 b=page.locator('#panel-4 tr[data-key="NO:'+P2+'"]')
                 expect(a.locator(".long-watch")).to_have_text("본규격 게시 →")
-                expect(b.locator(".long-watch")).to_have_text("후속 미조회")
+                expect(b.locator(".long-watch")).to_have_count(0)
                 expect(a.locator(".progress-read")).to_have_text("견적중")
                 expect(a.locator('[data-star]')).to_have_attribute("data-star","1:"+P1)
                 expect(page.locator('#panel-2 tr[data-key="NO:'+BID+'-000"]')).to_have_count(0)
