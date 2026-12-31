@@ -1,6 +1,7 @@
 import datetime as dt
 import unittest
-from g2b_api_guard import ApiGuard, collect_pages, collect_award_windows, decode_page, ResponseError, preserve_partial_rows
+from requests.exceptions import ConnectTimeout, ReadTimeout, SSLError, ConnectionError
+from g2b_api_guard import ApiGuard, collect_pages, collect_award_windows, decode_page, ResponseError, preserve_partial_rows, recover_primary_tasks
 
 class Response:
     def __init__(self, data=None, status=200, content=b''):
@@ -66,6 +67,59 @@ class Tests(unittest.TestCase):
         d=dt.date(2026,12,29); calls=[]
         def f(a,b): calls.append((a,b)); return [],False,'daily_quota'
         self.assertEqual(collect_award_windows(f,d,d-dt.timedelta(days=365),True,lambda:bool(calls)),([],False)); self.assertEqual(len(calls),1)
+
+    def test_transport_diagnostics_do_not_leak_exception_messages(self):
+        class Broken:
+            def __init__(self, error): self.error=error
+            def get(self, *args, **kwargs): raise self.error
+        for error, label in ((ConnectTimeout('SECRET'), 'connect_timeout'),
+                             (ReadTimeout('SECRET'), 'read_timeout'),
+                             (SSLError('SECRET'), 'tls_error'),
+                             (ConnectionError('SECRET'), 'connection_error')):
+            g=ApiGuard(); logs=[]
+            self.assertFalse(fetch(Broken(error),g,logs=logs)[1])
+            self.assertEqual(g.summary()['transport_errors'],{label:3})
+            self.assertNotIn('SECRET',''.join(logs))
+            self.assertIn('transport='+label,' '.join(logs))
+
+    def test_recover_transient_blocked_categories_but_not_quota(self):
+        g=ApiGuard()
+        for op in ('a','b','a'):
+            g.fail('svc',op,ResponseError('request_failed'))
+        g.exhaust('svc','a','request_failed')
+        g.fail('limited','q',ResponseError('daily_quota',stop_service=True,retry=False))
+        tasks={'good':('svc','good','물품',None,10),
+               'a':('svc','a','용역',None,10),'b':('svc','b','공사',None,10),
+               'c':('svc','c','외자',None,10),'q':('limited','q','물품',None,10)}
+        complete={('good','물품'):True,('a','용역'):False,('b','공사'):False,('c','외자'):False,('q','물품'):False}
+        reasons={('a','용역'):'request_failed',('b','공사'):'request_failed',('c','외자'):'blocked',('q','물품'):'daily_quota'}
+        rows={'good':[{'id':'old'}],'a':[{'id':1}],'b':[],'c':[],'q':[]}
+        called=[]
+        def retry(service,op,category,*args):
+            called.append(op); complete[(op,category)]=True; reasons[(op,category)]=''
+            return [{'id':op}]
+        recover_primary_tasks(tasks,rows,complete,reasons,g,retry,sleep=lambda _:None,log=lambda _:None)
+        self.assertEqual(called,['a','b','c'])
+        self.assertEqual(rows['good'],[{'id':'old'}])
+        self.assertTrue(complete[('c','외자')])
+        self.assertEqual(g.summary()['recovery_attempts'],3)
+        self.assertEqual(g.summary()['recovered_operations'],3)
+        self.assertEqual(g.blocked('limited'),'daily_quota')
+        self.assertEqual(g.reopen_transient('svc',['a']),[])
+
+    def test_recovery_still_offline_stops_and_preserves_partial_rows(self):
+        g=ApiGuard()
+        tasks={'a':('svc','a','용역',None,10),'b':('svc','b','공사',None,10)}
+        complete={('a','용역'):False,('b','공사'):False}
+        reasons={('a','용역'):'request_failed',('b','공사'):'request_failed'}
+        rows={'a':[{'id':1},{'id':2}],'b':[]}; calls=[]
+        def retry(service,op,category,*args):
+            calls.append(op); return []
+        recover_primary_tasks(tasks,rows,complete,reasons,g,retry,sleep=lambda _:None,log=lambda _:None)
+        self.assertEqual(calls,['a'])
+        self.assertEqual(rows['a'],[{'id':1},{'id':2}])
+        self.assertFalse(complete[('a','용역')])
+        self.assertEqual(g.summary()['recovered_operations'],0)
 
     def test_partial_preserves_old_and_adds_new(self):
         old=[{'id':'a','link':'old','price':1},{'id':'b','price':2}]
