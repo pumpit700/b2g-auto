@@ -1,37 +1,17 @@
-name: Verify administrator session availability
+name: Check public quote connection code
 on:
   push:
     branches: [fix/g2b-live-check]
-permissions:
-  contents: read
+permissions: {}
 jobs:
   check:
     runs-on: ubuntu-24.04
     steps:
       - run: |
           python3 - <<'PY'
-          import json, urllib.request as u
-          site='https://bidradar365.pages.dev'
-          worker='https://g2b-admin-auth-poc.pumpit700.workers.dev'
-          for url in [worker+'/health',worker+'/v1/session/status',site+'/api/admin/v1/session/status',site+'/',site+'/?v=612b726','https://pumpit700.github.io/b2g-auto/']:
-              post=url.endswith('status')
-              req=u.Request(url, b'{}' if post else None,headers={'Origin':site,'Content-Type':'application/json','User-Agent':'Bidradar365/1.0'})
-              try:
-                  with u.urlopen(req,timeout=25) as r:
-                      if 'application/json' in r.headers.get('Content-Type',''):
-                          d=json.load(r)
-                          print(url,r.status,{k:d.get(k) for k in ['passwordRequired','passwordConfigured','sessionBinding','sessionSupported','authorized','writes'] if k in d})
-                      else:
-                          h=r.read().decode()
-                          print(url,r.status,'medium:', "size:'medium',theme:'outline'" in h, 'handles:', 'password_required' in h, 'password prompt:', '관리자 전용 비밀번호' in h)
-              except Exception as e: print(url,getattr(e,'code',type(e).__name__))
-          PY
-      - name: Verify Google sign-in button documentation
-        run: |
-          python3 - <<'PY'
-          import urllib.request as u, re
-          data=u.urlopen('https://developers.google.com/identity/gsi/web/guides/personalized-button?hl=en',timeout=15).read().decode()
-          data=re.sub(r'\s+',' ',re.sub('<[^>]+>',' ',data))
-          for m in re.finditer('data-size|200px|medium or small',data):
-            print(data[m.start()-90:m.end()+160])
+          from urllib.request import Request,urlopen
+          for site in ('https://bidradar365.pages.dev/', 'https://pumpit700.github.io/b2g-auto/'):
+              html=urlopen(Request(site,headers={'User-Agent':'Bidradar365/1.0'}),timeout=25).read().decode()
+              print(site, 'quote auth gate', 'if(auth?.isAdmin())lookup ||= resolveAddress();' in html)
+              assert 'if(auth?.isAdmin())lookup ||= resolveAddress();' in html
           PY
