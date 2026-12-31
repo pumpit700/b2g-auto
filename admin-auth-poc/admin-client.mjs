@@ -1,12 +1,15 @@
 // Google credential stays in memory. Optional remembered sessions use only
 // a revocable, opaque HttpOnly cookie issued by the Worker (no JS token storage).
-export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.now(), onChange=()=>{}, enableSessions=false}) {
+export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.now(), onChange=()=>{}, enableSessions=false, sessionUrl=""}) {
   if(typeof workerUrl!=="string"||!/^https:\/\/[a-zA-Z0-9.-]+(?:\/)?$/.test(workerUrl))
     throw Error("Valid HTTPS Worker URL required");
   const root=workerUrl.replace(/\/$/,"");
+  if(sessionUrl && !/^https:\/\/[a-zA-Z0-9.-]+\/api\/admin$/.test(sessionUrl))
+    throw Error("Valid HTTPS session endpoint required");
+  const sessionRoot=sessionUrl||root;
   let token="", state={phase:"signed_out",authorized:false,email:"",sub:"",expiresAt:0},generation=0;
   let controller=null, sessionSupported=false, sessionMode=false, persistent=false, warning="";
-  let logoutPending=null;
+  let logoutPending=null,restorePending=null;
   const current=()=>{
     const active=state.authorized && state.expiresAt*1000>now()+30000;
     return {...state,phase:state.phase==='administrator'&&!active?'expired':state.phase,authorized:active,
@@ -20,7 +23,7 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
     state={phase,authorized:false,email:"",sub:"",expiresAt:0};notify();
   }
   async function request(path,body,signal,cookie=false) {
-    const response=await fetchImpl(root+path,{
+    const response=await fetchImpl((cookie?sessionRoot:root)+path,{
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify(body),
@@ -45,26 +48,36 @@ export function createAdminAuthClient({workerUrl, fetchImpl=fetch, now=()=>Date.
       email:typeof verified.email==="string"?verified.email:"",sub:typeof verified.sub==="string"?verified.sub:"",expiresAt:verified.expiresAt};
     controller=null;notify();return current();
   }
-  async function restore(){
-    if(!enableSessions||state.phase==="checking"||(current().authorized&&!sessionMode))return current();
-    if(logoutPending){await logoutPending.catch(()=>{});return current();}
-    forget("checking");
-    const id=++generation,pending=new AbortController();
-    controller=pending;
+  function restore(){
+    if(!enableSessions||state.phase==="checking"||(current().authorized&&!sessionMode))return Promise.resolve(current());
+    if(restorePending)return restorePending;
+    if(logoutPending)return logoutPending.then(current, current);
+    const active=current().authorized&&sessionMode;
+    // A focus recheck must not momentarily drop existing authorization or
+    // invalidate an unrelated pending write. The server still checks every write.
+    if(!active)forget("checking");
+    const id=generation,pending=new AbortController();
+    if(!active)controller=pending;
     const timeout=setTimeout(()=>pending.abort(),8000);
-    try{
-      const reply=await request("/v1/session/status",{},pending.signal,true);
-      if(generation!==id)return current();
-      if(!reply?.ok||reply.sessionSupported!==true||typeof reply.authorized!=="boolean")
-        throw Error("session_not_enabled");
-      sessionSupported=true;
-      if(!reply.authorized){forget();return current();}
-      if(typeof reply.sub!=="string"||!reply.sub)throw Error("server_invalid_reply");
-      return accept(reply,"",true);
-    }catch(_){
-      if(generation===id){sessionSupported=false;forget();}
-      return current();
-    }finally{clearTimeout(timeout);}
+    const job=(async()=>{
+      try{
+        const reply=await request("/v1/session/status",{},pending.signal,true);
+        if(generation!==id)return current();
+        if(!reply?.ok||reply.sessionSupported!==true||typeof reply.authorized!=="boolean")
+          throw Error("session_not_enabled");
+        sessionSupported=true;
+        if(!reply.authorized){forget();return current();}
+        if(typeof reply.sub!=="string"||!reply.sub)throw Error("server_invalid_reply");
+        if(active&&reply.sub!==state.sub){forget("failed");return current();}
+        return accept(reply,"",true);
+      }catch(_){
+        if(generation===id&&!active){sessionSupported=false;forget();}
+        return current();
+      }finally{clearTimeout(timeout);}
+    })();
+    restorePending=job;
+    job.finally(()=>{if(restorePending===job)restorePending=null;});
+    return job;
   }
   async function authenticate(credential,{remember=false}={}){
     if(logoutPending)await logoutPending.catch(()=>{});
