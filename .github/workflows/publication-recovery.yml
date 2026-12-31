@@ -1,0 +1,88 @@
+name: Dashboard Publication Recovery
+on:
+  workflow_run:
+    workflows:
+      - G2B Auto Scan (Every 30m)
+      - KOICA Daily Plan Scan (09:07 KST + backup)
+      - G2B UI Refresh Only
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publication-recovery.yml']
+  workflow_dispatch:
+
+concurrency:
+  group: g2b-auto-scan
+  queue: max
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+jobs:
+  recover:
+    if: github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.head_branch == 'main')
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout latest trusted main (never use triggering artifacts)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check if saved data is already public
+        id: check
+        run: python verify_publication.py --attempts 1 --allow-stale
+      - name: Request Cloudflare rebuild once per saved marker
+        if: steps.check.outputs.cloudflare != 'true'
+        run: |
+          python - <<'PY'
+          import json
+          import datetime
+          from pathlib import Path
+          marker = json.loads(Path("share/refresh.json").read_text(encoding="utf-8"))
+          retry = Path("share/publication-retry.json")
+          try:
+              previous = json.loads(retry.read_text(encoding="utf-8")).get("marker")
+          except (OSError, ValueError, AttributeError):
+              previous = None
+          if previous != marker:
+              retry.write_text(json.dumps({"marker": marker, "requested_at": datetime.datetime.now(datetime.timezone.utc).isoformat()}, ensure_ascii=False), encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add share/publication-retry.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Retry public dashboard publication (saved data only)"
+            git push origin HEAD:main
+          fi
+      - name: Prepare previously saved dashboard
+        if: steps.check.outputs.github != 'true'
+        run: |
+          mkdir -p _site
+          cp index.html _site/index.html
+          cp -R share _site/share
+      - name: Configure Pages
+        if: steps.check.outputs.github != 'true'
+        uses: actions/configure-pages@v5
+      - name: Upload saved dashboard
+        if: steps.check.outputs.github != 'true'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Republish saved dashboard
+        if: steps.check.outputs.github != 'true'
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Confirm actual publication without any new collection
+        run: python verify_publication.py
