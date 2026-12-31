@@ -121,3 +121,52 @@ test("Apps Script error response (HTTP 200) is never reported as saved",async()=
   await assert.rejects(admin.post("stars",{id:"3:R26BK01910001-000",active:true,version:"old"}),/server_rejected:409/);
   assert.equal(calls.length,2);
 });
+
+
+test("session restoration after reload uses cookies only; logout revokes across new instances",async()=>{
+  const expiry=Math.floor(Date.now()/1000)+604800;
+  let logged=false;const calls=[];
+  const sessionFetch=async(url,opts)=>{
+    const path=new URL(url).pathname,body=JSON.parse(opts.body);
+    calls.push({path,body,credentials:opts.credentials});
+    let reply={ok:true,sessionSupported:true,authorized:logged,sub:"owner-sub",expiresAt:expiry,persistent:true};
+    if(path.endsWith("/session/login")){assert.equal(body.credential,credibleToken);assert.equal(body.remember,true);logged=true;reply.authorized=true;}
+    if(path.endsWith("/session/logout")){logged=false;reply.authorized=false;}
+    if(path.endsWith("/proxy")){assert.equal(logged,true);assert.equal(Object.hasOwn(body,"credential"),false);reply={ok:true};}
+    return new Response(JSON.stringify(reply),{status:200});
+  };
+  const make=()=>createAdminAuthClient({workerUrl:url,fetchImpl:sessionFetch,enableSessions:true});
+  const first=make();await first.restore();assert.equal(first.snapshot().sessionSupported,true);
+  await first.authenticate(credibleToken,{remember:true});assert.equal(first.snapshot().persistent,true);
+  const second=make();await second.restore();assert.equal(second.signedIn(),true);
+  await second.post("stars",{id:"test"});assert.ok(calls.every(x=>x.credentials==="include"));
+  await second.logout();assert.equal(second.signedIn(),false);
+  const third=make();await third.restore();assert.equal(third.signedIn(),false);
+  await assert.rejects(third.post("stars",{id:"test"}),/administrator_required/);
+});
+test("old server remains usable without session feature",async()=>{
+  const calls=[];const mock=async(u,opts)=>{
+    calls.push({u,credentials:opts.credentials});
+    if(u.endsWith("/session/status"))return new Response(JSON.stringify({error:"not_found"}),{status:404});
+    return new Response(JSON.stringify({ok:true,authorized:true,expiresAt:Math.floor(Date.now()/1000)+3600}),{status:200});
+  };
+  const client=createAdminAuthClient({workerUrl:url,enableSessions:true,fetchImpl:mock});
+  await client.restore();assert.equal(client.snapshot().sessionSupported,false);
+  await client.authenticate(credibleToken);assert.equal(client.signedIn(),true);
+  assert.equal(client.snapshot().sessionMode,false);
+  assert.equal(calls[1].credentials,"omit");
+  await client.logout();assert.equal(calls.length,2);
+});
+test("blocked cookies never falsely report persistent login",async()=>{
+  let statusCalls=0;
+  const mock=async(u,opts)=>{
+    const expiresAt=Math.floor(Date.now()/1000)+3600;
+    if(u.endsWith("/session/status")){statusCalls++;return new Response(JSON.stringify({ok:true,sessionSupported:true,authorized:false}),{status:200});}
+    if(u.endsWith("/session/login"))return new Response(JSON.stringify({ok:true,sessionSupported:true,authorized:true,sub:"owner",expiresAt,persistent:true}),{status:200});
+    return new Response(JSON.stringify({ok:true,authorized:true,expiresAt}),{status:200});
+  };
+  const client=createAdminAuthClient({workerUrl:url,enableSessions:true,fetchImpl:mock});
+  await client.restore();const result=await client.authenticate(credibleToken,{remember:true});
+  assert.equal(result.authorized,true);assert.equal(result.persistent,false);
+  assert.equal(result.warning,"session_cookie_unavailable");assert.equal(statusCalls,2);
+});
